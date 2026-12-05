@@ -1,0 +1,302 @@
+using System.IO;
+using System.Collections.Concurrent;
+
+namespace HotspotManager.Engine;
+
+/// <summary>
+/// Platform-independent traffic/quota policy core.
+/// It does not capture packets, create an access point, route/NAT traffic,
+/// or block packets by itself. A Windows packet backend must feed samples
+/// and apply the resulting block decisions.
+/// </summary>
+public sealed class TrafficEngine
+{
+    private readonly ConcurrentDictionary<string, DeviceTrafficSnapshot> _devices =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _gate = new();
+    private readonly string _statePath;
+    private long _sessionTotalBytes;
+    private long _lifetimeTotalBytes;
+    private long _totalSessionQuotaBytes;
+    private bool _totalQuotaEnabled;
+
+    public event EventHandler<DeviceBlockRequestedEventArgs>? DeviceBlockRequested;
+    public event EventHandler? TotalQuotaReached;
+
+    public TrafficEngine(string? statePath = null)
+    {
+        _statePath = statePath ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "HotspotManager", "engine-traffic-state.json");
+        LoadPersistentState();
+    }
+
+    public IReadOnlyCollection<DeviceTrafficSnapshot> Devices => _devices.Values.ToArray();
+    public long SessionTotalBytes { get { lock (_gate) return _sessionTotalBytes; } }
+    public long LifetimeTotalBytes { get { lock (_gate) return _lifetimeTotalBytes; } }
+    public long TotalSessionQuotaBytes { get { lock (_gate) return _totalSessionQuotaBytes; } }
+    public bool TotalQuotaEnabled { get { lock (_gate) return _totalQuotaEnabled; } }
+    public bool TotalQuotaExceeded
+    {
+        get { lock (_gate) return _totalQuotaEnabled && _totalSessionQuotaBytes > 0 && _sessionTotalBytes >= _totalSessionQuotaBytes; }
+    }
+
+    public void SetTotalQuota(long bytes, bool enabled)
+    {
+        if (bytes < 0) throw new ArgumentOutOfRangeException(nameof(bytes));
+        lock (_gate)
+        {
+            _totalSessionQuotaBytes = bytes;
+            _totalQuotaEnabled = enabled && bytes > 0;
+            SavePersistentState();
+        }
+    }
+
+    public DeviceTrafficSnapshot SetDeviceQuota(string deviceKey, long bytes, bool enabled)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey)) throw new ArgumentException("A device key is required.", nameof(deviceKey));
+        if (bytes < 0) throw new ArgumentOutOfRangeException(nameof(bytes));
+        var device = _devices.GetOrAdd(deviceKey, key => new DeviceTrafficSnapshot { DeviceKey = key });
+        lock (_gate)
+        {
+            device.QuotaBytes = bytes;
+            device.QuotaEnabled = enabled && bytes > 0;
+            SavePersistentState();
+        }
+        return device;
+    }
+
+    public void SetDeviceQuotaUsedBytes(string deviceKey, long usedBytes)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey)) throw new ArgumentException("A device key is required.", nameof(deviceKey));
+        if (usedBytes < 0) throw new ArgumentOutOfRangeException(nameof(usedBytes));
+        var device = _devices.GetOrAdd(deviceKey, key => new DeviceTrafficSnapshot { DeviceKey = key });
+        lock (_gate)
+        {
+            device.QuotaUsedBytes = usedBytes;
+            device.QuotaUsageInitialized = true;
+            SavePersistentState();
+        }
+    }
+
+    /// <summary>Resets one device's session counters and optionally rearms the active quota cycle.</summary>
+    public void ResetDeviceSession(string deviceKey, bool resetQuotaUsage = true)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey)) throw new ArgumentException("A device key is required.", nameof(deviceKey));
+        if (!_devices.TryGetValue(deviceKey, out var device)) return;
+        lock (_gate)
+        {
+            device.SessionReceivedBytes = 0;
+            device.SessionSentBytes = 0;
+            device.DownloadKbps = 0;
+            device.UploadKbps = 0;
+            if (resetQuotaUsage) device.QuotaUsedBytes = 0;
+            device.QuotaUsageInitialized = true;
+            SavePersistentState();
+        }
+    }
+
+    public DeviceTrafficSnapshot SetDeviceBandwidth(string deviceKey, double downloadLimitMbps, double uploadLimitMbps)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey)) throw new ArgumentException("A device key is required.", nameof(deviceKey));
+        if (!double.IsFinite(downloadLimitMbps) || downloadLimitMbps < 0 || downloadLimitMbps > 10000)
+            throw new ArgumentOutOfRangeException(nameof(downloadLimitMbps), "Download limit must be between 0 and 10000 Mbps; zero means unlimited.");
+        if (!double.IsFinite(uploadLimitMbps) || uploadLimitMbps < 0 || uploadLimitMbps > 10000)
+            throw new ArgumentOutOfRangeException(nameof(uploadLimitMbps), "Upload limit must be between 0 and 10000 Mbps; zero means unlimited.");
+
+        var device = _devices.GetOrAdd(deviceKey, key => new DeviceTrafficSnapshot { DeviceKey = key });
+        lock (_gate)
+        {
+            device.DownloadLimitMbps = downloadLimitMbps;
+            device.UploadLimitMbps = uploadLimitMbps;
+            SavePersistentState();
+        }
+        return device;
+    }
+
+    public void SetDeviceInternetEnabled(string deviceKey, bool enabled)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey)) throw new ArgumentException("A device key is required.", nameof(deviceKey));
+        var device = _devices.GetOrAdd(deviceKey, key => new DeviceTrafficSnapshot { DeviceKey = key });
+        lock (_gate)
+        {
+            device.InternetEnabled = enabled;
+            SavePersistentState();
+        }
+    }
+
+    /// <summary>Starts a fresh app/hotspot session; lifetime counters are preserved.</summary>
+    public void ResetSession()
+    {
+        lock (_gate)
+        {
+            _sessionTotalBytes = 0;
+            foreach (var device in _devices.Values)
+            {
+                device.SessionReceivedBytes = 0;
+                device.SessionSentBytes = 0;
+                // Keep the user's manual ON/OFF preference; the packet backend re-arms session quotas.
+            }
+            SavePersistentState();
+        }
+    }
+
+    /// <summary>
+    /// Receives byte counts from a packet backend. Do not feed interface-wide
+    /// counters here, or traffic will be attributed to the wrong device.
+    /// </summary>
+    public void ProcessSample(TrafficSample sample)
+    {
+        if (string.IsNullOrWhiteSpace(sample.DeviceKey)) return;
+        var received = Math.Max(0, sample.BytesReceived);
+        var sent = Math.Max(0, sample.BytesSent);
+        var device = _devices.GetOrAdd(sample.DeviceKey, key => new DeviceTrafficSnapshot { DeviceKey = key });
+        bool deviceQuotaReachedNow = false;
+        bool totalReachedNow = false;
+
+        lock (_gate)
+        {
+            var wasDeviceQuotaExceeded = device.QuotaExceeded;
+            var wasTotalQuotaExceeded = _totalQuotaEnabled && _totalSessionQuotaBytes > 0 && _sessionTotalBytes >= _totalSessionQuotaBytes;
+            device.IpAddress = sample.IpAddress ?? "";
+            device.MacAddress = sample.MacAddress ?? "";
+            device.SessionReceivedBytes = SaturatingAdd(device.SessionReceivedBytes, received);
+            device.SessionSentBytes = SaturatingAdd(device.SessionSentBytes, sent);
+            device.LifetimeReceivedBytes = SaturatingAdd(device.LifetimeReceivedBytes, received);
+            device.LifetimeSentBytes = SaturatingAdd(device.LifetimeSentBytes, sent);
+            device.QuotaUsedBytes = SaturatingAdd(device.QuotaUsedBytes, SaturatingAdd(received, sent));
+            device.QuotaUsageInitialized = true;
+            _sessionTotalBytes = SaturatingAdd(_sessionTotalBytes, SaturatingAdd(received, sent));
+            _lifetimeTotalBytes = SaturatingAdd(_lifetimeTotalBytes, SaturatingAdd(received, sent));
+            var seconds = Math.Clamp(sample.IntervalSeconds, 0.1, 60.0);
+            device.DownloadKbps = received * 8.0 / seconds / 1000.0;
+            device.UploadKbps = sent * 8.0 / seconds / 1000.0;
+            deviceQuotaReachedNow = !wasDeviceQuotaExceeded && device.QuotaExceeded;
+            var isTotalQuotaExceeded = _totalQuotaEnabled && _totalSessionQuotaBytes > 0 && _sessionTotalBytes >= _totalSessionQuotaBytes;
+            totalReachedNow = !wasTotalQuotaExceeded && isTotalQuotaExceeded;
+            SavePersistentState();
+        }
+
+        // These events notify the UI; enforcement is performed by the packet backend.
+        if (deviceQuotaReachedNow)
+            DeviceBlockRequested?.Invoke(this, new DeviceBlockRequestedEventArgs(device.DeviceKey, "Device quota reached"));
+        if (totalReachedNow)
+            TotalQuotaReached?.Invoke(this, EventArgs.Empty);
+    }
+
+    public DeviceTrafficSnapshot? GetDevice(string deviceKey) =>
+        _devices.TryGetValue(deviceKey, out var device) ? device : null;
+
+    /// <summary>Removes one device's saved metering/policy state while preserving global usage totals.</summary>
+    public bool RemoveDevice(string deviceKey)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey)) return false;
+        lock (_gate)
+        {
+            var removed = _devices.TryRemove(deviceKey, out _);
+            if (removed) SavePersistentState();
+            return removed;
+        }
+    }
+
+    /// <summary>Clears all device snapshots while preserving global lifetime usage and global quota settings.</summary>
+    public void ClearDevices()
+    {
+        lock (_gate)
+        {
+            _devices.Clear();
+            SavePersistentState();
+        }
+    }
+
+    private static long SaturatingAdd(long a, long b) =>
+        a > long.MaxValue - b ? long.MaxValue : a + b;
+
+    private sealed class PersistentState
+    {
+        public long LifetimeTotalBytes { get; set; }
+        public Dictionary<string, PersistentDevice> Devices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private sealed class PersistentDevice
+    {
+        public long LifetimeReceivedBytes { get; set; }
+        public long LifetimeSentBytes { get; set; }
+        public long QuotaBytes { get; set; }
+        public long QuotaUsedBytes { get; set; }
+        public bool QuotaEnabled { get; set; }
+        public bool InternetEnabled { get; set; } = true;
+        public double DownloadLimitMbps { get; set; }
+        public double UploadLimitMbps { get; set; }
+    }
+
+    private void LoadPersistentState()
+    {
+        try
+        {
+            if (!File.Exists(_statePath)) return;
+            var state = System.Text.Json.JsonSerializer.Deserialize<PersistentState>(File.ReadAllText(_statePath));
+            if (state is null) return;
+            _lifetimeTotalBytes = Math.Max(0, state.LifetimeTotalBytes);
+            foreach (var (key, saved) in state.Devices)
+            {
+                _devices[key] = new DeviceTrafficSnapshot
+                {
+                    DeviceKey = key,
+                    LifetimeReceivedBytes = Math.Max(0, saved.LifetimeReceivedBytes),
+                    LifetimeSentBytes = Math.Max(0, saved.LifetimeSentBytes),
+                    QuotaBytes = Math.Max(0, saved.QuotaBytes),
+                    QuotaUsedBytes = Math.Max(0, saved.QuotaUsedBytes),
+                    QuotaUsageInitialized = false,
+                    QuotaEnabled = saved.QuotaEnabled,
+                    InternetEnabled = saved.InternetEnabled,
+                    DownloadLimitMbps = Math.Clamp(saved.DownloadLimitMbps, 0, 10000),
+                    UploadLimitMbps = Math.Clamp(saved.UploadLimitMbps, 0, 10000)
+                };
+            }
+        }
+        catch
+        {
+            // Preserve app startup if the state file is damaged; do not silently overwrite it here.
+        }
+    }
+
+    private void SavePersistentState()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
+            var state = new PersistentState
+            {
+                LifetimeTotalBytes = _lifetimeTotalBytes,
+                Devices = _devices.ToDictionary(
+                    x => x.Key,
+                    x => new PersistentDevice
+                    {
+                        LifetimeReceivedBytes = x.Value.LifetimeReceivedBytes,
+                        LifetimeSentBytes = x.Value.LifetimeSentBytes,
+                        QuotaBytes = x.Value.QuotaBytes,
+                        QuotaUsedBytes = x.Value.QuotaUsedBytes,
+                        QuotaEnabled = x.Value.QuotaEnabled,
+                        InternetEnabled = x.Value.InternetEnabled,
+                        DownloadLimitMbps = x.Value.DownloadLimitMbps,
+                        UploadLimitMbps = x.Value.UploadLimitMbps
+                    },
+                    StringComparer.OrdinalIgnoreCase)
+            };
+            var tempPath = _statePath + ".tmp";
+            File.WriteAllText(tempPath, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tempPath, _statePath, true);
+        }
+        catch
+        {
+            // Persistence failures should be surfaced by the UI/host in a later integration step.
+        }
+    }
+}
+
+public sealed class DeviceBlockRequestedEventArgs(string deviceKey, string reason) : EventArgs
+{
+    public string DeviceKey { get; } = deviceKey;
+    public string Reason { get; } = reason;
+}
