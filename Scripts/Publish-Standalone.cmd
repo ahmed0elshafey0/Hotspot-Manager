@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0.."
 echo ============================================================
-echo Hotspot Manager - Version 1.0.8 Standalone Publish
+echo Hotspot Manager - Version 1.0.9 Standalone Publish
 echo ============================================================
 where dotnet >nul 2>nul
 if errorlevel 1 (

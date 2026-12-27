@@ -453,7 +453,8 @@ public partial class MainWindow : Window
     private void RefreshAdapters()
     {
         var previousId = (AdapterSelector.SelectedItem as AdapterRow)?.Id;
-        var previousTargetId = (TargetAdapterSelector.SelectedItem as AdapterRow)?.Id;
+        var oldTarget = TargetAdapterSelector.SelectedItem as AdapterRow;
+        var previousTargetId = oldTarget?.Id;
         var outputWasActive = _ethernetSharingActive || IsWifiHotspotActive();
         _refreshingAdapters = true;
         _suppressTargetModeSync = true;
@@ -549,7 +550,14 @@ public partial class MainWindow : Window
 
             if (!outputWasActive && OutputModeCombo != null && TargetAdapterSelector.SelectedItem is AdapterRow chosenTarget)
             {
-                if (IsEthernetAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = StaticGatewaySelected ? 2 : 1;
+                if (IsEthernetAdapter(chosenTarget))
+                {
+                    // Preserve an explicit ICS choice only for the same static configuration.
+                    var keepIcs = modeSelected == 1 && oldTarget != null &&
+                        SameAdapterId(oldTarget.Id, chosenTarget.Id) && oldTarget.IPv4 == chosenTarget.IPv4 &&
+                        StaticGatewayService.IsCandidate(oldTarget);
+                    if (!keepIcs) OutputModeCombo.SelectedIndex = WiredModeFor(chosenTarget);
+                }
                 else if (IsWirelessAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = 0;
             }
         }
@@ -1214,7 +1222,7 @@ public partial class MainWindow : Window
             TargetModeHintText.Text = StaticGatewaySelected
                 ? "Uses the existing static Ethernet IP. Set it as the clients’ gateway."
                 : targetIsEthernet
-                ? "Ethernet target selected. Use Ethernet Sharing (ICS) for cable output."
+                ? "ICS may change the Ethernet IP. Choose Static Gateway (NAT) to keep a fixed address."
                 : wifiModeSelected
                     ? "Windows manages the Wi-Fi Hotspot network."
                     : wiredModeSelected
@@ -1306,7 +1314,7 @@ public partial class MainWindow : Window
         var confirm = resuming && existingShare == null ? MessageBoxResult.Yes : ThemedMessageDialog.Show(
             StaticGatewaySelected
                 ? transition + $"Start Static Gateway (NAT) via {source.Name}?\n\nSet the client gateway to {target.IPv4} on {target.Name}. Keep each client’s current IP and use a reachable DNS server. Windows will enable IPv4 forwarding on the Ethernet interface for this session."
-                : $"Enable Windows Internet Connection Sharing?\n\nSource (Internet): {source.Name}\nTarget (private/output): {target.Name}\n\nFor a cable, the target is usually Ethernet or USB Ethernet. Selecting a Wi-Fi adapter here does not create a Wi-Fi access point by itself. Windows may assign a private IPv4 address to the target adapter and change how it gets its IP/DNS. Stop sharing here when finished. Keep Hotspot Manager open for per-device metering, quotas and blocking. Existing unrelated ICS sharing will not be disabled automatically.",
+                : $"Enable Windows Internet Connection Sharing?\n\nSource (Internet): {source.Name}\nTarget (private/output): {target.Name} ({target.IPv4})\n\nTo keep a static Ethernet address, cancel and choose Static Gateway (NAT).\n\nFor a cable, the target is usually Ethernet or USB Ethernet. Selecting a Wi-Fi adapter here does not create a Wi-Fi access point by itself. Windows may assign a private IPv4 address to the target adapter and change how it gets its IP/DNS. Stop sharing here when finished. Keep Hotspot Manager open for per-device metering, quotas and blocking. Existing unrelated ICS sharing will not be disabled automatically.",
             "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
 
@@ -2078,13 +2086,16 @@ public partial class MainWindow : Window
         UpdateHomeDashboard();
     }
 
+    private int WiredModeFor(AdapterRow target) =>
+        (StaticGatewaySelected || StaticGatewayService.IsCandidate(target)) ? 2 : 1;
+
     private void TargetAdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_refreshingAdapters && !_suppressTargetModeSync && !_ethernetSharingActive && !IsWifiHotspotActive() &&
             TargetAdapterSelector.SelectedItem is AdapterRow target)
         {
             if (IsEthernetAdapter(target))
-                OutputModeCombo.SelectedIndex = StaticGatewaySelected ? 2 : 1;
+                OutputModeCombo.SelectedIndex = WiredModeFor(target);
             else
                 OutputModeCombo.SelectedIndex = 0;
         }

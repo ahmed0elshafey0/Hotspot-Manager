@@ -102,6 +102,23 @@ internal static class ViewChecks
             ((FrameworkElement)window.FindName("EthernetSharingControlsPanel")).Visibility != Visibility.Visible)
             throw new InvalidOperationException("Static gateway must expose wired sharing controls");
         outputMode.SelectedIndex = initialMode;
+        var targets = (ComboBox)window.FindName("TargetAdapterSelector");
+        var choices = (ObservableCollection<AdapterRow>)targets.ItemsSource;
+        var originalTarget = targets.SelectedItem;
+        var lan = new AdapterRow { Id = Guid.NewGuid().ToString(), Name = "Test Ethernet", NetworkType = "Ethernet",
+            Status = "Up", IPv4 = "192.168.1.160" };
+        choices.Add(lan);
+        outputMode.SelectedIndex = 0;
+        targets.SelectedItem = null;
+        targets.SelectedItem = lan;
+        if (outputMode.SelectedIndex != 2 || targets.SelectedItem != lan)
+            throw new InvalidOperationException("A fixed LAN target must automatically select Static Gateway");
+        outputMode.SelectedIndex = 1;
+        if (outputMode.SelectedIndex != 1 || targets.SelectedItem != lan)
+            throw new InvalidOperationException("Explicit ICS selection must remain available");
+        targets.SelectedItem = originalTarget;
+        choices.Remove(lan);
+        outputMode.SelectedIndex = initialMode;
         var master = (CheckBox)window.FindName("WebsiteFiltersToggle");
         foreach (var enabled in new[] { false, true })
         {

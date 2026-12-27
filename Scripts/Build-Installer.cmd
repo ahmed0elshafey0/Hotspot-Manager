@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 cd /d "%~dp0.."
-title Hotspot Manager Version 1.0.8 - Create Setup.exe
+title Hotspot Manager Version 1.0.9 - Create Setup.exe
 echo ============================================================
 echo       Hotspot Manager - Build Standalone Setup.exe
 echo ============================================================
