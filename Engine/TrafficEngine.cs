@@ -145,7 +145,25 @@ public sealed class TrafficEngine
     /// Receives byte counts from a packet backend. Do not feed interface-wide
     /// counters here, or traffic will be attributed to the wrong device.
     /// </summary>
-    public void ProcessSample(TrafficSample sample)
+    public void ProcessSample(TrafficSample sample) => ProcessBatch(new[] { sample }, null);
+
+    internal void ProcessBatch(IReadOnlyList<TrafficSample> samples, IReadOnlyDictionary<string, long>? quotaUsage)
+    {
+        bool changed = false;
+        foreach (var sample in samples)
+        {
+            if (string.IsNullOrWhiteSpace(sample.DeviceKey)) continue;
+            long? baseline = quotaUsage is null ? null : quotaUsage.GetValueOrDefault(sample.DeviceKey);
+            ApplySample(sample, baseline);
+            changed |= sample.BytesReceived > 0 || sample.BytesSent > 0;
+        }
+        if (changed)
+        {
+            lock (_gate) SavePersistentState();
+        }
+    }
+
+    private void ApplySample(TrafficSample sample, long? baseline)
     {
         if (string.IsNullOrWhiteSpace(sample.DeviceKey)) return;
         var received = Math.Max(0, sample.BytesReceived);
@@ -156,6 +174,7 @@ public sealed class TrafficEngine
 
         lock (_gate)
         {
+            if (baseline.HasValue) device.QuotaUsedBytes = Math.Max(0, baseline.Value);
             var wasDeviceQuotaExceeded = device.QuotaExceeded;
             var wasTotalQuotaExceeded = _totalQuotaEnabled && _totalSessionQuotaBytes > 0 && _sessionTotalBytes >= _totalSessionQuotaBytes;
             device.IpAddress = sample.IpAddress ?? "";
@@ -174,7 +193,6 @@ public sealed class TrafficEngine
             deviceQuotaReachedNow = !wasDeviceQuotaExceeded && device.QuotaExceeded;
             var isTotalQuotaExceeded = _totalQuotaEnabled && _totalSessionQuotaBytes > 0 && _sessionTotalBytes >= _totalSessionQuotaBytes;
             totalReachedNow = !wasTotalQuotaExceeded && isTotalQuotaExceeded;
-            SavePersistentState();
         }
 
         // These events notify the UI; enforcement is performed by the packet backend.
@@ -288,9 +306,9 @@ public sealed class TrafficEngine
             File.WriteAllText(tempPath, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             File.Move(tempPath, _statePath, true);
         }
-        catch
+        catch (Exception ex)
         {
-            // Persistence failures should be surfaced by the UI/host in a later integration step.
+            System.Diagnostics.Trace.TraceError($"Unable to save traffic state: {ex}");
         }
     }
 }

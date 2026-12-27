@@ -1,0 +1,20 @@
+name: Windows build and traffic checks
+on:
+  push:
+    branches: [refactor/modern-themes]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet run --project Tests/TrafficChecks.csproj -c Release
+      - run: dotnet build HotspotManager.csproj -c Release

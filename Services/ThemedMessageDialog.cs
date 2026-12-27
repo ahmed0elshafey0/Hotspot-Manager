@@ -15,11 +15,11 @@ namespace HotspotManager.Services;
 /// <summary>Dark, application-styled replacement for native MessageBox alerts.</summary>
 public sealed class ThemedMessageDialog : Window
 {
-    private const string Page = "#0B1120";
-    private const string Panel = "#111827";
-    private const string BorderColor = "#374151";
-    private const string Text = "#F9FAFB";
-    private const string Muted = "#9CA3AF";
+    private const string Page = "PageBrush";
+    private const string Panel = "PanelBrush";
+    private const string BorderColor = "EdgeBrush";
+    private const string Text = "TextBrush";
+    private const string Muted = "MutedBrush";
 
     private MessageBoxResult _result;
 
@@ -149,7 +149,7 @@ public sealed class ThemedMessageDialog : Window
             Child = new TextBlock
             {
                 Text = message,
-                Foreground = Brush("#E5E7EB"),
+                Foreground = Brush("BodyBrush"),
                 FontSize = 13,
                 TextWrapping = TextWrapping.Wrap,
                 LineHeight = 20,
@@ -189,17 +189,17 @@ public sealed class ThemedMessageDialog : Window
 
     private static Button CreateButton(string text, bool primary, bool isDefault)
     {
-        var background = primary ? "#2563EB" : "#1F2937";
-        var hover = primary ? "#3B82F6" : "#374151";
+        var background = primary ? "AccentBrush" : "RaisedBrush";
+        var hover = primary ? "FocusBrush" : "EdgeBrush";
         var b = new Button
         {
             Content = text,
             MinWidth = 94,
             Height = 37,
             Padding = new Thickness(17, 7, 17, 7),
-            Foreground = Brush(Text),
+            Foreground = primary ? System.Windows.Media.Brushes.White : Brush(Text),
             Background = Brush(background),
-            BorderBrush = Brush(primary ? "#3B82F6" : "#4B5563"),
+            BorderBrush = Brush(primary ? "FocusBrush" : "StrongEdgeBrush"),
             BorderThickness = new Thickness(1),
             FontWeight = isDefault ? FontWeights.SemiBold : FontWeights.Normal,
             FocusVisualStyle = null,
@@ -250,13 +250,13 @@ public sealed class ThemedMessageDialog : Window
     private static (string Glyph, string Foreground, string Background) AccentFor(MessageBoxImage image)
     {
         if (image == MessageBoxImage.Error || image == MessageBoxImage.Hand || image == MessageBoxImage.Stop)
-            return ("×", "#FCA5A5", "#450A0A");
+            return ("×", "DangerBrush", "ErrorSurfaceBrush");
         if (image == MessageBoxImage.Warning || image == MessageBoxImage.Exclamation)
-            return ("!", "#FCD34D", "#451A03");
+            return ("!", "WarningBrush", "WarningSurfaceBrush");
         if (image == MessageBoxImage.Question)
-            return ("?", "#93C5FD", "#172554");
-        return ("i", "#93C5FD", "#172554");
+            return ("?", "LinkBrush", "SelectedBrush");
+        return ("i", "LinkBrush", "SelectedBrush");
     }
 
-    private static SolidColorBrush Brush(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
+    private static SolidColorBrush Brush(string key) => ThemeService.Brush(key);
 }

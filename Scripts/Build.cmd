@@ -13,9 +13,9 @@ dotnet restore HotspotManager.csproj
 if errorlevel 1 exit /b 1
 dotnet clean HotspotManager.csproj
 if errorlevel 1 exit /b 1
-dotnet build HotspotManager.csproj -c Debug
+dotnet build HotspotManager.csproj -c Release
 if errorlevel 1 exit /b 1
 echo.
-echo Build completed. Output: bin\Debug\net8.0-windows10.0.26100.0\HotspotManager.exe
+echo Build completed. Output: bin\Release\net8.0-windows10.0.26100.0\HotspotManager.exe
 echo Per-device traffic metering requires the official Npcap runtime.
 exit /b 0

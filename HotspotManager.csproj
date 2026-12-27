@@ -20,6 +20,7 @@
     <Product>Hotspot Manager</Product>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Tests/**/*.cs" />
     <Resource Include="Assets\mobile-hotspot.ico" />
     <None Update="Assets\mobile-hotspot.svg" />
     <None Update="Assets\mobile-hotspot-original.svg" />
