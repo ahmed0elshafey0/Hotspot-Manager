@@ -609,6 +609,7 @@
                                 <ComboBox x:Name="OutputModeCombo" SelectedIndex="0" Height="39" Margin="0,4,0,8" Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}" SelectionChanged="OutputModeCombo_SelectionChanged">
                                     <ComboBoxItem Content="Wi-Fi Hotspot"/>
                                     <ComboBoxItem Content="Ethernet Sharing (ICS)"/>
+                                    <ComboBoxItem Content="Static Gateway (NAT)"/>
                                 </ComboBox>
                                 <TextBlock Text="Target adapter" Foreground="{DynamicResource MutedBrush}"/>
                                 <ComboBox x:Name="TargetAdapterSelector" SelectionChanged="TargetAdapterSelector_SelectionChanged" Height="39" Margin="0,4,0,7" Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">

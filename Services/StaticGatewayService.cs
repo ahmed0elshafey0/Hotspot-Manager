@@ -1,0 +1,159 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using HotspotManager.Models;
+
+namespace HotspotManager.Services;
+
+internal sealed class StaticGatewayService
+{
+    private Process? _worker;
+    private Task<string>? _errors;
+    public string? Gateway { get; private set; }
+    public bool Active => _worker != null;
+
+    internal static string NetworkPrefix(IPAddress address, int length, IEnumerable<(IPAddress Address, int Length)> others)
+    {
+        if (length is < 1 or > 30 || address.AddressFamily != AddressFamily.InterNetwork ||
+            address.ToString().StartsWith("169.254.", StringComparison.Ordinal))
+            throw new InvalidOperationException("Configure a static Ethernet IPv4 address and subnet mask.");
+
+        static uint Number(IPAddress ip) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(ip.GetAddressBytes());
+        var value = Number(address);
+        var mask = uint.MaxValue << (32 - length);
+        var network = value & mask;
+        if (value == network || value == (network | ~mask))
+            throw new InvalidOperationException("The Ethernet gateway must be a usable host address.");
+        foreach (var other in others)
+        {
+            var bits = Math.Min(length, other.Length);
+            if (bits == 0 || ((value ^ Number(other.Address)) >> (32 - bits)) == 0)
+                throw new InvalidOperationException($"Ethernet {address}/{length} overlaps {other.Address}/{other.Length}. Use a separate subnet for the Internet source.");
+        }
+        var bytes = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes, network);
+        return $"{new IPAddress(bytes)}/{length}";
+    }
+
+    public async Task StartAsync(AdapterRow source, AdapterRow target)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("WinNAT requires Windows.");
+        if (Active) throw new InvalidOperationException("Static gateway is already running.");
+        var adapters = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up).ToList();
+        NetworkInterface Find(AdapterRow row) => adapters.SingleOrDefault(n => Guid.Parse(n.Id) == Guid.Parse(row.Id))
+            ?? throw new InvalidOperationException($"Refresh adapters and reconnect {row.Name}.");
+        var input = Find(source);
+        var output = Find(target);
+        var lan = output.GetIPProperties();
+        var addresses = lan.UnicastAddresses.Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork).ToArray();
+        if (addresses.Length != 1 || addresses[0].Address.ToString() != target.IPv4 || lan.GetIPv4Properties().IsDhcpEnabled)
+            throw new InvalidOperationException("Set one static IPv4 address on Ethernet (for example 192.168.1.160/24), then refresh adapters.");
+        if (lan.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
+            throw new InvalidOperationException("Leave the Ethernet default gateway blank on this PC. Keep the default gateway on the Internet source.");
+        var prefix = NetworkPrefix(addresses[0].Address, addresses[0].PrefixLength, adapters
+            .Where(n => n != output && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+            .Select(a => (a.Address, a.PrefixLength)));
+
+        // The worker owns just this NAT. EOF also requests cleanup if the UI process exits.
+        var script = $$"""
+            $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            $WarningPreference = 'SilentlyContinue'
+            $name = 'HotspotManager-{{Guid.NewGuid():N}}'
+            $lan = {{lan.GetIPv4Properties().Index}}
+            $wan = {{input.GetIPProperties().GetIPv4Properties().Index}}
+            $created = $false
+            $restore = $false
+            try {
+                if (@(Get-NetNat).Count) { throw 'Windows already has a NAT. Resolve the existing WinNAT configuration first.' }
+                $route = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' |
+                    Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
+                if ($route.InterfaceIndex -ne $wan) { throw 'Select the Windows default Internet adapter as the source.' }
+                $egress = Find-NetRoute -RemoteIPAddress '1.1.1.1' | Select-Object -First 1
+                if ($egress.InterfaceIndex -ne $wan) { throw 'Windows currently routes Internet traffic through another adapter.' }
+                $nic = Get-NetIPInterface -InterfaceIndex $lan -AddressFamily IPv4 -PolicyStore ActiveStore
+                $ip = Get-NetIPAddress -InterfaceIndex $lan -IPAddress '{{addresses[0].Address}}' -AddressFamily IPv4
+                if ($ip.PrefixOrigin -ne 'Manual' -or $ip.AddressState -ne 'Preferred') { throw 'Check the static Ethernet address and look for duplicate IPs.' }
+                New-NetNat -Name $name -InternalIPInterfaceAddressPrefix '{{prefix}}' -Confirm:$false | Out-Null
+                $created = $true
+                if ($nic.Forwarding -ne 'Enabled') {
+                    Set-NetIPInterface -InterfaceIndex $lan -AddressFamily IPv4 -Forwarding Enabled -PolicyStore ActiveStore
+                    $restore = $true
+                }
+                [Console]::WriteLine('READY')
+                $null = [Console]::ReadLine()
+            } catch {
+                [Console]::Error.WriteLine($_.Exception.Message)
+            }
+            do {
+                try {
+                    if ($created) {
+                        if (Get-NetNat | Where-Object Name -eq $name) {
+                            Remove-NetNat -Name $name -Confirm:$false
+                        }
+                        $created = $false
+                    }
+                    if ($restore) {
+                        $original = Get-NetAdapter -IncludeHidden | Where-Object { [guid]$_.InterfaceGuid -eq [guid]'{{Guid.Parse(output.Id)}}' }
+                        if ($original -and $original.ifIndex -eq $lan) {
+                            Set-NetIPInterface -InterfaceIndex $lan -AddressFamily IPv4 -Forwarding Disabled -PolicyStore ActiveStore
+                        }
+                    }
+                    break
+                } catch {
+                    [Console]::WriteLine('Cleanup failed: ' + $_.Exception.Message)
+                }
+            } while ($null -ne [Console]::ReadLine())
+            """;
+        var info = new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            Arguments = "-NoLogo -NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)),
+            CreateNoWindow = true, UseShellExecute = false,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        _worker = Process.Start(info) ?? throw new InvalidOperationException("Could not start Windows PowerShell.");
+        _errors = _worker.StandardError.ReadToEndAsync();
+        var status = await _worker.StandardOutput.ReadLineAsync();
+        if (status != "READY")
+        {
+            if (status != null) throw new InvalidOperationException(status);
+            var error = await _errors;
+            Release();
+            throw new InvalidOperationException("Windows could not start WinNAT. " + error.Trim());
+        }
+        Gateway = target.IPv4;
+    }
+
+    public async Task<string> StopAsync()
+    {
+        var worker = _worker ?? throw new InvalidOperationException("No static gateway session.");
+        if (!worker.HasExited)
+        {
+            await worker.StandardInput.WriteLineAsync("STOP");
+            await worker.StandardInput.FlushAsync();
+        }
+        var error = await worker.StandardOutput.ReadLineAsync();
+        if (error != null) throw new InvalidOperationException(error);
+        await worker.WaitForExitAsync();
+        if (worker.ExitCode != 0)
+        {
+            var details = await _errors!;
+            throw new InvalidOperationException("Windows PowerShell stopped unexpectedly. Verify the gateway in Get-NetNat. " + details);
+        }
+        Release();
+        return "Static gateway stopped.";
+    }
+
+    private void Release()
+    {
+        _worker?.Dispose();
+        _worker = null;
+        Gateway = null;
+    }
+}

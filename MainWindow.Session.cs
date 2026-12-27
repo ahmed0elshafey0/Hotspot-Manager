@@ -49,7 +49,9 @@ public partial class MainWindow
     private void RememberSession(bool wifiActive)
     {
         var settings = _engineSettings;
-        settings.EthernetMode = _ethernetSharingActive || (!wifiActive && OutputModeCombo.SelectedIndex == 1);
+        settings.EthernetMode = _ethernetSharingActive || (!wifiActive && OutputModeCombo.SelectedIndex > 0);
+        settings.StaticGatewayMode = StaticGatewaySelected;
+        settings.GatewayAddress = _staticGateway.Gateway;
         settings.InternetAdapterId = _icsSourceAdapterId ?? (AdapterSelector.SelectedItem as AdapterRow)?.Id;
         settings.TargetAdapterId = _icsTargetAdapterId ?? (TargetAdapterSelector.SelectedItem as AdapterRow)?.Id;
         settings.ResumeSharing = !_quotaStopRequested && (_ethernetSharingActive || wifiActive);
@@ -86,7 +88,7 @@ public partial class MainWindow
             AdapterSelector.SelectedItem = source;
             _sourceSelectionExplicit = true;
         }
-        OutputModeCombo.SelectedIndex = settings.EthernetMode ? 1 : 0;
+        OutputModeCombo.SelectedIndex = settings.StaticGatewayMode ? 2 : settings.EthernetMode ? 1 : 0;
         TargetAdapterSelector.SelectedItem = target;
         UpdateRoutingModeControls();
         if (!settings.ResumeSharing) return;
@@ -95,6 +97,7 @@ public partial class MainWindow
         SaveEngineSettings();
         if (source == null || !IsUsableInternetSource(source) ||
             (target == null && (settings.EthernetMode || settings.TargetAdapterId != null)) ||
+            (settings.StaticGatewayMode && (target?.IPv4 != settings.GatewayAddress || !StaticGatewaySelected)) ||
             settings.EthernetMode != IsTargetEthernetSelected())
         {
             RoutingStatusText.Text = "Sharing was not resumed. Check the saved network adapters.";
@@ -134,11 +137,7 @@ public partial class MainWindow
             }
             if (_ethernetSharingActive)
             {
-                var source = FindAdapterById(_icsSourceAdapterId);
-                var target = FindAdapterById(_icsTargetAdapterId);
-                if (source == null || target == null)
-                    throw new InvalidOperationException("The original Ethernet adapter pair is unavailable.");
-                _icsSharingService.Stop(source, target);
+                await StopWiredRouteAsync();
                 _ethernetSharingActive = false;
             }
             if (_managedHotspot != null) await StopWifiAsync(_managedHotspot);

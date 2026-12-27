@@ -47,6 +47,8 @@ public partial class MainWindow : Window
     private bool _hasCompletedInitialDeviceScan;
     private AdapterRow? _selectedAdapter;
     private NetworkOperatorTetheringManager? _tetheringManager;
+    private readonly StaticGatewayService _staticGateway = new();
+    private bool StaticGatewaySelected => OutputModeCombo?.SelectedIndex == 2;
     private readonly InternetConnectionSharingService _icsSharingService = new();
     private bool _ethernetSharingActive;
     private bool _refreshingAdapters;
@@ -525,7 +527,7 @@ public partial class MainWindow : Window
             {
                 targetChoice = previousTarget;
             }
-            else if (modeSelected == 1)
+            else if (modeSelected > 0)
             {
                 targetChoice = (previousTarget != null && IsEthernetAdapter(previousTarget) ? previousTarget : null)
                     ?? _targetAdapters.FirstOrDefault(a => IsEthernetAdapter(a) && !SameAdapterId(a.Id, selectedSource?.Id ?? ""));
@@ -544,7 +546,7 @@ public partial class MainWindow : Window
 
             if (!outputWasActive && OutputModeCombo != null && TargetAdapterSelector.SelectedItem is AdapterRow chosenTarget)
             {
-                if (IsEthernetAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = 1;
+                if (IsEthernetAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = StaticGatewaySelected ? 2 : 1;
                 else if (IsWirelessAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = 0;
             }
         }
@@ -1097,7 +1099,7 @@ public partial class MainWindow : Window
                     finally { _suppressTargetModeSync = false; }
                 }
             }
-            else if (OutputModeCombo.SelectedIndex == 1 && target != null && !IsEthernetAdapter(target))
+            else if (OutputModeCombo.SelectedIndex > 0 && !IsEthernetAdapter(target))
             {
                 var ethernet = _targetAdapters.FirstOrDefault(a => IsEthernetAdapter(a) && !SameAdapterId(a.Id, (AdapterSelector.SelectedItem as AdapterRow)?.Id ?? ""));
                 if (ethernet != null)
@@ -1120,6 +1122,7 @@ public partial class MainWindow : Window
                 : IsTargetEthernetSelected()
                     ? "Select the internet source and Ethernet target, then start sharing."
                     : "Select an Ethernet target to use Ethernet Sharing (ICS).",
+            2 => "Use a static Ethernet IPv4 on a separate subnet. Leave its default gateway blank.",
             _ => "Choose a routing mode."
         };
         UpdateRoutingModeControls();
@@ -1134,10 +1137,10 @@ public partial class MainWindow : Window
         var wifiHotspotActive = IsWifiHotspotActive();
 
         var wifiModeSelected = OutputModeCombo.SelectedIndex == 0;
-        var icsModeSelected = OutputModeCombo.SelectedIndex == 1;
+        var wiredModeSelected = OutputModeCombo.SelectedIndex > 0;
         var targetIsEthernet = IsTargetEthernetSelected();
         var outputActive = _ethernetSharingActive || wifiHotspotActive;
-        var showEthernetControls = icsModeSelected || _ethernetSharingActive;
+        var showEthernetControls = wiredModeSelected || _ethernetSharingActive;
         var selectedSourceForRoute = AdapterSelector.SelectedItem as AdapterRow;
         var selectedTargetForRoute = TargetAdapterSelector.SelectedItem as AdapterRow;
         // Windows manages the Wi-Fi Hotspot virtual target; only the source must be usable in this mode.
@@ -1146,11 +1149,11 @@ public partial class MainWindow : Window
             : selectedSourceForRoute != null && selectedTargetForRoute != null &&
               !selectedSourceForRoute.Id.Equals(selectedTargetForRoute.Id, StringComparison.OrdinalIgnoreCase) &&
               IsUsableInternetSource(selectedSourceForRoute);
-        var icsTargetValid = TargetAdapterSelector.SelectedItem is AdapterRow targetAdapter && IsEthernetAdapter(targetAdapter);
+        var wiredTargetValid = TargetAdapterSelector.SelectedItem is AdapterRow targetAdapter && IsEthernetAdapter(targetAdapter);
         var hotspotControlsAvailable = !targetIsEthernet && !_ethernetSharingActive;
 
         EthernetSharingControlsPanel.Visibility = showEthernetControls ? Visibility.Visible : Visibility.Collapsed;
-        StartEthernetSharingButton.IsEnabled = icsModeSelected && icsTargetValid && routePairValid && !_ethernetSharingActive && !wifiHotspotActive;
+        StartEthernetSharingButton.IsEnabled = wiredModeSelected && wiredTargetValid && routePairValid && !_ethernetSharingActive && !wifiHotspotActive;
         StopEthernetSharingButton.IsEnabled = _ethernetSharingActive;
 
         // A running output locks selectors. While idle, target selection remains available;
@@ -1177,27 +1180,32 @@ public partial class MainWindow : Window
 
         if (_ethernetSharingActive)
         {
-            EthernetSharingStatusText.Text = $"ETHERNET SHARING: ON • {FindAdapterById(_icsSourceAdapterId)?.Name ?? "source"} → {FindAdapterById(_icsTargetAdapterId)?.Name ?? "target"}";
+            EthernetSharingStatusText.Text = _staticGateway.Active
+                ? $"Static Gateway (NAT) • ON • Client gateway: {_staticGateway.Gateway}"
+                : $"ETHERNET SHARING: ON • {FindAdapterById(_icsSourceAdapterId)?.Name ?? "source"} → {FindAdapterById(_icsTargetAdapterId)?.Name ?? "target"}";
             EthernetSharingStatusText.Foreground = ThemeService.Brush("SuccessBrush");
         }
-        else if (icsModeSelected)
+        else if (wiredModeSelected)
         {
             EthernetSharingStatusText.Text = wifiHotspotActive
                 ? "Stop Windows Wi-Fi Hotspot before starting Ethernet sharing."
+                : StaticGatewaySelected ? $"Client gateway: {selectedTargetForRoute?.IPv4} • Use a reachable DNS server on each client."
                 : "ICS is not active. Start sharing to enable the selected source → target route.";
             EthernetSharingStatusText.Foreground = ThemeService.Brush("WarningBrush");
         }
 
         if (TargetModeHintText != null)
-            TargetModeHintText.Text = targetIsEthernet
+            TargetModeHintText.Text = StaticGatewaySelected
+                ? "Uses the existing static Ethernet IP. Set it as the clients’ gateway."
+                : targetIsEthernet
                 ? "Ethernet target selected. Use Ethernet Sharing (ICS) for cable output."
                 : wifiModeSelected
                     ? "Windows manages the Wi-Fi Hotspot network."
-                    : icsModeSelected
+                    : wiredModeSelected
                         ? "Choose an Ethernet target for Ethernet Sharing (ICS)."
                         : "Select the appropriate output mode for the target adapter.";
 
-        if (icsModeSelected && !targetIsEthernet && !_ethernetSharingActive)
+        if (wiredModeSelected && !targetIsEthernet && !_ethernetSharingActive)
             EthernetSharingStatusText.Text = "Choose an Ethernet target before starting Ethernet sharing.";
         if (wifiModeSelected && targetIsEthernet && !wifiHotspotActive && !_ethernetSharingActive)
             RoutingStatusText.Text = "Ethernet target selected. Choose a Wi-Fi adapter or switch to Ethernet Sharing.";
@@ -1208,9 +1216,9 @@ public partial class MainWindow : Window
 
     private async Task StartEthernetSharingAsync(bool resuming)
     {
-        if (OutputModeCombo.SelectedIndex != 1)
+        if (OutputModeCombo.SelectedIndex <= 0)
         {
-            ThemedMessageDialog.Show("Select Ethernet Sharing (ICS) as the output mode first.", "Select Ethernet output", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show("Select a wired mode as the output mode first.", "Select Ethernet output", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -1235,7 +1243,7 @@ public partial class MainWindow : Window
         }
         if (!IsEthernetAdapter(target))
         {
-            ThemedMessageDialog.Show($"Ethernet Sharing (ICS) requires an Ethernet/USB-Ethernet target. The selected target '{target.Name}' is {target.NetworkType}. Choose an Ethernet target or switch the target selection to a Wi-Fi adapter for Windows Hotspot mode.", "Invalid Ethernet target", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show($"Wired sharing requires an Ethernet/USB-Ethernet target. The selected target '{target.Name}' is {target.NetworkType}. Choose an Ethernet target or switch the target selection to a Wi-Fi adapter for Windows Hotspot mode.", "Invalid Ethernet target", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (_ethernetSharingActive)
@@ -1263,18 +1271,27 @@ public partial class MainWindow : Window
 
         _sourceSelectionExplicit = true;
         var confirm = resuming ? MessageBoxResult.Yes : ThemedMessageDialog.Show(
-            $"Enable Windows Internet Connection Sharing?\n\nSource (Internet): {source.Name}\nTarget (private/output): {target.Name}\n\nFor a cable, the target is usually Ethernet or USB Ethernet. Selecting a Wi-Fi adapter here does not create a Wi-Fi access point by itself. Windows may assign a private IPv4 address to the target adapter and change how it gets its IP/DNS. Stop sharing here when finished. Keep Hotspot Manager open for per-device metering, quotas and blocking. Existing unrelated ICS sharing will not be disabled automatically.",
+            StaticGatewaySelected
+                ? $"Start Static Gateway (NAT) via {source.Name}?\n\nSet the client gateway to {target.IPv4} on {target.Name}. Keep each client’s current IP and use a reachable DNS server. Windows will enable IPv4 forwarding on the Ethernet interface for this session."
+                : $"Enable Windows Internet Connection Sharing?\n\nSource (Internet): {source.Name}\nTarget (private/output): {target.Name}\n\nFor a cable, the target is usually Ethernet or USB Ethernet. Selecting a Wi-Fi adapter here does not create a Wi-Fi access point by itself. Windows may assign a private IPv4 address to the target adapter and change how it gets its IP/DNS. Stop sharing here when finished. Keep Hotspot Manager open for per-device metering, quotas and blocking. Existing unrelated ICS sharing will not be disabled automatically.",
             "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
 
         StartEthernetSharingButton.IsEnabled = false;
-        RoutingStatusText.Text = $"Enabling ICS: {source.Name} → {target.Name}…";
+        RoutingStatusText.Text = $"Starting sharing: {source.Name} → {target.Name}…";
         try
         {
             _trafficMonitor?.Dispose();
             _trafficMonitor = new L2HotspotTrafficMonitor();
             _trafficMonitor.PrepareEthernet(target.Id);
-            var result = _icsSharingService.Start(source, target);
+            InternetConnectionSharingService.StartResult result;
+            if (StaticGatewaySelected)
+            {
+                _icsSharingService.EnsureSharingOff();
+                await _staticGateway.StartAsync(source, target);
+                result = new(false, $"Static Gateway (NAT) via {source.Name} • Client gateway: {_staticGateway.Gateway}");
+            }
+            else result = _icsSharingService.Start(source, target);
             _icsSourceAdapterId = source.Id;
             _icsTargetAdapterId = target.Id;
             _ethernetSharingActive = true;
@@ -1300,14 +1317,14 @@ public partial class MainWindow : Window
                 _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
                 _trafficMonitor.ResetSession();
                 // Give a newly enabled ICS route time to drop its previous IPv4 lease.
-                if (!result.WasAlreadyActive) await Task.Delay(1000);
+                if (!_staticGateway.Active && !result.WasAlreadyActive) await Task.Delay(1000);
                 await _trafficMonitor.StartEthernetAsync();
                 RefreshAdapters();
                 _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
                 TrafficEngineStatusText.Text = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
-                HotspotStatusText.Text = "Ethernet Sharing: ON";
+                HotspotStatusText.Text = _staticGateway.Active ? "Static Gateway: ON" : "Ethernet Sharing: ON";
                 HotspotStatusText.Foreground = ThemeService.Brush("SuccessBrush");
                 RefreshDevices_Click(this, new RoutedEventArgs());
                 SyncMonitorClientsAndPolicies();
@@ -1333,6 +1350,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (_staticGateway.Active) _ethernetSharingActive = true;
             if (_ethernetSharingActive)
                 await StopEthernetSharingInternalAsync("Ethernet startup failed.");
             else
@@ -1343,7 +1361,7 @@ public partial class MainWindow : Window
             RoutingStatusText.Text = "Ethernet sharing failed: " + ex.Message;
             EthernetSharingStatusText.Text = RoutingStatusText.Text;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
-            ThemedMessageDialog.Show("Could not enable Ethernet sharing. No unrelated ICS connection was intentionally changed.\n\n" + ex.Message, "Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show("Could not start sharing.\n\n" + ex.Message, "Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { UpdateRoutingModeControls(); }
     }
@@ -1359,26 +1377,33 @@ public partial class MainWindow : Window
             return;
         }
         var confirm = ThemedMessageDialog.Show(
+            _staticGateway.Active ? "Stop the static gateway? Clients will lose Internet access through this PC." :
             "Stop Internet Connection Sharing for the selected source/target pair? The wired client will lose Internet access. Windows may take a few seconds to release the target adapter's private IP settings.",
             "Stop Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
         await StopEthernetSharingInternalAsync("Ethernet sharing stopped by user.");
     }
 
-    private async Task StopEthernetSharingInternalAsync(string reason)
+    private async Task<string> StopWiredRouteAsync()
     {
-        if (!_ethernetSharingActive) return;
+        if (_staticGateway.Active) return await _staticGateway.StopAsync();
         var source = FindAdapterById(_icsSourceAdapterId);
         var target = FindAdapterById(_icsTargetAdapterId);
         if (source == null || target == null)
-        {
-            RoutingStatusText.Text = "Cannot stop ICS safely because one of the selected adapters is no longer available. Refresh adapters and select the original pair.";
-            return;
-        }
+            throw new InvalidOperationException("Refresh adapters and reconnect the original ICS pair.");
+        return _icsSharingService.Stop(source, target);
+    }
+
+    private async Task StopEthernetSharingInternalAsync(string reason)
+    {
+        if (!_ethernetSharingActive) return;
         StopEthernetSharingButton.IsEnabled = false;
         try
         {
-            var result = _icsSharingService.Stop(source, target);
+            var result = await StopWiredRouteAsync();
+            _ethernetSharingActive = false;
+            _icsSourceAdapterId = null;
+            _icsTargetAdapterId = null;
             _trafficMonitor?.Stop();
             CollectTrafficSamples();
             FlushReportUsageBuffer();
@@ -1397,9 +1422,6 @@ public partial class MainWindow : Window
             _lastDiscoveredClients.Clear();
             _devices.Clear();
             LoadManagementDeviceRows(new List<DiscoveredClient>());
-            _ethernetSharingActive = false;
-            _icsSourceAdapterId = null;
-            _icsTargetAdapterId = null;
             HotspotStatusText.Text = "Ethernet Sharing: OFF";
             HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
             TrafficEngineStatusText.Text = "Packet meter: OFF";
@@ -1425,7 +1447,7 @@ public partial class MainWindow : Window
             RoutingStatusText.Text = "Could not stop Ethernet sharing: " + ex.Message;
             EthernetSharingStatusText.Text = RoutingStatusText.Text;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
-            ThemedMessageDialog.Show("Windows could not stop ICS. Its current state may still be active.\n\n" + ex.Message, "Stop Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show("Windows could not stop sharing. Its current state may still be active.\n\n" + ex.Message, "Stop Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { UpdateRoutingModeControls(); }
     }
@@ -1453,9 +1475,9 @@ public partial class MainWindow : Window
             RoutingStatusText.Text = "Source and target cannot be the same adapter. Choose a different target.";
             return;
         }
-        if (OutputModeCombo.SelectedIndex == 1 && !IsEthernetAdapter(target))
+        if (OutputModeCombo.SelectedIndex > 0 && !IsEthernetAdapter(target))
         {
-            RoutingStatusText.Text = "Ethernet Sharing (ICS) requires an Ethernet/USB-Ethernet target.";
+            RoutingStatusText.Text = "Wired sharing requires an Ethernet/USB-Ethernet target.";
             return;
         }
         if (OutputModeCombo.SelectedIndex == 0)
@@ -1840,8 +1862,7 @@ public partial class MainWindow : Window
         {
             if (!IPAddress.TryParse(match.Groups[1].Value, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork) continue;
             if ((ToUInt32(ip) & mask) != network || ip.Equals(localAddress)) continue;
-            var octets = ip.GetAddressBytes();
-            if (octets[3] == 0 || octets[3] == 255) continue;
+            if (ToUInt32(ip) == network || ToUInt32(ip) == (network | ~mask)) continue;
             var mac = match.Groups[2].Value.Replace('-', ':').ToUpperInvariant();
             if (!IsValidUnicastMac(mac)) continue;
             clients.Add(new DiscoveredClient(mac, new[] { ip.ToString() }, string.Empty));
@@ -1945,7 +1966,7 @@ public partial class MainWindow : Window
             TargetAdapterSelector.SelectedItem is AdapterRow target)
         {
             if (IsEthernetAdapter(target))
-                OutputModeCombo.SelectedIndex = 1;
+                OutputModeCombo.SelectedIndex = StaticGatewaySelected ? 2 : 1;
             else
                 OutputModeCombo.SelectedIndex = 0;
         }

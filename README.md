@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.4
+# Hotspot Manager 1.0.5
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -19,6 +19,12 @@ New devices start with Internet OFF. WFP denies incoming unicast IPv4 and IPv6 f
 In Devices, select a client and enter independent download and upload limits in Mbps. Use 0 to remove a limit. Packet capture and temporary Windows Filtering Platform filters implement a best-effort policer. Bursts, retransmissions and adapter timing affect throughput. This does not queue traffic or guarantee a precise speed.
 
 Website rules resolve a hostname and its www counterpart to IPv4 and IPv6 destinations. A facebook.com rule (including www, m, mobile or web) also resolves common Facebook app API, fallback and messaging hosts. Existing rules pick this up on refresh. Shared destinations may affect Messenger or Facebook Login. This is an IP filter, so cached content remains visible and an app using different destinations may still connect. Rules only affect forwarded traffic on the sharing interface while monitoring is running. Refresh IPs updates the cache. DNS results can vary by client and shared CDN addresses may affect other domains. VPNs and alternate hostnames can bypass these rules. A URL path does not narrow the block.
+
+## Static Gateway (NAT)
+
+Stop ICS first. On this PC set one static Ethernet address (for example `192.168.1.160/24`) with a blank default gateway. Use a different subnet for Wi-Fi (for example `192.168.2.0/24`) and make it the Windows default Internet route. Select **Routing → Static Gateway (NAT)**, choose the Ethernet target and start sharing. Windows must support WinNAT and have no conflicting NAT or active ICS.
+
+Keep the clients on their existing Ethernet subnet. Set their default gateway to the displayed Ethernet address, choose a reachable DNS resolver and approve their MAC addresses under Devices. This mode supplies IPv4 routing only. Use existing LAN DHCP settings or manual addresses. Stop or Exit removes the session NAT and restores Ethernet forwarding if the app enabled it.
 
 ## Ethernet startup
 

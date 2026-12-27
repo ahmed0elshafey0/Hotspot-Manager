@@ -1,3 +1,5 @@
+using System.Net;
+using HotspotManager.Services;
 using HotspotManager.Engine;
 
 static void Check(bool ok, string message)
@@ -44,6 +46,21 @@ try
 }
 catch (SharpPcap.PcapException) { Check(delays == 0, "Permission errors do not retry"); }
 Console.WriteLine("Ethernet startup checks passed");
+
+var gateway = IPAddress.Parse("192.168.1.160");
+Check(StaticGatewayService.NetworkPrefix(gateway, 24, [(IPAddress.Parse("192.168.2.30"), 24)]) == "192.168.1.0/24",
+    "Ethernet gateway retains the client subnet");
+Check(StaticGatewayService.NetworkPrefix(gateway, 25, []) == "192.168.1.128/25", "Respect the Ethernet prefix length");
+foreach (var conflict in new[] { ("192.168.1.30", 24), ("192.168.2.30", 16), ("192.168.1.193", 26) })
+{
+    try
+    {
+        StaticGatewayService.NetworkPrefix(gateway, 24, [(IPAddress.Parse(conflict.Item1), conflict.Item2)]);
+        throw new Exception("Expected an overlap error");
+    }
+    catch (InvalidOperationException ex) when (ex.Message.Contains("overlaps")) { }
+}
+Console.WriteLine("Static gateway subnet checks passed");
 
 var folder = Directory.CreateTempSubdirectory();
 try

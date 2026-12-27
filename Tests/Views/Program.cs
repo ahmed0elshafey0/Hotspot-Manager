@@ -91,6 +91,13 @@ internal static class ViewChecks
         window.Show();
         if (!window.Title.Contains(assembly.GetName().Version.ToString(3)) || window.FindName("ExitButton") is not Button)
             throw new InvalidOperationException("Expected a visible version and Exit button");
+        var outputMode = (ComboBox)window.FindName("OutputModeCombo");
+        var initialMode = outputMode.SelectedIndex;
+        outputMode.SelectedIndex = 2;
+        if ((outputMode.SelectedItem as ComboBoxItem)?.Content?.ToString() != "Static Gateway (NAT)" ||
+            ((FrameworkElement)window.FindName("EthernetSharingControlsPanel")).Visibility != Visibility.Visible)
+            throw new InvalidOperationException("Static gateway must expose wired sharing controls");
+        outputMode.SelectedIndex = initialMode;
         var master = (CheckBox)window.FindName("WebsiteFiltersToggle");
         foreach (var enabled in new[] { false, true })
         {

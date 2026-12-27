@@ -49,12 +49,14 @@ public partial class MainWindow : Window
         {
             0 => "Wi-Fi hotspot",
             1 => _ethernetSharingActive ? "Ethernet sharing ON" : "Ethernet ICS (not active)",
+            2 => _staticGateway.Active ? "Static gateway ON" : "Static gateway OFF",
             _ => "Not configured"
         };
         HomeOutputModeText.Text = OutputModeCombo?.SelectedIndex switch
         {
             0 => "Wi-Fi Hotspot",
             1 => _ethernetSharingActive ? "Ethernet Sharing (ICS) • active" : "Ethernet Sharing (ICS) • select adapters to begin",
+            2 => $"Static Gateway (NAT) • {_staticGateway.Gateway ?? target?.IPv4 ?? "Select Ethernet"}",
             _ => "Choose a routing mode in Routing"
         };
         HomeConnectedDevicesGrid?.Items.Refresh();

@@ -24,6 +24,19 @@ public sealed class InternetConnectionSharingService
         bool SharingEnabled,
         int? SharingType);
 
+    public void EnsureSharingOff()
+    {
+        var type = Type.GetTypeFromProgID("HNetCfg.HNetShare")
+            ?? throw new InvalidOperationException("Could not check Windows ICS.");
+        var manager = Activator.CreateInstance(type)!;
+        try
+        {
+            if (Enumerate(manager).Any(c => c.SharingEnabled))
+                throw new InvalidOperationException("Stop Windows Internet Connection Sharing before starting Static Gateway.");
+        }
+        finally { Marshal.FinalReleaseComObject(manager); }
+    }
+
     public StartResult Start(AdapterRow source, AdapterRow target)
     {
         ValidatePair(source, target);
