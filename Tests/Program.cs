@@ -69,36 +69,34 @@ Check(facebook.Distinct().Count() == facebook.Length && facebook.All(host =>
 foreach (var other in new[] { "notfacebook.com", "facebook.com.example.org", "graph.facebook.com", "instagram.com" })
     Check(NetworkPolicy.Hosts(other).SequenceEqual(new[] { other, "www." + other }), $"Rule scope {other}");
 var supplemented = NetworkPolicy.SupplementIPv4(["fe80::1"], ["192.168.137.20"]);
-Check(NetworkPolicy.ApprovedSources([new("allowed", supplemented), new("new", ["192.168.137.21"])],
-    mac => mac == "allowed").Single().ToString() == "192.168.137.20", "Missing Wi-Fi IPv4 recovered for approved device only");
+Check(supplemented.SequenceEqual(new[] { "192.168.137.20", "fe80::1" }), "Supplement display IP");
 Check(NetworkPolicy.SupplementIPv4(["192.168.137.11"], ["192.168.137.20"]).Single() == "192.168.137.11",
     "Never replace a reported IPv4 with a stale neighbor entry");
 Check(NetworkPolicy.SupplementIPv4([], ["192.168.137.2", "192.168.137.3"]).Count == 0,
     "Do not guess between two neighbor addresses");
-Check(NetworkPolicy.ApprovedSources([new("allowed", supplemented), new("new", ["192.168.137.20"])],
-    mac => mac == "allowed").Length == 0, "Conflicting IP stays blocked");
-var approved = NetworkPolicy.ApprovedSources([
-    new("known", ["192.168.137.2", "2001:db8::2", "192.168.137.4", "::ffff:192.168.137.2"]),
-    new("new", ["192.168.137.3", "192.168.137.4", "fe80::1"])
-], mac => mac == "known");
-Check(approved.ToHashSet().SetEquals(new[] { System.Net.IPAddress.Parse("192.168.137.2"),
-    System.Net.IPAddress.Parse("2001:db8::2") }), "Only unambiguous approved sources");
-Check(NetworkPolicy.ApprovedSources([new("new", ["192.168.137.3"])], _ => false).Length == 0,
-    "Unknown device forwarding not permitted");
+var unknown = NetworkPolicy.ClientFilters(true, false, false, false);
+var allowed = NetworkPolicy.ClientFilters(false, false, false, false);
+var revoked = NetworkPolicy.ClientFilters(true, true, false, false);
+var restoredAccess = NetworkPolicy.ClientFilters(false, true, false, false);
+Check(!unknown.PermitInbound && !unknown.BlockOutbound, "New client stays denied but can receive DHCP");
+Check(allowed.PermitInbound && !allowed.BlockOutbound, "MAC approval requires no IP lookup");
+Check(!revoked.PermitInbound && revoked.BlockOutbound, "Revocation or quota stops both directions");
+Check(restoredAccess == allowed, "Re-approval clears the downstream block");
+Check(NetworkPolicy.ClientFilters(false, true, true, false) == new ClientFilterPolicy(false, false), "Upload throttle only");
+Check(NetworkPolicy.ClientFilters(false, true, false, true) == new ClientFilterPolicy(true, true), "Download throttle only");
+Console.WriteLine("Client filter checks passed");
 if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP") == "1")
 {
     // Documentation-only destinations on an unused interface. No live client traffic.
     using var wfp = new WfpMacBlockManager(2147483646);
     wfp.Start();
-    wfp.EnableDefaultDenyForwarding();
-    wfp.EnableDefaultDenyForwarding();
-    wfp.SetApprovedForwardingSources([System.Net.IPAddress.Parse("192.0.2.2"), System.Net.IPAddress.Parse("2001:db8::2")]);
-    wfp.SetApprovedForwardingSources([System.Net.IPAddress.Parse("192.0.2.3")]);
-    wfp.SetApprovedForwardingSources([]);
     const string mac = "02:00:00:00:00:99";
-    wfp.SetBlocked(mac, true, false);
-    wfp.SetBlocked(mac, false, true);
-    wfp.SetBlocked(mac, false, false);
+    wfp.SetClientFilters(mac, allowed);
+    wfp.SetClientFilters("02:00:00:00:00:98", unknown);
+    wfp.SetClientFilters(mac, revoked);
+    wfp.SetClientFilters(mac, restoredAccess);
+    wfp.SetClientFilters(mac, new(true, true));
+    wfp.SetClientFilters(mac, new(false, false));
     wfp.SetBlockedWebsiteAddresses([System.Net.IPAddress.Parse("192.0.2.1"), System.Net.IPAddress.Parse("2001:db8::1")]);
     wfp.SetBlockedWebsiteAddresses([]);
     Console.WriteLine("Windows filter registration and cleanup passed");

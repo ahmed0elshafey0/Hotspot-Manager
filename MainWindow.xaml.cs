@@ -1035,9 +1035,6 @@ public partial class MainWindow : Window
                     ? $"ARP found {_devices.Count} potential wired client(s) on the target adapter."
                     : $"Windows reports {_devices.Count} connected hotspot client(s).");
             SyncMonitorClientsAndPolicies();
-            if (_trafficMonitor?.IsRunning == true)
-                foreach (var row in _devices.Where(row => row.InternetEnabled && !HasForwardingAddress(row.MacAddress)))
-                    row.IpAddress = "Awaiting unique IP";
             DevicesGrid.Items.Refresh();
             LoadManagementDeviceRows(found);
         }
@@ -1899,13 +1896,6 @@ public partial class MainWindow : Window
         return snapshot;
     }
 
-    private HashSet<IPAddress> _forwardingSources = new();
-
-    private bool HasForwardingAddress(string mac) => _lastDiscoveredClients.Any(client =>
-        client.MacAddress.Equals(mac, StringComparison.OrdinalIgnoreCase) &&
-        client.IpAddresses.Any(value => IPAddress.TryParse(value, out var ip) &&
-            _forwardingSources.Contains(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : new IPAddress(ip.GetAddressBytes()))));
-
     private void SyncMonitorClientsAndPolicies()
     {
         if (_trafficMonitor?.IsRunning != true) return;
@@ -1919,10 +1909,6 @@ public partial class MainWindow : Window
         }
         _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
         _trafficMonitor.SetClients(_lastDiscoveredClients);
-        var sources = NetworkPolicy.ApprovedSources(_lastDiscoveredClients, mac =>
-            _trafficEngine.GetDevice(mac) is { InternetEnabled: true, QuotaExceeded: false });
-        _trafficMonitor.UpdateForwardingApproval(sources);
-        _forwardingSources = sources.ToHashSet();
     }
 
     private void AdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2262,10 +2248,8 @@ public partial class MainWindow : Window
         device.InternetEnabled = enabled;
         var toggleStatus = _trafficMonitor?.EnforcementError is string failure
             ? $"Saved approval for {device.MacAddress}, but WFP reported: {failure}"
-            : enabled && !HasForwardingAddress(device.MacAddress)
-                ? $"Approved {device.MacAddress}. Waiting for a unique client IP. Reconnect the device if needed."
             : enabled
-                ? $"Internet enabled for {device.DeviceType} ({device.MacAddress})."
+                ? $"MAC access allowed for {device.DeviceType} ({device.MacAddress})."
                 : $"WFP accepted the block request for {device.MacAddress}; verify Internet access is actually stopped. Wi-Fi association should remain unchanged.";
         QuotaStatusText.Text = toggleStatus;
         ManagementStatusText.Text = toggleStatus;

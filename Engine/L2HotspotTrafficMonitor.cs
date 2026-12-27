@@ -29,7 +29,6 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private string _adapterName = "";
     private string? _failureMessage;
     private string? _enforcementError;
-    private string? _approvalError;
     private long _sessionTotalBytes;
     private long _packetsSeen;
     private long _clientPacketsSeen;
@@ -96,10 +95,6 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         {
             _blocker = new WfpMacBlockManager(_interfaceIndex);
             _blocker.Start();
-            // Install a default-deny forwarding policy before capture starts. DHCP,
-            // ARP and local router services do not traverse IPFORWARD.
-            _blocker.EnableDefaultDenyForwarding();
-            _approvalError = null;
             // Website policy failures must not tear down capture or the rate limiter.
             lock (_websiteAddressesGate)
                 if (_blockedWebsiteAddresses.Length > 0) _blocker.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
@@ -137,21 +132,6 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
         Volatile.Write(ref _activeByMac, active);
         ApplyAllPolicies();
-    }
-
-    public void UpdateForwardingApproval(IEnumerable<IPAddress> approvedAddresses)
-    {
-        if (!IsRunning || _blocker == null) return;
-        lock (_policyGate)
-        {
-            try
-            {
-                _blocker.SetApprovedForwardingSources(approvedAddresses);
-                _approvalError = null;
-            }
-            catch (Exception ex) { _approvalError = "Forwarding approval: " + ex.Message; }
-            RefreshEnforcementError();
-        }
     }
 
     public void SetDevicePolicy(string macAddress, bool internetEnabled, long quotaBytes, bool quotaEnabled, double downloadLimitMbps = 0, double uploadLimitMbps = 0, long quotaPeriodUsedBytes = -1)
@@ -367,11 +347,13 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         lock (_policyGate)
         {
             var shouldBlock = ShouldBlock(runtime);
-            var blockInbound = shouldBlock || Volatile.Read(ref runtime.UploadRateBlocked) == 1;
-            var blockOutbound = shouldBlock || Volatile.Read(ref runtime.DownloadRateBlocked) == 1;
+            var policy = NetworkPolicy.ClientFilters(shouldBlock, runtime.WasAllowed,
+                Volatile.Read(ref runtime.UploadRateBlocked) == 1,
+                Volatile.Read(ref runtime.DownloadRateBlocked) == 1);
             try
             {
-                blocker.SetBlocked(runtime.MacAddress, blockInbound, blockOutbound);
+                blocker.SetClientFilters(runtime.MacAddress, policy);
+                if (!shouldBlock) runtime.WasAllowed = true;
                 runtime.IsBlocked = shouldBlock;
                 runtime.PolicyError = null;
                 Volatile.Write(ref runtime.PolicyAttemptFailed, 0);
@@ -437,7 +419,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     private void RefreshEnforcementError()
     {
-        _enforcementError = _approvalError ?? _runtimeByMac.Values
+        _enforcementError = _runtimeByMac.Values
             .Select(r => r.PolicyError)
             .FirstOrDefault(message => !string.IsNullOrWhiteSpace(message));
     }
@@ -680,6 +662,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         public long PendingReceivedBytes;
         public long PendingSentBytes;
         public volatile bool IsBlocked;
+        public bool WasAllowed; // accessed under _policyGate
         public int PolicyAttemptFailed;
         public string? PolicyError;
     }
@@ -697,10 +680,8 @@ public sealed class DeviceQuotaExceededEventArgs(string macAddress, string ipAdd
 internal sealed class WfpMacBlockManager : IDisposable
 {
     private readonly uint _interfaceIndex;
-    private readonly Dictionary<string, List<ulong>> _filterIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ulong> _filterIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ulong> _websiteFilterIds = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<IPAddress, ulong> _approvedSourceFilterIds = new();
-    private bool _defaultDenyForwarding;
     private readonly object _gate = new();
     private IntPtr _engine;
     private bool _started;
@@ -711,7 +692,8 @@ internal sealed class WfpMacBlockManager : IDisposable
     private static readonly Guid InterfaceIndexCondition = new("667fd755-d695-434a-8af5-d3835a1259bc");
     private static readonly Guid IpForwardV6Layer = new("7b964818-19c7-493a-b71f-832c3684d28c");
     private static readonly Guid IpForwardV4Layer = new("a82acc24-4ee1-4ee1-b465-fd1d25cb10a4"); // FWPM_LAYER_IPFORWARD_V4
-    private static readonly Guid SourceAddressCondition = new("ae96897e-2e94-4bc9-b313-b27ee80e574d");
+    private static readonly Guid LocalAddressTypeCondition = new("cc31355c-3073-4ffb-a14f-79415cb1ead1");
+    private static readonly Guid EtherTypeCondition = new("fd08948d-a219-4d52-bb98-1a5540ee7b4e");
     private static readonly Guid DestinationAddressCondition = new("2d79133b-b390-45c6-8699-acaceaafed33"); // FWPM_CONDITION_IP_DESTINATION_ADDRESS
     private static readonly Guid SourceInterfaceIndexCondition = new("2311334d-c92d-45bf-9496-edf447820e2d"); // FWPM_CONDITION_SOURCE_INTERFACE_INDEX
     // WFP sublayer keys must be unique across concurrently running instances.
@@ -739,6 +721,13 @@ internal sealed class WfpMacBlockManager : IDisposable
             status = Native.FwpmSubLayerAdd0(_engine, ref sublayer, IntPtr.Zero);
             if (status != 0)
                 throw new Win32Exception(unchecked((int)status), "Could not register the WFP block-filter sublayer.");
+            // Gate client unicast IP frames before ICS/NAT. Broadcast DHCP, ARP
+            // and multicast neighbor discovery must work before approval.
+            InTransaction(() =>
+            {
+                AddMacFilter(InboundEthernetLayer, null, "default deny IPv4", 0x0800);
+                AddMacFilter(InboundEthernetLayer, null, "default deny IPv6", 0x86dd);
+            });
             _started = true;
         }
         catch
@@ -754,18 +743,40 @@ internal sealed class WfpMacBlockManager : IDisposable
         }
     }
 
-    public void SetBlocked(string macAddress, bool blocked) => SetBlocked(macAddress, blocked, blocked);
-
-    /// <summary>Sets inbound and outbound directional block filters independently.</summary>
-    public void SetBlocked(string macAddress, bool inboundBlocked, bool outboundBlocked)
+    public void SetClientFilters(string macAddress, ClientFilterPolicy policy)
     {
         if (!TryParseMac(macAddress, out var bytes)) throw new ArgumentException("Invalid client MAC address.", nameof(macAddress));
         lock (_gate)
         {
             if (!_started || _engine == IntPtr.Zero) throw new InvalidOperationException("WFP block engine is not running.");
-            var key = macAddress.ToUpperInvariant();
-            SetDirectionFilter(key, bytes, "INBOUND", InboundEthernetLayer, inboundBlocked);
-            SetDirectionFilter(key, bytes, "OUTBOUND", OutboundEthernetLayer, outboundBlocked);
+            var key = Convert.ToHexString(bytes);
+            var inbound = key + "|permit";
+            var outbound = key + "|block";
+            if (_filterIds.ContainsKey(inbound) == policy.PermitInbound &&
+                _filterIds.ContainsKey(outbound) == policy.BlockOutbound) return;
+
+            // Publish IDs only after both directions have committed successfully.
+            ulong permitId = 0, blockId = 0;
+            InTransaction(() =>
+            {
+                permitId = UpdateDirection(inbound, policy.PermitInbound, InboundEthernetLayer, true);
+                blockId = UpdateDirection(outbound, policy.BlockOutbound, OutboundEthernetLayer, false);
+            });
+            if (policy.PermitInbound) _filterIds[inbound] = permitId;
+            else _filterIds.Remove(inbound);
+            if (policy.BlockOutbound) _filterIds[outbound] = blockId;
+            else _filterIds.Remove(outbound);
+
+            ulong UpdateDirection(string id, bool needed, Guid layer, bool permit)
+            {
+                if (!_filterIds.TryGetValue(id, out var current))
+                    return needed ? AddMacFilter(layer, bytes, id, permit: permit) : 0;
+                if (needed) return current;
+                var result = Native.FwpmFilterDeleteById0(_engine, current);
+                if (result != 0 && result != 0x80320003)
+                    throw new Win32Exception(unchecked((int)result), $"Could not remove filter {id}.");
+                return 0;
+            }
         }
     }
 
@@ -793,57 +804,10 @@ internal sealed class WfpMacBlockManager : IDisposable
             {
                 if (_websiteFilterIds.ContainsKey(ipText)) continue;
                 if (!IPAddress.TryParse(ipText, out var address)) continue;
-                try { _websiteFilterIds[ipText] = AddForwardFilter(address.AddressFamily == AddressFamily.InterNetworkV6, address, ForwardRule.WebsiteBlock); }
+                try { _websiteFilterIds[ipText] = AddWebsiteFilter(address); }
                 catch (Win32Exception ex) { errors.Add($"{ex.Message} (0x{ex.NativeErrorCode:X8})"); }
             }
             if (errors.Count != 0) throw new InvalidOperationException($"{errors.Count} filter(s) failed. {errors[0]}");
-        }
-    }
-
-    // At IPFORWARD, restrict only originating traffic from the selected sharing
-    // adapter. Explicit priorities prevent an approved source from bypassing a
-    // website deny. Permit is soft, so other WFP sublayers can still block.
-    private enum ForwardRule { DefaultDeny, ApprovedSource, WebsiteBlock }
-
-    public void EnableDefaultDenyForwarding()
-    {
-        lock (_gate)
-        {
-            if (!_started || _engine == IntPtr.Zero) throw new InvalidOperationException("WFP block engine is not running.");
-            if (_defaultDenyForwarding) return;
-            InTransaction(() =>
-            {
-                AddForwardFilter(false, null, ForwardRule.DefaultDeny);
-                AddForwardFilter(true, null, ForwardRule.DefaultDeny);
-            });
-            _defaultDenyForwarding = true;
-        }
-    }
-
-    public void SetApprovedForwardingSources(IEnumerable<IPAddress> addresses)
-    {
-        var desired = addresses.Where(NetworkPolicy.Usable).ToHashSet();
-        lock (_gate)
-        {
-            if (!_defaultDenyForwarding || !_started) throw new InvalidOperationException("Default-deny forwarding is not active.");
-            if (desired.SetEquals(_approvedSourceFilterIds.Keys)) return;
-            var next = new Dictionary<IPAddress, ulong>(_approvedSourceFilterIds);
-            InTransaction(() =>
-            {
-                foreach (var address in next.Keys.Where(ip => !desired.Contains(ip)).ToArray())
-                {
-                    var result = Native.FwpmFilterDeleteById0(_engine, next[address]);
-                    if (result != 0 && result != 0x80320003)
-                        throw new Win32Exception(unchecked((int)result), $"Could not revoke forwarding approval for {address}.");
-                    next.Remove(address);
-                }
-                foreach (var address in desired)
-                {
-                    if (next.ContainsKey(address)) continue;
-                    next[address] = AddForwardFilter(address.AddressFamily == AddressFamily.InterNetworkV6, address, ForwardRule.ApprovedSource);
-                }
-            });
-            _approvedSourceFilterIds = next;
         }
     }
 
@@ -864,11 +828,12 @@ internal sealed class WfpMacBlockManager : IDisposable
         }
     }
 
-    private ulong AddForwardFilter(bool ipv6, IPAddress? address, ForwardRule rule)
+    private ulong AddWebsiteFilter(IPAddress address)
     {
+        var ipv6 = address.AddressFamily == AddressFamily.InterNetworkV6;
         var maskPointer = IntPtr.Zero;
         var conditionArray = IntPtr.Zero;
-        var name = Marshal.StringToHGlobalUni($"Hotspot Manager {rule} {address}");
+        var name = Marshal.StringToHGlobalUni($"Hotspot Manager website {address}");
         var description = Marshal.StringToHGlobalUni("Interface-scoped forwarding and website policy.");
         try
         {
@@ -881,48 +846,39 @@ internal sealed class WfpMacBlockManager : IDisposable
                     ConditionValue = new FwpConditionValue { Type = 3, UInt32 = _interfaceIndex } // FWP_UINT32
                 }
             };
-            if (address != null)
+            var bytes = address.GetAddressBytes();
+            maskPointer = Marshal.AllocHGlobal(ipv6 ? 16 : Marshal.SizeOf<FwpV4AddressAndMask>());
+            if (ipv6) Marshal.Copy(bytes, 0, maskPointer, 16);
+            else Marshal.StructureToPtr(new FwpV4AddressAndMask
             {
-                var bytes = address.GetAddressBytes();
-                maskPointer = Marshal.AllocHGlobal(ipv6 ? 16 : Marshal.SizeOf<FwpV4AddressAndMask>());
-                if (ipv6) Marshal.Copy(bytes, 0, maskPointer, 16);
-                else Marshal.StructureToPtr(new FwpV4AddressAndMask
-                {
-                    Address = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3],
-                    Mask = uint.MaxValue
-                }, maskPointer, false);
-                conditions.Add(new FwpmFilterCondition0
-                {
-                    FieldKey = rule == ForwardRule.ApprovedSource ? SourceAddressCondition : DestinationAddressCondition,
-                    MatchType = 0,
-                    ConditionValue = new FwpConditionValue { Type = ipv6 ? 11u : 256u, Pointer = maskPointer }
-                });
-            }
+                Address = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3],
+                Mask = uint.MaxValue
+            }, maskPointer, false);
+            conditions.Add(new FwpmFilterCondition0
+            {
+                FieldKey = DestinationAddressCondition,
+                MatchType = 0,
+                ConditionValue = new FwpConditionValue { Type = ipv6 ? 11u : 256u, Pointer = maskPointer }
+            });
             var size = Marshal.SizeOf<FwpmFilterCondition0>();
             conditionArray = Marshal.AllocHGlobal(size * conditions.Count);
             for (var i = 0; i < conditions.Count; i++)
                 Marshal.StructureToPtr(conditions[i], IntPtr.Add(conditionArray, i * size), false);
 
-            var permit = rule == ForwardRule.ApprovedSource;
             var filter = new FwpmFilter0
             {
                 FilterKey = Guid.NewGuid(),
                 DisplayData = new FwpmDisplayData0 { Name = name, Description = description },
-                Flags = permit ? 0u : 0x00000008u, // CLEAR_ACTION_RIGHT only for deny
+                Flags = 0x00000008u,
                 LayerKey = ipv6 ? IpForwardV6Layer : IpForwardV4Layer,
                 SubLayerKey = _sublayerKey,
-                Weight = new FwpValue { Type = 1, UInt8 = rule switch
-                {
-                    ForwardRule.WebsiteBlock => 15,
-                    ForwardRule.ApprovedSource => 8,
-                    _ => 0
-                } }, // FWP_UINT8 prioritizes the high four bits
+                Weight = new FwpValue { Type = 1, UInt8 = 15 },
                 NumFilterConditions = (uint)conditions.Count,
                 FilterCondition = conditionArray,
-                Action = new FwpmAction0 { Type = permit ? 0x00001002u : 0x00001001u }
+                Action = new FwpmAction0 { Type = 0x00001001u }
             };
             var result = Native.FwpmFilterAdd0(_engine, ref filter, IntPtr.Zero, out var filterId);
-            if (result != 0) throw new Win32Exception(unchecked((int)result), $"WFP rejected {rule} filter for {address}.");
+            if (result != 0) throw new Win32Exception(unchecked((int)result), $"WFP rejected website filter for {address}.");
             return filterId;
         }
         finally
@@ -934,68 +890,52 @@ internal sealed class WfpMacBlockManager : IDisposable
         }
     }
 
-    private void SetDirectionFilter(string macKey, byte[] macBytes, string direction, Guid layer, bool shouldBlock)
+    private ulong AddMacFilter(Guid layer, byte[]? mac, string label, ushort etherType = 0, bool permit = false)
     {
-        var filterKey = macKey + "|" + direction;
-        var hasFilter = _filterIds.TryGetValue(filterKey, out var ids) && ids.Count > 0;
-        if (shouldBlock && !hasFilter)
-        {
-            var id = AddMacFilter(layer, macBytes, macKey, direction.ToLowerInvariant());
-            _filterIds[filterKey] = new List<ulong> { id };
-            return;
-        }
-        if (!shouldBlock && hasFilter)
-        {
-            uint result = Native.FwpmFilterDeleteById0(_engine, ids![0]);
-            if (result != 0 && result != 0x80320003) // FWP_E_FILTER_NOT_FOUND
-                throw new Win32Exception(unchecked((int)result), $"Could not remove the {direction.ToLowerInvariant()} block filter for {macKey}.");
-            _filterIds.Remove(filterKey);
-        }
-    }
-
-    private ulong AddMacFilter(Guid layer, byte[] mac, string textMac, string direction)
-    {
-        var macPointer = Marshal.AllocHGlobal(6);
+        var macPointer = IntPtr.Zero;
         var conditionArray = IntPtr.Zero;
-        var name = Marshal.StringToHGlobalUni($"Hotspot Manager block {textMac} {direction}");
-        var description = Marshal.StringToHGlobalUni("Block frames to/from the selected hotspot client MAC on the hotspot virtual adapter.");
+        var name = Marshal.StringToHGlobalUni($"Hotspot Manager {label}");
+        var description = Marshal.StringToHGlobalUni("Device access on the sharing adapter before Windows NAT.");
         try
         {
-            Marshal.Copy(mac, 0, macPointer, 6);
-            var conditions = new[]
+            var conditions = new List<FwpmFilterCondition0>
             {
-                new FwpmFilterCondition0
-                {
-                    FieldKey = MacRemoteAddressCondition,
-                    MatchType = 0, // FWP_MATCH_EQUAL
-                    ConditionValue = new FwpConditionValue { Type = 18, Pointer = macPointer } // FWP_BYTE_ARRAY6_TYPE
-                },
-                new FwpmFilterCondition0
-                {
-                    FieldKey = InterfaceIndexCondition,
-                    MatchType = 0,
-                    ConditionValue = new FwpConditionValue { Type = 3, UInt32 = _interfaceIndex } // FWP_UINT32
-                }
+                new() { FieldKey = InterfaceIndexCondition, ConditionValue = new() { Type = 3, UInt32 = _interfaceIndex } }
             };
+            if (mac == null)
+            {
+                conditions.Add(new() { FieldKey = LocalAddressTypeCondition,
+                    ConditionValue = new() { Type = 1, UInt8 = 0 } }); // FWP_UINT8, DlUnicast
+                conditions.Add(new() { FieldKey = EtherTypeCondition,
+                    ConditionValue = new() { Type = 2, UInt16 = etherType } });
+            }
+            else
+            {
+                macPointer = Marshal.AllocHGlobal(6);
+                Marshal.Copy(mac, 0, macPointer, 6);
+                conditions.Add(new() { FieldKey = MacRemoteAddressCondition,
+                    ConditionValue = new() { Type = 18, Pointer = macPointer } });
+            }
+
             var size = Marshal.SizeOf<FwpmFilterCondition0>();
-            conditionArray = Marshal.AllocHGlobal(size * conditions.Length);
-            for (var i = 0; i < conditions.Length; i++)
+            conditionArray = Marshal.AllocHGlobal(size * conditions.Count);
+            for (var i = 0; i < conditions.Count; i++)
                 Marshal.StructureToPtr(conditions[i], IntPtr.Add(conditionArray, i * size), false);
 
             var filter = new FwpmFilter0
             {
                 FilterKey = Guid.NewGuid(),
                 DisplayData = new FwpmDisplayData0 { Name = name, Description = description },
-                Flags = 0x00000008, // FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT
+                Flags = permit ? 0u : 0x00000008u, // Soft permit leaves other sublayers in control.
                 LayerKey = layer,
                 SubLayerKey = _sublayerKey,
-                Weight = new FwpValue { Type = 0 }, // FWP_EMPTY: system-assigned weight
-                NumFilterConditions = (uint)conditions.Length,
+                Weight = new FwpValue { Type = 1, UInt8 = permit ? (byte)8 : (byte)0 },
+                NumFilterConditions = (uint)conditions.Count,
                 FilterCondition = conditionArray,
-                Action = new FwpmAction0 { Type = 0x00001001 } // FWP_ACTION_BLOCK | FWP_ACTION_FLAG_TERMINATING
+                Action = new FwpmAction0 { Type = permit ? 0x00001002u : 0x00001001u }
             };
             var result = Native.FwpmFilterAdd0(_engine, ref filter, IntPtr.Zero, out var filterId);
-            if (result != 0) throw new Win32Exception(unchecked((int)result), $"WFP rejected the {direction} block filter for {textMac}.");
+            if (result != 0) throw new Win32Exception(unchecked((int)result), $"WFP rejected MAC filter {label}.");
             return filterId;
         }
         finally
@@ -1034,8 +974,6 @@ internal sealed class WfpMacBlockManager : IDisposable
             _engine = IntPtr.Zero;
             _filterIds.Clear();
             _websiteFilterIds.Clear();
-            _approvedSourceFilterIds.Clear();
-            _defaultDenyForwarding = false;
             _started = false;
         }
     }
@@ -1078,6 +1016,8 @@ internal sealed class WfpMacBlockManager : IDisposable
     [StructLayout(LayoutKind.Explicit, Size = 16)]
     private struct FwpConditionValue
     {
+        [FieldOffset(8)] public byte UInt8;
+        [FieldOffset(8)] public ushort UInt16;
         [FieldOffset(0)] public uint Type;
         [FieldOffset(8)] public uint UInt32;
         [FieldOffset(8)] public IntPtr Pointer;

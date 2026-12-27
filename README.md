@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.1
+# Hotspot Manager 1.0.2
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -14,7 +14,7 @@ In Website rules, **Enable website filters** pauses or resumes the enabled rules
 
 ## Network controls
 
-Newly discovered devices start with Internet OFF. Existing saved approvals and manual blocks are preserved. While monitoring, WFP applies a default-deny forwarding rule for the selected sharing interface; only unambiguously discovered source addresses of approved clients are permitted. Website blocks have higher priority. The existing MAC filters still enforce device blocks and limits. This requires live gateway testing to confirm Windows NAT and adapter behavior; an approved device with a changed or undiscovered IP must be detected before forwarding is allowed. It is not protection against address spoofing. When Windows omits a connected Wi-Fi client’s IPv4, the app checks for a single matching neighbor on the capture adapter. If the address is missing or ambiguous, reconnect the client. Keep monitoring running.
+New devices start with Internet OFF. WFP denies incoming unicast IPv4 and IPv6 frames on the sharing adapter by default. An approved MAC gets a higher-priority permit before Windows ICS translates addresses. Changing IP or missing address information in Windows no longer cancels approval. Broadcast DHCP requests, ARP and multicast neighbor discovery remain available. Website rules still apply at the forwarding layer. A randomized MAC that changes looks like a new device. MAC filtering cannot prevent impersonation. Verify access and blocking on a real Windows gateway with Npcap installed.
 
 In Devices, select a client and enter independent download and upload limits in Mbps. Use 0 to remove a limit. Packet capture and temporary Windows Filtering Platform filters implement a best-effort policer. Bursts, retransmissions and adapter timing affect throughput. This does not queue traffic or guarantee a precise speed.
 
