@@ -149,6 +149,7 @@ public partial class MainWindow : Window
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private System.Drawing.Icon? _trayIconImage;
     private bool _reallyClosing;
+    private WindowState _lastVisibleWindowState = WindowState.Maximized;
     private bool _exitCleanupCompleted;
 
     public MainWindow()
@@ -474,12 +475,27 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ShowFromTray()
+    protected override void OnStateChanged(EventArgs e)
     {
+        base.OnStateChanged(e);
+        if (WindowState != WindowState.Minimized) _lastVisibleWindowState = WindowState;
+    }
+
+    internal void ShowFromTray()
+    {
+        if (_reallyClosing || _exitCleanupCompleted) return;
         ShowInTaskbar = true;
+        if (WindowState == WindowState.Minimized) WindowState = _lastVisibleWindowState;
         if (!IsVisible) Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        Activate();
+        if (!Activate())
+        {
+            // Windows may deny foreground activation. Bring the visible window forward without
+            // leaving it permanently above other applications.
+            var wasTopmost = Topmost;
+            Topmost = true;
+            Topmost = wasTopmost;
+            Activate();
+        }
     }
 
     private void CleanupForExit()

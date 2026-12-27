@@ -1,4 +1,7 @@
 using HotspotManager.Engine;
+using HotspotManager.Services;
+using System.Diagnostics;
+using System.IO;
 using HotspotManager.Models;
 using System.Collections.ObjectModel;
 using System.Windows.Data;
@@ -72,11 +75,49 @@ internal static class ViewChecks
         }
     }
 
+    private static void CheckSingleInstance()
+    {
+        var key = "HotspotManager.CI." + Guid.NewGuid().ToString("N");
+        using var received = new AutoResetEvent(false);
+        using (var primary = new SingleInstanceCoordinator(key))
+        {
+            if (!primary.TryAcquire()) throw new InvalidOperationException("First launch must own the instance lock");
+            primary.StartListening(() => received.Set());
+            // Exercise the real Windows mutex and activation pipe across process boundaries.
+            for (var i = 0; i < 3; i++)
+            {
+                var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+                if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+                    start.ArgumentList.Add(typeof(ViewChecks).Assembly.Location);
+                start.ArgumentList.Add("--activation-probe");
+                start.ArgumentList.Add(key);
+                using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start activation probe");
+                if (!child.WaitForExit(10000))
+                {
+                    child.Kill();
+                    throw new InvalidOperationException("Second launch did not exit");
+                }
+                if (child.ExitCode != 0 || !received.WaitOne(2000))
+                    throw new InvalidOperationException("Repeated launch did not activate the original instance: " + child.ExitCode);
+            }
+        }
+        using var successor = new SingleInstanceCoordinator(key);
+        if (!successor.TryAcquire()) throw new InvalidOperationException("Exit must release ownership for the next launch");
+        Console.WriteLine("Single-instance lock, repeated activation and restart passed");
+    }
+
     [STAThread]
-    public static void Main()
+    public static void Main(string[] args)
     {
         // The real window initializes per-user storage. Only run on the disposable CI desktop.
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") throw new InvalidOperationException("CI only");
+        if (args is ["--activation-probe", var key])
+        {
+            using var secondary = new SingleInstanceCoordinator(key);
+            Environment.ExitCode = secondary.TryAcquire() ? 2 : secondary.RequestActivation() ? 0 : 3;
+            return;
+        }
+        CheckSingleInstance();
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var assembly = typeof(MainWindow).Assembly;
         var theme = assembly.GetType("HotspotManager.Services.ThemeService", true);
@@ -94,6 +135,14 @@ internal static class ViewChecks
             if (!allowed.Contains(hex)) throw new InvalidOperationException($"Unexpected light brush {key} {hex}");
         }
         window.Show();
+        window.WindowState = WindowState.Maximized;
+        window.WindowState = WindowState.Minimized;
+        window.ShowInTaskbar = false;
+        window.Hide();
+        window.ShowFromTray();
+        if (!window.IsVisible || !window.ShowInTaskbar || window.WindowState != WindowState.Maximized ||
+            app.Windows.OfType<MainWindow>().Count() != 1)
+            throw new InvalidOperationException("Activation must restore the same hidden/maximized window");
         if (!window.Title.Contains(assembly.GetName().Version.ToString(3)) || window.FindName("ExitButton") is not Button)
             throw new InvalidOperationException("Expected a visible version and Exit button");
         var outputMode = (ComboBox)window.FindName("OutputModeCombo");

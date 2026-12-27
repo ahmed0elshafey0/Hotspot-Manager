@@ -13,13 +13,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>HotspotManager</AssemblyName>
     <RootNamespace>HotspotManager</RootNamespace>
-    <Version>1.0.17</Version>
-    <AssemblyVersion>1.0.17.0</AssemblyVersion>
-    <FileVersion>1.0.17.0</FileVersion>
-    <InformationalVersion>1.0.17</InformationalVersion>
+    <Version>1.0.18</Version>
+    <AssemblyVersion>1.0.18.0</AssemblyVersion>
+    <FileVersion>1.0.18.0</FileVersion>
+    <InformationalVersion>1.0.18</InformationalVersion>
     <Product>Hotspot Manager</Product>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Views</_Parameter1>
+    </AssemblyAttribute>
     <Compile Remove="Tests/**/*.cs" />
     <Resource Include="Assets\mobile-hotspot.ico" />
     <None Update="Assets\mobile-hotspot.svg" />
