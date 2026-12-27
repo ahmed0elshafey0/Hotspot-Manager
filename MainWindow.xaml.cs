@@ -535,7 +535,7 @@ public partial class MainWindow : Window
             }
             TargetAdapterSelector.SelectedItem = targetChoice;
 
-            if (!outputWasActive && TargetAdapterSelector.SelectedItem is AdapterRow chosenTarget)
+            if (!outputWasActive && OutputModeCombo != null && TargetAdapterSelector.SelectedItem is AdapterRow chosenTarget)
             {
                 if (IsEthernetAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = 1;
                 else if (IsWirelessAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = 0;
@@ -1066,10 +1066,10 @@ public partial class MainWindow : Window
 
     private void OutputModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (RoutingStatusText == null || OutputModeCombo == null) return;
+        if (RoutingStatusText == null || OutputModeCombo == null || TargetAdapterSelector == null) return;
         if (!_refreshingAdapters && !_suppressTargetModeSync && !_ethernetSharingActive && !IsWifiHotspotActive())
         {
-            var target = TargetAdapterSelector?.SelectedItem as AdapterRow;
+            var target = TargetAdapterSelector.SelectedItem as AdapterRow;
             if (OutputModeCombo.SelectedIndex == 0 && IsEthernetAdapter(target))
             {
                 var wireless = _targetAdapters.FirstOrDefault(a => IsWirelessAdapter(a));
