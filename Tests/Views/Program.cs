@@ -111,9 +111,9 @@ internal static class ViewChecks
     {
         // The real window initializes per-user storage. Only run on the disposable CI desktop.
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") throw new InvalidOperationException("CI only");
-        if (args is ["--activation-probe", var key])
+        if (args is ["--activation-probe", var probeKey])
         {
-            using var secondary = new SingleInstanceCoordinator(key);
+            using var secondary = new SingleInstanceCoordinator(probeKey);
             Environment.ExitCode = secondary.TryAcquire() ? 2 : secondary.RequestActivation() ? 0 : 3;
             return;
         }
