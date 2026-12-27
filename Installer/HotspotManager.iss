@@ -104,7 +104,7 @@ begin
     except
       Result := LocalText('Could not download or verify Npcap. Check your connection and retry.',
         'تعذّر تنزيل Npcap أو التحقق منه. راجع اتصال الإنترنت وحاول مرة أخرى.') +
-        #13#10 + GetExceptionMessage;
+        Chr(13) + Chr(10) + GetExceptionMessage;
     end;
   finally
     WizardForm.PreparingLabel.Caption := PreviousText;
