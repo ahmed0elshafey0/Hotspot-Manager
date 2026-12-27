@@ -97,6 +97,19 @@ internal static class ViewChecks
             throw new InvalidOperationException("Expected a visible version and Exit button");
         var outputMode = (ComboBox)window.FindName("OutputModeCombo");
         var initialMode = outputMode.SelectedIndex;
+        var overview = (Border)window.FindName("RoutingOverviewCard");
+        var dnsCard = (Border)window.FindName("RoutingDnsCard");
+        var quotaCard = (Border)window.FindName("HotspotQuotaCard");
+        if (overview.Parent != quotaCard.Parent || dnsCard.Parent == overview.Parent ||
+            ((StackPanel)overview.Parent).Children[0] != overview ||
+            ((StackPanel)dnsCard.Parent).Children[2] != dnsCard)
+            throw new InvalidOperationException("Unexpected routing card positions");
+        foreach (int mode in new[] { 0, 1, 2, 0 })
+        {
+            outputMode.SelectedIndex = mode;
+            if (quotaCard.Visibility != (mode == 0 ? Visibility.Visible : Visibility.Collapsed))
+                throw new InvalidOperationException("Quota card must follow Wi-Fi output only");
+        }
         outputMode.SelectedIndex = 2;
         if ((outputMode.SelectedItem as ComboBoxItem)?.Content?.ToString() != "Static Gateway (NAT)" ||
             ((FrameworkElement)window.FindName("EthernetSharingControlsPanel")).Visibility != Visibility.Visible)
@@ -153,6 +166,9 @@ internal static class ViewChecks
             (string)Setting("TargetAdapterId") != lan.Id || (string)Setting("InternetAdapterId") != wan.Id ||
             !(bool)CallRoute("RestoreRouteSelection", wan, lan) || outputMode.SelectedIndex != 2)
             throw new InvalidOperationException("Exit/reload must preserve the running static route");
+        if (((TextBlock)window.FindName("RoutingSourceAddress")).Text != wan.IPv4 ||
+            ((TextBlock)window.FindName("RoutingTargetAddress")).Text != lan.IPv4)
+            throw new InvalidOperationException("Routing overview must distinguish WAN and LAN addresses");
         lan.IPv4 = "192.168.137.1";
         if ((bool)CallRoute("RestoreRouteSelection", wan, lan) || outputMode.SelectedIndex != 2)
             throw new InvalidOperationException("A changed LAN IP must pause resume without falling back to ICS");

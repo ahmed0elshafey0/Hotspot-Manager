@@ -1097,13 +1097,21 @@ public partial class MainWindow : Window
 
     private void UpdateRoutingSummary()
     {
-        if (RoutingSourceSummaryText == null) return;
+        if (RoutingTargetDetail == null) return;
         var source = AdapterSelector?.SelectedItem as AdapterRow;
         var target = TargetAdapterSelector?.SelectedItem as AdapterRow;
-        RoutingSourceSummaryText.Text = source == null ? "Not selected" : $"{source.Name} • {source.Status} • {source.IPv4}";
-        RoutingTargetSummaryText.Text = OutputModeCombo?.SelectedIndex == 0
-            ? "Windows Wi-Fi Hotspot • Managed by Windows"
-            : target == null ? "Not selected" : $"{target.Name} • {target.NetworkType} • {target.Status} • {target.IPv4}";
+        var wifi = OutputModeCombo?.SelectedIndex == 0;
+        RoutingSourceSummaryText.Text = source == null ? "Not selected" : $"{source.Name} • {source.Status}";
+        RoutingSourceAddress.Text = source?.IPv4 ?? "—";
+        RoutingSourceDetail.Text = source?.HasDefaultGateway == true
+            ? $"Gateway: {source.DefaultGatewayIPv4}" : "No default gateway";
+        RoutingTargetSummaryText.Text = wifi ? "Wi-Fi Hotspot" :
+            target == null ? "Not selected" : $"{target.Name} • {target.Status}";
+        RoutingTargetAddress.Text = wifi ? "Automatic" : target?.IPv4 ?? "—";
+        RoutingTargetDetail.Text = wifi ? "Managed by Windows" :
+            target == null ? "Choose an adapter" :
+            StaticGatewaySelected ? (StaticGatewayService.IsCandidate(target)
+                ? "Use this IP as the client gateway" : "Check static IPv4 settings") : "Managed by Windows ICS";
         UpdateRoutingModeControls();
     }
 
@@ -1184,6 +1192,8 @@ public partial class MainWindow : Window
         TargetAdapterSelector.IsEnabled = !outputActive;
         ApplyRoutingSelectionButton.IsEnabled = !outputActive;
 
+        if (HotspotQuotaCard != null)
+            HotspotQuotaCard.Visibility = wifiModeSelected && !showEthernetControls ? Visibility.Visible : Visibility.Collapsed;
         WifiHotspotOutputPanel.Visibility = showEthernetControls ? Visibility.Collapsed : Visibility.Visible;
         WifiHotspotOutputPanel.IsEnabled = hotspotControlsAvailable;
         SsidBox.IsEnabled = PasswordBox.IsEnabled = !wifiHotspotActive;

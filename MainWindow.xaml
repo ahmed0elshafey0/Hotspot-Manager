@@ -577,17 +577,17 @@
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="Internet source" FontSize="17" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Source · Internet input" FontSize="19" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="AdapterStatusText" Grid.Column="1" Text="UNSELECTED"
-                                               Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                               Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 </Grid>
-                                <TextBlock Text="Choose the connection to share." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
+                                <TextBlock Text="Choose the adapter that receives Internet access." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
                                 <ComboBox x:Name="AdapterSelector" SelectionChanged="AdapterSelector_SelectionChanged"
                                           Height="40" MinHeight="40" VerticalContentAlignment="Center"
                                           Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"
                                           Style="{StaticResource ThemedComboBoxStyle}"
                                           ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
-                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/></DataTemplate></ComboBox.ItemTemplate>
+                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding TargetLabel}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}"/></DataTemplate></ComboBox.ItemTemplate>
                                     <ComboBox.Resources>
                                         <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="{DynamicResource PanelBrushColor}"/>
                                         <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="{DynamicResource TextBrushColor}"/>
@@ -605,8 +605,8 @@
 
                         <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="Share connection" FontSize="17" FontWeight="SemiBold"/>
-                                <TextBlock Text="Choose how to share the source." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
+                                <TextBlock Text="Target · Shared output" FontSize="19" FontWeight="SemiBold"/>
+                                <TextBlock Text="Choose how devices connect to this PC." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
                                 <TextBlock Text="Output mode" Foreground="{DynamicResource MutedBrush}"/>
                                 <ComboBox x:Name="OutputModeCombo" SelectedIndex="0" Height="39" Margin="0,4,0,8" Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}" SelectionChanged="OutputModeCombo_SelectionChanged">
                                     <ComboBoxItem Content="Wi-Fi Hotspot"/>
@@ -667,19 +667,56 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,14,0,0">
+                    <Border x:Name="RoutingDnsCard" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,14,0,0">
                         <StackPanel>
-                            <TextBlock Text="Routing overview" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0"><TextBlock Text="SOURCE" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="RoutingSourceSummaryText" Text="Not selected" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,10,0"/></StackPanel>
-                                <StackPanel Grid.Column="1"><TextBlock Text="TARGET" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="RoutingTargetSummaryText" Text="Not selected" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel>
+                            <TextBlock Text="DNS settings" FontSize="18" FontWeight="SemiBold"/>
+                            <TextBlock Text="Set DNS on the source adapter." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" TextWrapping="Wrap"/>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Primary DNS" Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBox x:Name="PrimaryDnsBox" Text="1.1.1.1" Style="{StaticResource ThemedTextBoxStyle}" Padding="8" Margin="0,4,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Secondary DNS (optional)" Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBox x:Name="SecondaryDnsBox" Text="1.0.0.1" Style="{StaticResource ThemedTextBoxStyle}" Padding="8" Margin="0,4,0,0"/>
+                                </StackPanel>
                             </Grid>
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Apply DNS" Click="SaveDns_Click" Padding="11,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Style="{StaticResource ThemedButtonStyle}"/>
+                                <TextBlock x:Name="DnsStatusText" Text="Choose an internet adapter, then apply DNS." Foreground="{DynamicResource WarningBrush}" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
 
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,0,0,10">
+                    <Border x:Name="RoutingOverviewCard" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16">
+                        <StackPanel>
+                            <TextBlock Text="Routing overview" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="36"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Background="{DynamicResource SelectedBrush}" CornerRadius="14" Padding="12">
+                                    <StackPanel>
+                                        <TextBlock Text="Source" FontSize="15" FontWeight="Bold"/>
+                                        <TextBlock x:Name="RoutingSourceSummaryText" FontSize="14" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="RoutingSourceAddress" FontSize="18" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="RoutingSourceDetail" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="→" FontSize="24" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                <Border Grid.Column="2" Background="{DynamicResource PositiveBrush}" CornerRadius="14" Padding="12">
+                                    <StackPanel>
+                                        <TextBlock Text="Target" FontSize="15" FontWeight="Bold"/>
+                                        <TextBlock x:Name="RoutingTargetSummaryText" FontSize="14" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="RoutingTargetAddress" FontSize="18" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="RoutingTargetDetail" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="HotspotQuotaCard" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,14,0,0">
                         <StackPanel>
                             <TextBlock Text="Total hotspot quota" FontSize="18" FontWeight="SemiBold"/>
                             <TextBlock Text="Set the global limit for all traffic routed through this session." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" TextWrapping="Wrap"/>
@@ -696,27 +733,6 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,0,0,10">
-                        <StackPanel>
-                            <TextBlock Text="DNS settings" FontSize="18" FontWeight="SemiBold"/>
-                            <TextBlock Text="Set DNS on the source adapter." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" TextWrapping="Wrap"/>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Primary DNS" Foreground="{DynamicResource MutedBrush}"/>
-                                    <TextBox x:Name="PrimaryDnsBox" Text="1.1.1.1" Style="{StaticResource ThemedTextBoxStyle}" Padding="8" Margin="0,4,0,0"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Secondary DNS (optional)" Foreground="{DynamicResource MutedBrush}"/>
-                                    <TextBox x:Name="SecondaryDnsBox" Text="1.0.0.1" Style="{StaticResource ThemedTextBoxStyle}" Padding="8" Margin="0,4,0,0"/>
-                                </StackPanel>
-                            </Grid>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="Apply DNS" Click="SaveDns_Click" Padding="11,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Style="{StaticResource ThemedButtonStyle}"/>
-                                <TextBlock x:Name="DnsStatusText" Text="Choose an internet adapter, then apply DNS." Foreground="{DynamicResource WarningBrush}" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
 
                         </StackPanel>
                     </Grid>
