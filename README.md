@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.14
+# Hotspot Manager 1.0.15
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -22,7 +22,7 @@ Website rules resolve a hostname and its www counterpart to IPv4 and IPv6 destin
 
 ## Static Gateway (NAT)
 
-Select Ethernet and enter a free client gateway beside Target adapter. Editing selects Static Gateway. Apply selection stores the preferred IP per adapter. Start sharing also saves it and asks before permanently configuring the target with no IPv4 default gateway and DHCP off. It retains the current prefix or uses /24 for missing or link-local addresses. The address remains after Stop or a NAT failure. A filled Gateway IPv4 field takes priority over ICS at Apply and Start, including saved addresses. Clear it to use automatic ICS for this session. Static Gateway does not provide DHCP. Configure client addresses, gateway and DNS manually or through a separate DHCP server. Windows must support WinNAT and have no conflicting NAT or active ICS.
+Select Ethernet and enter a free client gateway beside Target adapter. Editing selects Static Gateway. Apply selection stores the preferred IP per adapter. Start sharing also saves it and asks before permanently configuring the target with no IPv4 default gateway and DHCP off. It retains the current prefix or uses /24 for missing or link-local addresses. The address remains after Stop or a NAT failure. A filled Gateway IPv4 field takes priority over ICS at Apply and Start, including saved addresses. Clear it to use automatic ICS for this session. Static Gateway does not provide DHCP. Configure client addresses, gateway and DNS manually or through a separate DHCP server. The app probes Get-NetNat before editing the network. If the provider is missing, a manual start can offer experimental fixed-address ICS for /24 networks with no active ICS. Windows may briefly assign 192.168.137.1 and issue mismatched DHCP leases. Avoid competing DHCP servers. Configure clients manually and test forwarding from an approved device. The app checks the pair and address after activation and requests shutdown on address drift. This mode requires confirmation on each start. An existing NAT or a permissions error blocks startup.
 
 Keep the clients on their existing Ethernet subnet. Set their default gateway to the displayed Ethernet address, choose a reachable DNS resolver and approve their MAC addresses under Devices. This mode supplies IPv4 routing only. Use existing LAN DHCP settings or manual addresses. Stop or Exit removes the session NAT and restores Ethernet forwarding if the app enabled it.
 

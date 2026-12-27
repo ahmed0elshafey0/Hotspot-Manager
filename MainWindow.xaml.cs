@@ -1249,6 +1249,7 @@ public partial class MainWindow : Window
     private void GoToReports_Click(object sender, RoutedEventArgs e) => MainTabControl.SelectedIndex = 3;
 
     private string? _gatewayEditorId;
+    private StaticGatewayService.LanPlan? _fixedIcsPlan;
     private bool _loadingGateway;
 
     private string GatewayFile(AdapterRow row) => IOPath.Combine(IOPath.GetDirectoryName(_engineSettingsPath)!,
@@ -1328,6 +1329,7 @@ public partial class MainWindow : Window
         RoutingTargetAddress.Text = wifi ? "Automatic" : target?.IPv4 ?? "—";
         RoutingTargetDetail.Text = wifi ? "Managed by Windows" :
             target == null ? "Choose an adapter" :
+            _fixedIcsPlan != null ? "ICS compatibility • Manual client IP" :
             !_ethernetSharingActive && !string.IsNullOrWhiteSpace(GatewayIpBox?.Text) && GatewayIpBox.Text.Trim() != target.IPv4
                 ? $"Pending gateway: {GatewayIpBox.Text.Trim()}" :
             StaticGatewaySelected ? (StaticGatewayService.IsCandidate(target)
@@ -1433,6 +1435,7 @@ public partial class MainWindow : Window
         {
             EthernetSharingStatusText.Text = _staticGateway.Active
                 ? $"Static Gateway (NAT) • ON • Client gateway: {_staticGateway.Gateway}"
+                : _fixedIcsPlan != null ? $"ICS compatibility • Gateway: {_fixedIcsPlan.Address} • Check client Internet access"
                 : $"ETHERNET SHARING: ON • {FindAdapterById(_icsSourceAdapterId)?.Name ?? "source"} → {FindAdapterById(_icsTargetAdapterId)?.Name ?? "target"}";
             EthernetSharingStatusText.Foreground = ThemeService.Brush("SuccessBrush");
         }
@@ -1539,6 +1542,7 @@ public partial class MainWindow : Window
             return;
         }
         StaticGatewayService.LanPlan? plan = null;
+        bool fixedIcs = false;
         string? existingShare = null;
         if (useStaticGateway)
         {
@@ -1548,6 +1552,10 @@ public partial class MainWindow : Window
                 if (resuming && plan.NeedsChange)
                     throw new InvalidOperationException("Ethernet settings changed. Start sharing manually to confirm the new settings.");
                 existingShare = _icsSharingService.GetSharingConflict(source, target);
+                RoutingStatusText.Text = "Checking Windows NAT support…";
+                fixedIcs = !await StaticGatewayService.HasNatProviderAsync();
+                if (fixedIcs && (resuming || existingShare != null || plan.Prefix != 24))
+                    throw new InvalidOperationException("WinNAT is unavailable. Stop any existing ICS session and start manually to try ICS compatibility on a /24 Ethernet network.");
             }
             catch (Exception ex)
             {
@@ -1569,9 +1577,11 @@ public partial class MainWindow : Window
             : "";
         var confirm = resuming && existingShare == null ? MessageBoxResult.Yes : ThemedMessageDialog.Show(
             useStaticGateway
-                ? transition + change + $"Start Static Gateway (NAT) via {source.Name}?\n\nSet the client gateway to {plan!.Address} on {target.Name}. Keep each client’s current IP and use a reachable DNS server. Windows will enable IPv4 forwarding on the Ethernet interface for this session."
+                ? fixedIcs
+                    ? change + $"WinNAT is unavailable (Get-NetNat). Try Windows ICS with a fixed gateway instead?\n\n{source.Name} → {target.Name} • {plan!.Address}/24\n\nWindows may briefly set 192.168.137.1 and offer DHCP leases on that subnet. Avoid a second DHCP server. Set client IP, gateway and DNS manually. The app will reapply {plan.Address} and stop sharing if Windows changes it. Test Internet access from an approved client."
+                    : transition + change + $"Start Static Gateway (NAT) via {source.Name}?\n\nSet the client gateway to {plan!.Address} on {target.Name}. Keep each client’s current IP and use a reachable DNS server. Windows will enable IPv4 forwarding on the Ethernet interface for this session."
                 : $"Enable Windows Internet Connection Sharing?\n\nSource (Internet): {source.Name}\nTarget (private/output): {target.Name} ({target.IPv4})\n\nGateway IPv4 is blank. Windows may replace the Ethernet address with 192.168.137.1. Cancel and enter a gateway to keep a fixed address.\n\nFor a cable, the target is usually Ethernet or USB Ethernet. Selecting a Wi-Fi adapter here does not create a Wi-Fi access point by itself. Windows may assign a private IPv4 address to the target adapter and change how it gets its IP/DNS. Stop sharing here when finished. Keep Hotspot Manager open for per-device metering, quotas and blocking. Existing unrelated ICS sharing will not be disabled automatically.",
-            "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes) return;
 
         StartEthernetSharingButton.IsEnabled = false;
@@ -1616,8 +1626,19 @@ public partial class MainWindow : Window
                 var remaining = _icsSharingService.GetSharingConflict(source, target);
                 if (remaining != null)
                     throw new InvalidOperationException($"Windows ICS is still active on {remaining}. Check the Sharing tab in ncpa.cpl and retry.");
-                await _staticGateway.StartAsync(source, target);
-                result = new(false, $"Static Gateway (NAT) via {source.Name} • Client gateway: {_staticGateway.Gateway}");
+                if (fixedIcs)
+                {
+                    var started = _icsSharingService.Start(source, target);
+                    if (started.WasAlreadyActive)
+                        throw new InvalidOperationException("ICS was started externally. Stop it before retrying.");
+                    _fixedIcsPlan = plan!;
+                    result = new(false, $"ICS compatibility • {source.Name} → {target.Name} • Gateway {plan!.Address}");
+                }
+                else
+                {
+                    await _staticGateway.StartAsync(source, target);
+                    result = new(false, $"Static Gateway (NAT) via {source.Name} • Client gateway: {_staticGateway.Gateway}");
+                }
             }
             else
             {
@@ -1631,6 +1652,17 @@ public partial class MainWindow : Window
             _ethernetSharingActive = true;
             _selectedAdapter = source;
             _tetheringManager = null;
+            if (fixedIcs)
+            {
+                RoutingStatusText.Text = $"Waiting for ICS before restoring {plan!.Address}…";
+                await Task.Delay(2000);
+                if (!_icsSharingService.IsPairEnabled(source, target))
+                    throw new InvalidOperationException("Windows did not activate the selected ICS pair.");
+                await StaticGatewayService.ConfigureAsync(source, target, plan);
+                await Task.Delay(1500);
+                CheckFixedIcs(source, target, plan);
+                RefreshAdapters();
+            }
 
             if (_databaseReady)
                 _database.RecordEvent(null, result.WasAlreadyActive ? "ETHERNET_SHARING_ATTACHED" : "ETHERNET_SHARING_STARTED", result.Message);
@@ -1653,6 +1685,7 @@ public partial class MainWindow : Window
                 // Give a newly enabled ICS route time to drop its previous IPv4 lease.
                 if (!_staticGateway.Active && !result.WasAlreadyActive) await Task.Delay(1000);
                 await _trafficMonitor.StartEthernetAsync();
+                if (fixedIcs) CheckFixedIcs(source, target, plan!);
                 RefreshAdapters();
                 _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
@@ -1718,6 +1751,13 @@ public partial class MainWindow : Window
         await StopEthernetSharingInternalAsync("Ethernet sharing stopped by user.");
     }
 
+    private void CheckFixedIcs(AdapterRow source, AdapterRow target, StaticGatewayService.LanPlan plan)
+    {
+        StaticGatewayService.CheckFixedAddress(plan, StaticGatewayService.Plan(source, target, plan.Address.ToString()));
+        if (!_icsSharingService.IsPairEnabled(source, target))
+            throw new InvalidOperationException("Windows disabled ICS after the address change. Check Windows NAT support.");
+    }
+
     private async Task<string> StopWiredRouteAsync()
     {
         if (_staticGateway.Active) return await _staticGateway.StopAsync();
@@ -1725,7 +1765,29 @@ public partial class MainWindow : Window
         var target = FindAdapterById(_icsTargetAdapterId);
         if (source == null || target == null)
             throw new InvalidOperationException("Refresh adapters and reconnect the original ICS pair.");
-        return _icsSharingService.Stop(source, target);
+        var result = _icsSharingService.Stop(source, target);
+        if (_fixedIcsPlan is { } plan)
+        {
+            _fixedIcsPlan = null;
+            await Task.Delay(1200);
+            try
+            {
+                if (_icsSharingService.GetSharingConflict(source, target) == null)
+                {
+                    var current = StaticGatewayService.Plan(source, target, plan.Address.ToString());
+                    if (current.NeedsChange && current.Index == plan.Index && current.Prefix == plan.Prefix &&
+                        NetworkInterface.GetAllNetworkInterfaces().Any(n => SameAdapterId(n.Id, target.Id) &&
+                            n.GetIPProperties().UnicastAddresses.Any(a => a.Address.ToString() == "192.168.137.1")))
+                        await StaticGatewayService.ConfigureAsync(source, target, plan);
+                }
+            }
+            catch (Exception ex)
+            {
+                ThemedMessageDialog.Show($"ICS stopped. Check {plan.Address} on {target.Name}. " + ex.Message,
+                    "Check Ethernet address", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        return result;
     }
 
     private async Task StopEthernetSharingInternalAsync(string reason)
@@ -3009,6 +3071,25 @@ public partial class MainWindow : Window
 
     private void QuotaTimer_Tick(object? sender, EventArgs e)
     {
+        if (_ethernetSharingActive && _fixedIcsPlan is { } plan && !_exiting && _routeGate.CurrentCount > 0)
+        {
+            try
+            {
+                var source = FindAdapterById(_icsSourceAdapterId);
+                var target = FindAdapterById(_icsTargetAdapterId);
+                if (source == null || target == null) throw new InvalidOperationException("Reconnect both Ethernet sharing adapters.");
+                StaticGatewayService.CheckFixedAddress(plan, StaticGatewayService.Plan(source, target, plan.Address.ToString()));
+            }
+            catch (Exception ex)
+            {
+                _ = RunRouteChangeAsync(async () =>
+                {
+                    await StopEthernetSharingInternalAsync(ex.Message);
+                    if (!_ethernetSharingActive) RoutingStatusText.Text = "ICS stopped. " + ex.Message;
+                });
+                return;
+            }
+        }
         EnsureCurrentMonthUsage(saveWhenChanged: true);
         EnsureDeviceQuotaPeriods(saveWhenChanged: true);
         UpdateMonthlyUsageFooter();

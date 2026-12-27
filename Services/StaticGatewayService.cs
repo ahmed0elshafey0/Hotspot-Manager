@@ -148,6 +148,54 @@ internal sealed class StaticGatewayService
         return (lan.GetIPv4Properties().Index, input.GetIPProperties().GetIPv4Properties().Index, prefix);
     }
 
+    // Probe only the NAT provider. A route conflict or access denial must not select ICS.
+    internal static bool InterpretProbe(int code, string details) => code switch
+    {
+        0 => true,
+        42 => false,
+        _ => throw new InvalidOperationException("Get-NetNat failed. " + details.Trim())
+    };
+
+    internal static async Task<bool> HasNatProviderAsync()
+    {
+        const string probe = """
+            $ErrorActionPreference = 'Stop'
+            if (-not (Get-Command Get-NetNat -ErrorAction SilentlyContinue)) { exit 42 }
+            try {
+                if (@(Get-NetNat).Count) { throw 'Windows already has a NAT. Review Get-NetNat before starting another.' }
+                exit 0
+            } catch {
+                if ($_.Exception.StatusCode -eq 'InvalidClass' -or
+                    $_.FullyQualifiedErrorId -match '80041010|InvalidClass' -or
+                    $_.Exception.Message.Trim() -eq 'Invalid class') { exit 42 }
+                [Console]::Error.WriteLine($_.Exception.Message)
+                exit 1
+            }
+            """;
+        using var process = Process.Start(new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            Arguments = "-NoLogo -NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(probe)),
+            CreateNoWindow = true, UseShellExecute = false, RedirectStandardError = true
+        }) ?? throw new InvalidOperationException("Cannot check WinNAT.");
+        var errors = process.StandardError.ReadToEndAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try { await process.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException)
+        {
+            if (!process.HasExited) process.Kill();
+            throw new TimeoutException("Get-NetNat timed out. Check the Windows management service.");
+        }
+        return InterpretProbe(process.ExitCode, await errors);
+    }
+
+    internal static void CheckFixedAddress(LanPlan expected, LanPlan actual)
+    {
+        if (actual.Index != expected.Index || !actual.Address.Equals(expected.Address) ||
+            actual.Prefix != expected.Prefix || actual.NeedsChange)
+            throw new InvalidOperationException($"Windows did not keep {expected.Address}/{expected.Prefix}. Check the Ethernet adapter and DHCP settings.");
+    }
+
     public async Task StartAsync(AdapterRow source, AdapterRow target)
     {
         if (Active) throw new InvalidOperationException("Static gateway is already running.");
@@ -182,7 +230,7 @@ internal sealed class StaticGatewayService
                 [Console]::WriteLine('READY')
                 $null = [Console]::ReadLine()
             } catch {
-                [Console]::Error.WriteLine($_.Exception.Message)
+                [Console]::Error.WriteLine([string]$_.InvocationInfo.MyCommand.Name + ': ' + $_.Exception.Message)
             }
             do {
                 try {

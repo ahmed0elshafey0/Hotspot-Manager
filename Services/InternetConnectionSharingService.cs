@@ -47,6 +47,21 @@ public sealed class InternetConnectionSharingService
         (connection.SharingType == SharingTypePublic && NormalizeGuid(connection.Guid) == NormalizeGuid(source.Id)) ||
         (connection.SharingType == SharingTypePrivate && NormalizeGuid(connection.Guid) == NormalizeGuid(target.Id));
 
+    public bool IsPairEnabled(AdapterRow source, AdapterRow target)
+    {
+        ValidatePair(source, target);
+        var type = Type.GetTypeFromProgID("HNetCfg.HNetShare")
+            ?? throw new InvalidOperationException("Could not check Windows ICS.");
+        var manager = Activator.CreateInstance(type)!;
+        try
+        {
+            var active = Enumerate(manager).Where(c => c.SharingEnabled).ToList();
+            return active.Count == 2 && active.All(c => MatchesRoute(c, source, target)) &&
+                active.Any(c => c.SharingType == SharingTypePublic) && active.Any(c => c.SharingType == SharingTypePrivate);
+        }
+        finally { Marshal.FinalReleaseComObject(manager); }
+    }
+
     public StartResult Start(AdapterRow source, AdapterRow target)
     {
         ValidatePair(source, target);

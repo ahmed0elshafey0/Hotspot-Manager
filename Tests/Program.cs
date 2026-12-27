@@ -78,6 +78,23 @@ foreach (var conflict in new[] { ("192.168.1.30", 24), ("192.168.2.30", 16), ("1
     catch (InvalidOperationException ex) when (ex.Message.Contains("overlaps")) { }
 }
 Console.WriteLine("Static gateway subnet checks passed");
+Check(StaticGatewayService.InterpretProbe(0, ""), "Available WinNAT");
+Check(!StaticGatewayService.InterpretProbe(42, ""), "Missing class offers compatibility");
+var blockedNat = false;
+try { StaticGatewayService.InterpretProbe(1, "Access denied"); }
+catch (InvalidOperationException) { blockedNat = true; }
+Check(blockedNat, "Do not bypass access or NAT conflicts");
+var fixedPlan = new StaticGatewayService.LanPlan(7, IPAddress.Parse("192.168.1.160"), 24, false);
+StaticGatewayService.CheckFixedAddress(fixedPlan, fixedPlan);
+foreach (var changed in new[] { fixedPlan with { Index = 9 }, fixedPlan with { Prefix = 25 },
+    fixedPlan with { Address = IPAddress.Parse("192.168.137.1") }, fixedPlan with { NeedsChange = true } })
+{
+    bool rejected = false;
+    try { StaticGatewayService.CheckFixedAddress(fixedPlan, changed); }
+    catch (InvalidOperationException) { rejected = true; }
+    Check(rejected, "Reject ICS address drift");
+}
+
 var staging = Directory.CreateTempSubdirectory();
 try
 {
