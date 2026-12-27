@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.16
+# Hotspot Manager 1.0.17
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -10,7 +10,9 @@ Per-device packet metering requires Npcap via SharpPcap. Setup checks the Npcap 
 
 The title bar shows the installed version. Closing with X keeps the tray app running. **Exit** in the window or the tray stops the managed hotspot or selected ICS pair and closes monitoring. If Windows reports a shutdown failure, the app stays open for retry. Exit saves the selected route, network name and password (protected for the current Windows user). Active Wi-Fi sessions resume on the saved adapters. ICS requires a manual start because Windows can overwrite the Ethernet IP. If ICS replaced your IP, stop sharing, enter the intended Gateway IPv4 and click Start sharing to confirm the change. Stop sharing before Exit to start idle. Windows DNS changes persist independently.
 
-In Website rules, **Enable website filters** pauses or resumes the enabled rules together. Individual switches keep their settings across restarts and output changes.
+In Website rules, the **Enable website filters** switch pauses or resumes the enabled rules together. Individual switches keep their settings across restarts and output changes.
+
+In About → Notifications, turn all optional pop-up notifications off or control quota warnings, device connections, available updates, and background reminders individually. The master switch preserves the individual choices, and all settings persist across restarts. Muting affects alerts only. Quota enforcement, device approval, reports, update checks, and important error dialogs continue to work.
 
 ## Network controls
 

@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using HotspotManager;
@@ -190,14 +191,67 @@ internal static class ViewChecks
         targets.SelectedItem = originalTarget;
         choices.Remove(lan);
         outputMode.SelectedIndex = initialMode;
-        var master = (CheckBox)window.FindName("WebsiteFiltersToggle");
+        nav.SelectedIndex = 4;
+        window.UpdateLayout();
+        var master = (ToggleButton)window.FindName("WebsiteFiltersToggle");
+        if (master is CheckBox) throw new InvalidOperationException("Website filter master must be a switch");
+        master.ApplyTemplate();
+        if (master.Template.FindName("Track", master) is not Border)
+            throw new InvalidOperationException("Missing website filter switch track");
         foreach (var enabled in new[] { false, true })
         {
             master.IsChecked = enabled;
-            master.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            master.RaiseEvent(new RoutedEventArgs(ToggleButton.ClickEvent));
             var status = ((TextBlock)window.FindName("WebsiteBlockStatusText")).Text;
             if (status.Contains("paused") == enabled) throw new InvalidOperationException("Website toggle status: " + status);
         }
+        nav.SelectedIndex = 5;
+        window.UpdateLayout();
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<EngineSettings>("{}");
+        if (Enum.GetValues<NotificationKind>().Any(kind => !legacy.AllowsNotification(kind)))
+            throw new InvalidOperationException("Existing installations must keep notifications enabled by default");
+        var allNotifications = (ToggleButton)window.FindName("NotificationsToggle");
+        var quotaNotifications = (ToggleButton)window.FindName("QuotaNotificationsToggle");
+        var connectionNotifications = (ToggleButton)window.FindName("ConnectionNotificationsToggle");
+        var updateNotifications = (ToggleButton)window.FindName("UpdateNotificationsToggle");
+        var backgroundNotifications = (ToggleButton)window.FindName("BackgroundNotificationsToggle");
+        var categoryPanel = (FrameworkElement)window.FindName("NotificationCategories");
+        void SetSwitch(ToggleButton control, bool enabled)
+        {
+            control.IsChecked = enabled;
+            control.RaiseEvent(new RoutedEventArgs(ToggleButton.ClickEvent));
+        }
+        bool Allows(NotificationKind kind) => ((EngineSettings)preferences.GetValue(window)).AllowsNotification(kind);
+        void TryToast(NotificationKind kind, string title) => CallRoute("ShowNotification", kind, title, "Test notification");
+        bool HasToast(string title) => window.OwnedWindows.Cast<Window>().Any(toast => toast.Title == title);
+        SetSwitch(quotaNotifications, false);
+        TryToast(NotificationKind.Quota, "Quota test");
+        TryToast(NotificationKind.DeviceConnection, "Connection test");
+        if (Allows(NotificationKind.Quota) || !Allows(NotificationKind.DeviceConnection) ||
+            HasToast("Quota test") || !HasToast("Connection test"))
+            throw new InvalidOperationException("Notification categories must operate independently");
+        SetSwitch(allNotifications, false);
+        if (categoryPanel.IsEnabled || Enum.GetValues<NotificationKind>().Any(Allows) || HasToast("Connection test"))
+            throw new InvalidOperationException("Master must mute all categories and dismiss visible toasts");
+        TryToast(NotificationKind.DeviceConnection, "Muted connection test");
+        TryToast(NotificationKind.SoftwareUpdate, "Muted update test");
+        if (HasToast("Muted connection test") || HasToast("Muted update test"))
+            throw new InvalidOperationException("Master mute must suppress new notifications");
+        ReloadRoute();
+        if (allNotifications.IsChecked != false || quotaNotifications.IsChecked != false ||
+            connectionNotifications.IsChecked != true || categoryPanel.IsEnabled)
+            throw new InvalidOperationException("Notification settings did not survive reload");
+        SetSwitch(allNotifications, true);
+        if (!categoryPanel.IsEnabled || Allows(NotificationKind.Quota) || !Allows(NotificationKind.DeviceConnection))
+            throw new InvalidOperationException("Master unmute must preserve individual preferences");
+        SetSwitch(updateNotifications, false);
+        SetSwitch(backgroundNotifications, false);
+        if (Allows(NotificationKind.SoftwareUpdate) || Allows(NotificationKind.Background))
+            throw new InvalidOperationException("Optional notification types must be individually mutable");
+        SetSwitch(quotaNotifications, true);
+        SetSwitch(updateNotifications, true);
+        SetSwitch(backgroundNotifications, true);
+        Console.WriteLine("Notification controls, filtering, and persistence passed");
         window.WindowState = WindowState.Normal;
         CheckTables(window);
         int rendered = 0;

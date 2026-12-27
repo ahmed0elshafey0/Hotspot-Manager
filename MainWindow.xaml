@@ -6,6 +6,51 @@
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
+        <Style x:Key="SettingsToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="ToggleSurface" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter VerticalAlignment="Center" Margin="0,0,12,0" RecognizesAccessKey="True"/>
+                                <Border x:Name="Track" Grid.Column="1" Width="44" Height="24" CornerRadius="12"
+                                        Background="{DynamicResource SelectedBrush}" BorderBrush="{DynamicResource StrongEdgeBrush}"
+                                        BorderThickness="1" VerticalAlignment="Center">
+                                    <Border x:Name="Thumb" Width="16" Height="16" CornerRadius="8" Margin="3"
+                                            Background="{DynamicResource StrongEdgeBrush}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource PositiveBrush}"/>
+                                <Setter TargetName="Thumb" Property="Background" Value="{DynamicResource OnFillBrush}"/>
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ToggleSurface" Property="Background" Value="{DynamicResource PageBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ToggleSurface" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ToggleSurface" Property="Opacity" Value="0.5"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ThemedComboBoxStyle" TargetType="ComboBox">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Background" Value="{DynamicResource SelectedBrush}"/>
@@ -1132,7 +1177,34 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="16" Padding="22" Margin="0,14,0,14">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="16" Padding="22" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock FontSize="18" FontWeight="SemiBold" Text="Notifications"/>
+                            <TextBlock Margin="0,5,0,12" TextWrapping="Wrap" Text="Manage pop-up alerts. Quota enforcement and device history remain active."/>
+                            <ToggleButton x:Name="NotificationsToggle" Content="All notifications"
+                                          Style="{StaticResource SettingsToggleStyle}" FontWeight="SemiBold" Click="NotificationSettings_Click"/>
+                            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="4,6,4,8"/>
+                            <Grid x:Name="NotificationCategories">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <ToggleButton x:Name="QuotaNotificationsToggle" Content="Quota warnings"
+                                                  Style="{StaticResource SettingsToggleStyle}" Click="NotificationSettings_Click"/>
+                                    <ToggleButton x:Name="ConnectionNotificationsToggle" Content="Device connections"
+                                                  Style="{StaticResource SettingsToggleStyle}" Click="NotificationSettings_Click"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                    <ToggleButton x:Name="UpdateNotificationsToggle" Content="Available updates"
+                                                  Style="{StaticResource SettingsToggleStyle}" Click="NotificationSettings_Click"/>
+                                    <ToggleButton x:Name="BackgroundNotificationsToggle" Content="Running in background"
+                                                  Style="{StaticResource SettingsToggleStyle}" Click="NotificationSettings_Click"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="16" Padding="22" Margin="0,0,0,14">
                         <StackPanel>
                             <TextBlock FontSize="18" FontWeight="SemiBold" Text="Privacy and local data"/>
                             <TextBlock Margin="0,10,0,8" TextWrapping="Wrap" Text="Hotspot Manager keeps settings and reports in your local Windows profile. Records include device names, MAC and IP addresses, session times, traffic totals and domains visible in unencrypted DNS queries. A domain query does not prove a page was visited."/>
@@ -1159,9 +1231,9 @@
             <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
                     <DockPanel>
-                        <CheckBox x:Name="WebsiteFiltersToggle" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                  Foreground="{DynamicResource TextBrush}" Content="Enable website filters"
-                                  Click="WebsiteFiltersToggle_Click"/>
+                        <ToggleButton x:Name="WebsiteFiltersToggle" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                      Style="{StaticResource SettingsToggleStyle}" Content="Enable website filters"
+                                      Click="WebsiteFiltersToggle_Click"/>
                         <TextBlock Text="Domain filters" FontSize="18" FontWeight="SemiBold"/>
                     </DockPanel>
                     <TextBlock Text="Includes the domain and its www address. Shared IPs can affect other sites. VPNs and alternate addresses can bypass filtering." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>

@@ -69,7 +69,7 @@ public partial class MainWindow : Window
     private List<HotspotClientAddresses> _lastDiscoveredClients = new();
     private DateTime _lastMeterSampleUtc = DateTime.UtcNow;
     private bool _quotaStopRequested;
-    private readonly List<Window> _activeQuotaToasts = new();
+    private readonly List<(Window Toast, NotificationKind Kind)> _activeNotifications = new();
     private readonly Dictionary<string, (long Download, long Upload)> _reportUsageBuffer = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastReportUsageFlushUtc = DateTime.UtcNow;
     private DateTime _lastReportsRefreshUtc = DateTime.MinValue;
@@ -286,7 +286,7 @@ public partial class MainWindow : Window
             else
             {
                 _availableUpdate = release;
-                if (silent) ShowQuotaNotification("Update available", $"Open About to download Hotspot Manager {release.Version}.");
+                if (silent) ShowNotification(NotificationKind.SoftwareUpdate, "Update available", $"Open About to download Hotspot Manager {release.Version}.");
                 DownloadUpdateButton.Visibility = Visibility.Visible;
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
                 UpdateStatusText.Text = $"Version {release.Version} is available.\n{release.Name}\n{release.Notes}";
@@ -465,9 +465,12 @@ public partial class MainWindow : Window
         if (_trayIcon != null)
         {
             _trayIcon.Visible = true;
-            _trayIcon.BalloonTipTitle = "Hotspot Manager";
-            _trayIcon.BalloonTipText = "The app is still running in the notification area. Choose Exit to stop background monitoring.";
-            _trayIcon.ShowBalloonTip(1800);
+            if (_engineSettings.AllowsNotification(NotificationKind.Background))
+            {
+                _trayIcon.BalloonTipTitle = "Hotspot Manager";
+                _trayIcon.BalloonTipText = "The app is still running in the notification area. Choose Exit to stop background monitoring.";
+                _trayIcon.ShowBalloonTip(1800);
+            }
         }
     }
 
@@ -531,6 +534,30 @@ public partial class MainWindow : Window
 
         PrimaryDnsBox.Text = _engineSettings.PrimaryDns;
         SecondaryDnsBox.Text = _engineSettings.SecondaryDns;
+        RefreshNotificationControls();
+    }
+
+    private void RefreshNotificationControls()
+    {
+        NotificationsToggle.IsChecked = _engineSettings.NotificationsEnabled;
+        QuotaNotificationsToggle.IsChecked = _engineSettings.QuotaNotificationsEnabled;
+        ConnectionNotificationsToggle.IsChecked = _engineSettings.ConnectionNotificationsEnabled;
+        UpdateNotificationsToggle.IsChecked = _engineSettings.UpdateNotificationsEnabled;
+        BackgroundNotificationsToggle.IsChecked = _engineSettings.BackgroundNotificationsEnabled;
+        NotificationCategories.IsEnabled = _engineSettings.NotificationsEnabled;
+    }
+
+    private void NotificationSettings_Click(object sender, RoutedEventArgs e)
+    {
+        _engineSettings.NotificationsEnabled = NotificationsToggle.IsChecked == true;
+        _engineSettings.QuotaNotificationsEnabled = QuotaNotificationsToggle.IsChecked == true;
+        _engineSettings.ConnectionNotificationsEnabled = ConnectionNotificationsToggle.IsChecked == true;
+        _engineSettings.UpdateNotificationsEnabled = UpdateNotificationsToggle.IsChecked == true;
+        _engineSettings.BackgroundNotificationsEnabled = BackgroundNotificationsToggle.IsChecked == true;
+        RefreshNotificationControls();
+        foreach (var item in _activeNotifications.ToArray())
+            if (!_engineSettings.AllowsNotification(item.Kind)) item.Toast.Close();
+        SaveEngineSettings();
     }
 
     private async void SaveDns_Click(object sender, RoutedEventArgs e)
@@ -1158,7 +1185,7 @@ public partial class MainWindow : Window
                     var displayIp = client.IpAddresses.FirstOrDefault(ip => IPAddress.TryParse(ip, out var parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
                         ?? client.IpAddresses.FirstOrDefault() ?? "—";
                     var approved = _trafficEngine.GetDevice(client.MacAddress) is { InternetEnabled: true, QuotaExceeded: false };
-                    ShowQuotaNotification("New device connected", $"{name} connected to your hotspot.\nInternet: {(approved ? "allowed" : "OFF — approval required")} · IP: {displayIp}");
+                    ShowNotification(NotificationKind.DeviceConnection, "New device connected", $"{name} connected to your hotspot.\nInternet: {(approved ? "allowed" : "OFF — approval required")} · IP: {displayIp}");
                 }
             }
 
@@ -2844,7 +2871,7 @@ public partial class MainWindow : Window
                 if (!shown.Contains(80)) shown.Add(80);
                 shown.Add(90);
                 var alertMessage = $"{deviceName} has used {FormatUsage(usedBytes)} of {FormatUsage(limitBytes)} ({period}, {Math.Min(percent, 100)}%).";
-                ShowQuotaNotification("Quota almost used", alertMessage);
+                ShowNotification(NotificationKind.Quota, "Quota almost used", alertMessage);
                 if (_databaseReady)
                 {
                     _database.RecordQuotaAlert(mac, period, 90, usedBytes, limitBytes, alertMessage);
@@ -2856,7 +2883,7 @@ public partial class MainWindow : Window
             {
                 shown.Add(80);
                 var alertMessage = $"{deviceName} has used 80% of its {period.ToLowerInvariant()} quota ({FormatUsage(usedBytes)} of {FormatUsage(limitBytes)}).";
-                ShowQuotaNotification("Quota warning", alertMessage);
+                ShowNotification(NotificationKind.Quota, "Quota warning", alertMessage);
                 if (_databaseReady)
                 {
                     _database.RecordQuotaAlert(mac, period, 80, usedBytes, limitBytes, alertMessage);
@@ -2867,8 +2894,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ShowQuotaNotification(string title, string message)
+    private void ShowNotification(NotificationKind kind, string title, string message)
     {
+        if (_exitCleanupCompleted || !_engineSettings.AllowsNotification(kind)) return;
         try
         {
             var toast = new Window
@@ -2932,12 +2960,13 @@ public partial class MainWindow : Window
             toast.Content = border;
             close.Click += (_, _) => toast.Close();
 
-            _activeQuotaToasts.Add(toast);
-            PositionQuotaToasts();
+            var entry = (toast, kind);
+            _activeNotifications.Add(entry);
+            PositionNotifications();
             toast.Closed += (_, _) =>
             {
-                _activeQuotaToasts.Remove(toast);
-                PositionQuotaToasts();
+                _activeNotifications.Remove(entry);
+                PositionNotifications();
             };
             toast.Show();
 
@@ -2954,12 +2983,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void PositionQuotaToasts()
+    private void PositionNotifications()
     {
         var workArea = SystemParameters.WorkArea;
-        for (var i = 0; i < _activeQuotaToasts.Count; i++)
+        for (var i = 0; i < _activeNotifications.Count; i++)
         {
-            var toast = _activeQuotaToasts[i];
+            var toast = _activeNotifications[i].Toast;
             toast.Left = workArea.Right - toast.Width - 16;
             toast.Top = workArea.Bottom - toast.Height - 16 - (i * (toast.Height + 8));
         }

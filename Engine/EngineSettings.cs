@@ -1,5 +1,13 @@
 namespace HotspotManager.Engine;
 
+public enum NotificationKind
+{
+    Quota,
+    DeviceConnection,
+    SoftwareUpdate,
+    Background
+}
+
 public sealed class EngineSettings
 {
     public string Ssid { get; set; } = "XLR";
@@ -9,6 +17,20 @@ public sealed class EngineSettings
     public bool EthernetMode { get; set; }
     public bool ResumeSharing { get; set; }
     public bool WebsiteFiltersEnabled { get; set; } = true;
+    public bool NotificationsEnabled { get; set; } = true;
+    public bool QuotaNotificationsEnabled { get; set; } = true;
+    public bool ConnectionNotificationsEnabled { get; set; } = true;
+    public bool UpdateNotificationsEnabled { get; set; } = true;
+    public bool BackgroundNotificationsEnabled { get; set; } = true;
+
+    public bool AllowsNotification(NotificationKind kind) => NotificationsEnabled && (kind switch
+    {
+        NotificationKind.Quota => QuotaNotificationsEnabled,
+        NotificationKind.DeviceConnection => ConnectionNotificationsEnabled,
+        NotificationKind.SoftwareUpdate => UpdateNotificationsEnabled,
+        NotificationKind.Background => BackgroundNotificationsEnabled,
+        _ => false
+    });
     public string? PrimaryDns { get; set; } = "1.1.1.1";
     public string? SecondaryDns { get; set; } = "1.0.0.1";
     public string? InternetAdapterId { get; set; }
