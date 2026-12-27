@@ -136,12 +136,21 @@ internal static class ViewChecks
         nav.SelectedIndex = 2;
         window.UpdateLayout();
         var devices = (DataGrid)window.FindName("AllDevicesGrid");
-        var original = devices.Columns[0].Width;
-        devices.Columns[0].Width = new DataGridLength(devices.ActualWidth + 200);
+        devices.ItemsSource = new[] { new HotspotManager.Models.DeviceRow { DeviceType = "Test client", IpAddress = "192.168.137.2",
+            MacAddress = "02:00:00:00:00:01", IsOnline = true } };
         window.UpdateLayout();
-        var scroller = FindVisual<ScrollViewer>(devices);
-        if (scroller == null || scroller.ScrollableWidth < 1) throw new InvalidOperationException("Resized column must allow horizontal scrolling");
-        devices.Columns[0].Width = original;
+        CheckVisibleTableWidths(window);
+        var initialWidths = devices.Columns.Select(column => column.Width).ToArray();
+        typeof(MainWindow).GetMethod("FreezeResponsiveColumnsForResize", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { devices });
+        if (devices.Columns.Any(column => !column.Width.IsAbsolute)) throw new InvalidOperationException("Resize must preserve neighbouring columns");
+        devices.Columns[0].Width = new DataGridLength(devices.ActualWidth + 200);
+        // DataGrid defers column remeasurement to a dispatcher operation.
+        window.Dispatcher.Invoke(() => window.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        window.UpdateLayout();
+        var scroller = devices.Template.FindName("DG_ScrollViewer", devices) as ScrollViewer ?? FindVisual<ScrollViewer>(devices);
+        if (scroller == null || scroller.ScrollableWidth < 1)
+            throw new InvalidOperationException($"Resized column must allow horizontal scrolling: width={devices.ActualWidth} columns={devices.Columns.Sum(c => c.ActualWidth)} extent={scroller?.ExtentWidth} viewport={scroller?.ViewportWidth}");
+        for (int i = 0; i < initialWidths.Length; i++) devices.Columns[i].Width = initialWidths[i];
         Console.WriteLine($"{rendered} WPF view checks passed");
         typeof(MainWindow).GetMethod("ExitFromTray", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, null);
         app.Shutdown();

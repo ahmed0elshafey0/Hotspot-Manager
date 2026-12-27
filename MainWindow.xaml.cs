@@ -209,6 +209,36 @@ public partial class MainWindow : Window
             column.ElementStyle = (Style)FindResource("CenteredCellTextStyle");
     }
 
+    private void ColumnHeader_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not DataGridColumnHeader header || !header.IsEnabled) return;
+        var element = e.OriginalSource as DependencyObject;
+        while (element is Visual && element != header)
+        {
+            if (element is Thumb { Name: "PART_LeftHeaderGripper" or "PART_RightHeaderGripper" })
+            {
+                var parent = VisualTreeHelper.GetParent(header);
+                while (parent is Visual && parent is not DataGrid) parent = VisualTreeHelper.GetParent(parent);
+                if (parent is DataGrid grid && grid.CanUserResizeColumns)
+                    FreezeResponsiveColumnsForResize(grid);
+                return;
+            }
+            element = VisualTreeHelper.GetParent(element);
+        }
+    }
+
+    // Star columns fill the viewport until the user explicitly resizes a header.
+    // Preserve their current widths at that point so widening a column expands
+    // the table's extent instead of squeezing the other star columns.
+    private static void FreezeResponsiveColumnsForResize(DataGrid grid)
+    {
+        var current = grid.Columns.Where(column => column.Visibility == Visibility.Visible && column.Width.IsStar)
+            .Select(column => (Column: column, Width: Math.Max(column.MinWidth, column.ActualWidth))).ToArray();
+        foreach (var item in current)
+            if (double.IsFinite(item.Width) && item.Width > 0)
+                item.Column.Width = new DataGridLength(item.Width);
+    }
+
     private void InitializeTrayIcon()
     {
         try
