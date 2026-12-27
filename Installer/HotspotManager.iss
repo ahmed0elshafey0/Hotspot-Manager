@@ -1,5 +1,7 @@
 ﻿#define MyAppName "Hotspot Manager"
+#ifndef MyAppVersion
 #define MyAppVersion "1.0.11"
+#endif
 #define MyAppPublisher "Hotspot Manager"
 #define MyAppExeName "HotspotManager.exe"
 
@@ -12,7 +14,7 @@ DefaultDirName={autopf}\Hotspot Manager
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\artifacts
-OutputBaseFilename=Setup
+OutputBaseFilename=Setup_{#MyAppVersion}
 SetupIconFile=..\Assets\mobile-hotspot.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesAllowed=x64

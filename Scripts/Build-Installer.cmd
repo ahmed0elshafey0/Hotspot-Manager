@@ -1,9 +1,12 @@
 @echo off
 setlocal EnableExtensions
 cd /d "%~dp0.."
-title Hotspot Manager Version 1.0.11 - Create Setup.exe
+set "APP_VERSION="
+for /f "tokens=3 delims=<>" %%V in ('findstr /C:"<Version>" HotspotManager.csproj') do set "APP_VERSION=%%V"
+if not defined APP_VERSION goto :failed
+title Hotspot Manager - Create Setup_%APP_VERSION%.exe
 echo ============================================================
-echo       Hotspot Manager - Build Standalone Setup.exe
+echo       Hotspot Manager - Build Standalone Setup_%APP_VERSION%.exe
 echo ============================================================
 echo.
 
@@ -37,21 +40,21 @@ if not defined ISCC (
 
 if not exist artifacts mkdir artifacts
 echo.
-echo [3/3] Compiling Setup.exe...
-"%ISCC%" "Installer\HotspotManager.iss"
+echo [3/3] Compiling Setup_%APP_VERSION%.exe...
+"%ISCC%" "/DMyAppVersion=%APP_VERSION%" "Installer\HotspotManager.iss"
 if errorlevel 1 goto :failed
 
-if exist "artifacts\Setup.exe" (
+if exist "artifacts\Setup_%APP_VERSION%.exe" (
   echo.
-  echo SUCCESS! Setup.exe has been created here:
-  echo %CD%\artifacts\Setup.exe
+  echo SUCCESS! Setup_%APP_VERSION%.exe has been created here:
+  echo %CD%\artifacts\Setup_%APP_VERSION%.exe
   echo.
-  echo Copy that Setup.exe to the target Windows PC and run it.
+  echo Copy that Setup_%APP_VERSION%.exe to the target Windows PC and run it.
   echo Per-device traffic metering requires Npcap via SharpPcap.
   goto :done
 )
 
-echo ERROR: Inno Setup finished but artifacts\Setup.exe was not found.
+echo ERROR: Inno Setup finished but artifacts\Setup_%APP_VERSION%.exe was not found.
 goto :failed
 
 :failed
