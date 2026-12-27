@@ -36,10 +36,10 @@ try
     var restored = new TrafficEngine(file);
     Check(restored.GetDevice("a")?.InternetEnabled == true && restored.GetDevice("b")?.InternetEnabled == false &&
         restored.GetDevice("new-device")?.InternetEnabled == false, "Approval persists and traffic discovery stays OFF");
+    Check(restored.LifetimeTotalBytes == 60 && restored.GetDevice("a")?.QuotaUsedBytes == 100, "Reload");
     restored.RemoveDevice("a");
     restored.SetDeviceQuota("a", 100, true);
     Check(restored.GetDevice("a")?.InternetEnabled == false, "Deleted device needs new approval");
-    Check(restored.LifetimeTotalBytes == 60 && restored.GetDevice("a")?.QuotaUsedBytes == 100, "Reload");
     engine.ProcessSample(Sample("a", long.MaxValue, 1));
     Check(engine.LifetimeTotalBytes == long.MaxValue && devices == 1 && totals == 1, "Overflow / duplicate events");
     Console.WriteLine("Traffic checks passed");
