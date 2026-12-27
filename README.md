@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.15
+# Hotspot Manager 1.0.16
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -8,7 +8,7 @@ Per-device packet metering requires Npcap via SharpPcap. Setup checks the Npcap 
 
 ## Exit and resume
 
-The title bar shows the installed version. Closing with X keeps the tray app running. **Exit** in the window or the tray stops the managed hotspot or selected ICS pair and closes monitoring. If Windows reports a shutdown failure, the app stays open for retry. Exit saves the selected route, network name and password (protected for the current Windows user). Active Wi-Fi and Static Gateway sessions resume on the saved adapters. Static Gateway requires the same fixed LAN address. ICS always requires a manual start because Windows can overwrite the Ethernet IP. If ICS replaced your IP, stop sharing, enter the intended Gateway IPv4 and click Start sharing to confirm the change. Stop sharing before Exit to start idle. Windows DNS changes persist independently.
+The title bar shows the installed version. Closing with X keeps the tray app running. **Exit** in the window or the tray stops the managed hotspot or selected ICS pair and closes monitoring. If Windows reports a shutdown failure, the app stays open for retry. Exit saves the selected route, network name and password (protected for the current Windows user). Active Wi-Fi sessions resume on the saved adapters. ICS requires a manual start because Windows can overwrite the Ethernet IP. If ICS replaced your IP, stop sharing, enter the intended Gateway IPv4 and click Start sharing to confirm the change. Stop sharing before Exit to start idle. Windows DNS changes persist independently.
 
 In Website rules, **Enable website filters** pauses or resumes the enabled rules together. Individual switches keep their settings across restarts and output changes.
 
@@ -20,11 +20,11 @@ In Devices, select a client and enter independent download and upload limits in 
 
 Website rules resolve a hostname and its www counterpart to IPv4 and IPv6 destinations. A facebook.com rule (including www, m, mobile or web) also resolves common Facebook app API, fallback and messaging hosts. Existing rules pick this up on refresh. Shared destinations may affect Messenger or Facebook Login. This is an IP filter, so cached content remains visible and an app using different destinations may still connect. Rules only affect forwarded traffic on the sharing interface while monitoring is running. Refresh IPs updates the cache. DNS results can vary by client and shared CDN addresses may affect other domains. VPNs and alternate hostnames can bypass these rules. A URL path does not narrow the block.
 
-## Static Gateway (NAT)
+## Ethernet Sharing (ICS)
 
-Select Ethernet and enter a free client gateway beside Target adapter. Editing selects Static Gateway. Apply selection stores the preferred IP per adapter. Start sharing also saves it and asks before permanently configuring the target with no IPv4 default gateway and DHCP off. It retains the current prefix or uses /24 for missing or link-local addresses. The address remains after Stop or a NAT failure. A filled Gateway IPv4 field takes priority over ICS at Apply and Start, including saved addresses. Clear it to use automatic ICS for this session. Static Gateway does not provide DHCP. Configure client addresses, gateway and DNS manually or through a separate DHCP server. The app probes Get-NetNat before editing the network. If the provider is missing, a manual start can offer experimental fixed-address ICS for /24 networks with no active ICS. Windows may briefly assign 192.168.137.1 and issue mismatched DHCP leases. Avoid competing DHCP servers. Configure clients manually and test forwarding from an approved device. The app checks the pair and address after activation and requests shutdown on address drift. This mode requires confirmation on each start. An existing NAT or a permissions error blocks startup.
+Enter the desired client gateway next to the target. Apply selection and Start sharing save it per adapter. Leave it blank to use automatic Windows ICS addressing. Starting ICS may briefly set 192.168.137.1. After Windows activates the selected pair, the app applies your address, disables DHCP on the target adapter and removes its IPv4 default gateway. This setting persists. The app verifies the address and requests shutdown on a mismatch.
 
-Keep the clients on their existing Ethernet subnet. Set their default gateway to the displayed Ethernet address, choose a reachable DNS resolver and approve their MAC addresses under Devices. This mode supplies IPv4 routing only. Use existing LAN DHCP settings or manual addresses. Stop or Exit removes the session NAT and restores Ethernet forwarding if the app enabled it.
+Windows ICS may still offer DHCP leases on its own subnet. Avoid competing DHCP servers. For a custom address, manually configure each client's IP, mask, gateway and DNS. Approve the device in Devices and test Internet access. Ethernet sharing requires a manual start after reopening.
 
 ## Ethernet startup
 

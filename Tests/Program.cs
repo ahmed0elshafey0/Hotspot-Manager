@@ -48,49 +48,43 @@ catch (SharpPcap.PcapException) { Check(delays == 0, "Permission errors do not r
 Console.WriteLine("Ethernet startup checks passed");
 
 var wired = new HotspotManager.Models.AdapterRow { Name = "LEGION", NetworkType = "Ethernet", Status = "Up", IPv4 = "192.168.1.160" };
-Check(StaticGatewayService.IsCandidate(wired), "Static wired gateway");
+Check(EthernetAddressService.IsCandidate(wired), "Static wired gateway");
 wired.Description = "Bluetooth Device (Personal Area Network)";
-Check(!StaticGatewayService.IsCandidate(wired), "Bluetooth PAN can report Ethernet");
+Check(!EthernetAddressService.IsCandidate(wired), "Bluetooth PAN can report Ethernet");
 wired.Description = "";
 wired.IPv4 = "169.254.23.224";
-Check(!StaticGatewayService.IsCandidate(wired), "Link-local address cannot be advertised as gateway");
+Check(!EthernetAddressService.IsCandidate(wired), "Link-local address cannot be advertised as gateway");
 wired.IPv4 = "192.168.1.160";
 wired.DhcpEnabled = true;
-Check(!StaticGatewayService.IsCandidate(wired), "DHCP lease is not a static gateway");
-var gateway = StaticGatewayService.ParseGateway(" 192.168.1.160 ");
+Check(!EthernetAddressService.IsCandidate(wired), "DHCP lease is not a static gateway");
+var gateway = EthernetAddressService.ParseGateway(" 192.168.1.160 ");
 foreach (var invalid in new[] { "", "127.0.0.1", "1.1", "192.168.1.256", "0.0.0.0", "224.0.0.1", "169.254.1.4", "::1" })
 {
     bool rejected = false;
-    try { StaticGatewayService.ParseGateway(invalid); }
+    try { EthernetAddressService.ParseGateway(invalid); }
     catch (InvalidOperationException) { rejected = true; }
     Check(rejected, "Invalid gateway accepted: " + invalid);
 }
-Check(StaticGatewayService.NetworkPrefix(gateway, 24, [(IPAddress.Parse("192.168.2.30"), 24)]) == "192.168.1.0/24",
+Check(EthernetAddressService.NetworkPrefix(gateway, 24, [(IPAddress.Parse("192.168.2.30"), 24)]) == "192.168.1.0/24",
     "Ethernet gateway retains the client subnet");
-Check(StaticGatewayService.NetworkPrefix(gateway, 25, []) == "192.168.1.128/25", "Respect the Ethernet prefix length");
+Check(EthernetAddressService.NetworkPrefix(gateway, 25, []) == "192.168.1.128/25", "Respect the Ethernet prefix length");
 foreach (var conflict in new[] { ("192.168.1.30", 24), ("192.168.2.30", 16), ("192.168.1.193", 26) })
 {
     try
     {
-        StaticGatewayService.NetworkPrefix(gateway, 24, [(IPAddress.Parse(conflict.Item1), conflict.Item2)]);
+        EthernetAddressService.NetworkPrefix(gateway, 24, [(IPAddress.Parse(conflict.Item1), conflict.Item2)]);
         throw new Exception("Expected an overlap error");
     }
     catch (InvalidOperationException ex) when (ex.Message.Contains("overlaps")) { }
 }
 Console.WriteLine("Static gateway subnet checks passed");
-Check(StaticGatewayService.InterpretProbe(0, ""), "Available WinNAT");
-Check(!StaticGatewayService.InterpretProbe(42, ""), "Missing class offers compatibility");
-var blockedNat = false;
-try { StaticGatewayService.InterpretProbe(1, "Access denied"); }
-catch (InvalidOperationException) { blockedNat = true; }
-Check(blockedNat, "Do not bypass access or NAT conflicts");
-var fixedPlan = new StaticGatewayService.LanPlan(7, IPAddress.Parse("192.168.1.160"), 24, false);
-StaticGatewayService.CheckFixedAddress(fixedPlan, fixedPlan);
+var fixedPlan = new EthernetAddressService.LanPlan(7, IPAddress.Parse("192.168.1.160"), 24, false);
+EthernetAddressService.CheckFixedAddress(fixedPlan, fixedPlan);
 foreach (var changed in new[] { fixedPlan with { Index = 9 }, fixedPlan with { Prefix = 25 },
     fixedPlan with { Address = IPAddress.Parse("192.168.137.1") }, fixedPlan with { NeedsChange = true } })
 {
     bool rejected = false;
-    try { StaticGatewayService.CheckFixedAddress(fixedPlan, changed); }
+    try { EthernetAddressService.CheckFixedAddress(fixedPlan, changed); }
     catch (InvalidOperationException) { rejected = true; }
     Check(rejected, "Reject ICS address drift");
 }
