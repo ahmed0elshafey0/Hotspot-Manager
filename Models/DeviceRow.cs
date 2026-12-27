@@ -25,7 +25,7 @@ public sealed class DeviceRow
     public string TotalUsageText { get; set; } = "0 MB";
     public string DownloadTotalText { get; set; } = "0 MB";
     public string UploadTotalText { get; set; } = "0 MB";
-    public bool InternetEnabled { get; set; } = true;
+    public bool InternetEnabled { get; set; }
     public bool CanControlInternet { get; set; }
     public bool QuotaExceeded { get; set; }
     public string QuotaText { get; set; } = "Not set";

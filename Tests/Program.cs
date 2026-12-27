@@ -14,6 +14,12 @@ try
     var file = Path.Combine(folder.FullName, "state.json");
     var engine = new TrafficEngine(file);
     engine.SetDeviceQuota("a", 100, true);
+    Check(engine.GetDevice("a")?.InternetEnabled == false, "New device policy must default OFF");
+    engine.SetDeviceInternetEnabled("a", true);
+    engine.SetDeviceBandwidth("new-device", 4, 2);
+    Check(engine.GetDevice("new-device")?.InternetEnabled == false, "Bandwidth does not authorize a device");
+    engine.ResetDeviceSession("new-device");
+    Check(engine.GetDevice("new-device")?.InternetEnabled == false, "Session reset does not authorize a device");
     engine.SetTotalQuota(60, true);
     int devices = 0, totals = 0;
     engine.DeviceBlockRequested += (_, _) => devices++;
@@ -28,6 +34,11 @@ try
     engine.ProcessSample(Sample("a", 0, 0));
     Check(File.GetLastWriteTimeUtc(file) == before && engine.GetDevice("a")?.DownloadKbps == 0, "Idle tick");
     var restored = new TrafficEngine(file);
+    Check(restored.GetDevice("a")?.InternetEnabled == true && restored.GetDevice("b")?.InternetEnabled == false &&
+        restored.GetDevice("new-device")?.InternetEnabled == false, "Approval persists and traffic discovery stays OFF");
+    restored.RemoveDevice("a");
+    restored.SetDeviceQuota("a", 100, true);
+    Check(restored.GetDevice("a")?.InternetEnabled == false, "Deleted device needs new approval");
     Check(restored.LifetimeTotalBytes == 60 && restored.GetDevice("a")?.QuotaUsedBytes == 100, "Reload");
     engine.ProcessSample(Sample("a", long.MaxValue, 1));
     Check(engine.LifetimeTotalBytes == long.MaxValue && devices == 1 && totals == 1, "Overflow / duplicate events");
@@ -57,11 +68,24 @@ Check(facebook.Distinct().Count() == facebook.Length && facebook.All(host =>
     host == "facebook.com" || host.EndsWith(".facebook.com", StringComparison.Ordinal)), "Facebook scope");
 foreach (var other in new[] { "notfacebook.com", "facebook.com.example.org", "graph.facebook.com", "instagram.com" })
     Check(NetworkPolicy.Hosts(other).SequenceEqual(new[] { other, "www." + other }), $"Rule scope {other}");
+var approved = NetworkPolicy.ApprovedSources([
+    new("known", ["192.168.137.2", "2001:db8::2", "192.168.137.4", "::ffff:192.168.137.2"]),
+    new("new", ["192.168.137.3", "192.168.137.4", "fe80::1"])
+], mac => mac == "known");
+Check(approved.ToHashSet().SetEquals(new[] { System.Net.IPAddress.Parse("192.168.137.2"),
+    System.Net.IPAddress.Parse("2001:db8::2") }), "Only unambiguous approved sources");
+Check(NetworkPolicy.ApprovedSources([new("new", ["192.168.137.3"])], _ => false).Length == 0,
+    "Unknown device forwarding not permitted");
 if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP") == "1")
 {
     // Documentation-only destinations on an unused interface. No live client traffic.
     using var wfp = new WfpMacBlockManager(2147483646);
     wfp.Start();
+    wfp.EnableDefaultDenyForwarding();
+    wfp.EnableDefaultDenyForwarding();
+    wfp.SetApprovedForwardingSources([System.Net.IPAddress.Parse("192.0.2.2"), System.Net.IPAddress.Parse("2001:db8::2")]);
+    wfp.SetApprovedForwardingSources([System.Net.IPAddress.Parse("192.0.2.3")]);
+    wfp.SetApprovedForwardingSources([]);
     const string mac = "02:00:00:00:00:99";
     wfp.SetBlocked(mac, true, false);
     wfp.SetBlocked(mac, false, true);

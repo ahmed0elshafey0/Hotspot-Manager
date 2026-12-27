@@ -243,7 +243,7 @@ public sealed class TrafficEngine
         public long QuotaBytes { get; set; }
         public long QuotaUsedBytes { get; set; }
         public bool QuotaEnabled { get; set; }
-        public bool InternetEnabled { get; set; } = true;
+        public bool InternetEnabled { get; set; }
         public double DownloadLimitMbps { get; set; }
         public double UploadLimitMbps { get; set; }
     }

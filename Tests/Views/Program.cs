@@ -7,15 +7,30 @@ using HotspotManager;
 
 internal static class ViewChecks
 {
+    private static readonly string[] TableNames = ["HomeConnectedDevicesGrid", "DevicesGrid", "AllDevicesGrid",
+        "SessionsReportGrid", "EventsReportGrid", "SiteVisitsReportGrid", "QuotaAlertsReportGrid",
+        "UsageByDeviceReportGrid", "TopDomainsReportGrid", "WebsiteBlockRulesGrid"];
+
+    private static T FindVisual<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match) return match;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = FindVisual<T>(VisualTreeHelper.GetChild(root, i));
+            if (child != null) return child;
+        }
+        return null;
+    }
+
     private static void CheckTables(MainWindow window)
     {
-        string[] names = ["HomeConnectedDevicesGrid", "DevicesGrid", "AllDevicesGrid", "SessionsReportGrid",
-            "EventsReportGrid", "SiteVisitsReportGrid", "QuotaAlertsReportGrid", "UsageByDeviceReportGrid",
-            "TopDomainsReportGrid", "WebsiteBlockRulesGrid"];
+        var names = TableNames;
         int count = 0;
         foreach (var name in names)
         {
             var table = (DataGrid)window.FindName(name);
+            if (table.HorizontalScrollBarVisibility != ScrollBarVisibility.Auto || table.Columns.Any(column => !column.Width.IsStar))
+                throw new InvalidOperationException(name + " initial width/scroll behavior");
             var header = new System.Windows.Controls.Primitives.DataGridColumnHeader { Style = table.ColumnHeaderStyle };
             if (header.HorizontalContentAlignment != HorizontalAlignment.Center ||
                 header.VerticalContentAlignment != VerticalAlignment.Center)
@@ -40,6 +55,18 @@ internal static class ViewChecks
         Console.WriteLine($"Alignment passed for {count} columns in {names.Length} tables");
     }
 
+    private static void CheckVisibleTableWidths(MainWindow window)
+    {
+        foreach (var name in TableNames)
+        {
+            var table = (DataGrid)window.FindName(name);
+            if (!table.IsVisible || table.ActualWidth < 1) continue;
+            var view = FindVisual<ScrollViewer>(table);
+            if (view != null && view.ScrollableWidth > 2)
+                throw new InvalidOperationException($"{name}: horizontal overflow at default widths ({view.ScrollableWidth})");
+        }
+    }
+
     [STAThread]
     public static void Main()
     {
@@ -52,40 +79,70 @@ internal static class ViewChecks
         var window = new MainWindow();
         var nav = (ListBox)window.FindName("MainTabControl");
         var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking" };
-        window.Show();
-        foreach (var mode in new[] { "Dark", "Light" })
+        if (window.WindowState != WindowState.Maximized || window.FindName("ThemeButton") != null)
+            throw new InvalidOperationException("Expected maximized light-only startup");
+        string[] allowed = ["#FFE5EEE4", "#FFF6F4E8", "#FFC0E1D2", "#FFDC9B9B",
+            "#FF2E4F4F", "#FF2C3333", "#FF0E8388", "#FFAE445A", "#FFFFFFFF", "#FF000000"];
+        foreach (var key in app.Resources.Keys.OfType<string>().Where(k => k.EndsWith("Brush")))
         {
-            if (mode == "Light") theme.GetMethod("Toggle").Invoke(null, null);
-            CheckTables(window);
-            if (mode == "Dark")
+            var hex = ((SolidColorBrush)app.Resources[key]).Color.ToString();
+            if (!allowed.Contains(hex)) throw new InvalidOperationException($"Unexpected light brush {key} {hex}");
+        }
+        window.Show();
+        window.WindowState = WindowState.Normal;
+        CheckTables(window);
+        int rendered = 0;
+        foreach (var (width, height) in new[] { (1366, 768), (1000, 620) })
+        {
+            window.Width = width;
+            window.Height = height;
+            for (int i = 0; i < pages.Length; i++)
             {
-                string[] allowed = ["#FF222831", "#FF393E46", "#FF948979", "#FFDFD0B8", "#FFFFFFFF", "#FF000000"];
-                foreach (var key in app.Resources.Keys.OfType<string>().Where(k => k.EndsWith("Brush")))
+                nav.SelectedIndex = i;
+                window.UpdateLayout();
+                var view = (Grid)window.FindName(pages[i] + "ContentGrid");
+                if (!view.IsVisible || view.ActualWidth < 600 || view.ActualHeight < 350)
+                    throw new InvalidOperationException(pages[i] + " has no usable layout");
+                if (pages[i] == "Devices")
                 {
-                    var hex = ((SolidColorBrush)app.Resources[key]).Color.ToString();
-                    if (key is "NegativeBrush" or "CautionBrush" ? hex != "#FFAE445A" : !allowed.Contains(hex))
-                        throw new InvalidOperationException($"Unexpected dark brush {key} {hex}");
+                    foreach (var name in new[] { "ManagementDeviceQuotaUnitCombo", "ManagementQuotaPeriodCombo" })
+                    {
+                        var combo = (ComboBox)window.FindName(name);
+                        combo.ApplyTemplate();
+                        var toggle = (System.Windows.Controls.Primitives.ToggleButton)combo.Template.FindName("DropDownToggle", combo);
+                        toggle.ApplyTemplate();
+                        var arrow = (Border)toggle.Template.FindName("ArrowButtonBorder", toggle);
+                        if (arrow.CornerRadius.TopRight <= 0 || arrow.CornerRadius.BottomRight <= 0)
+                            throw new InvalidOperationException(name + " square arrow edge");
+                    }
                 }
-                Console.WriteLine("Dark palette passed");
-            }
-            foreach (var (width, height) in new[] { (1366, 768), (1000, 620) })
-            {
-                window.Width = width;
-                window.Height = height;
-                for (int i = 0; i < pages.Length; i++)
+                if (pages[i] == "Reports")
                 {
-                    nav.SelectedIndex = i;
-                    window.UpdateLayout();
-                    var view = (Grid)window.FindName(pages[i] + "ContentGrid");
-                    if (!view.IsVisible || view.ActualWidth < 600 || view.ActualHeight < 350)
-                        throw new InvalidOperationException(pages[i] + " has no usable layout");
-                    var frame = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-                    frame.Render((Visual)window.Content);
-                    Console.WriteLine($"{mode} {width} {pages[i]} rendered");
+                    var tabs = (TabControl)window.FindName("ReportsTabs");
+                    for (int tab = 0; tab < tabs.Items.Count; tab++)
+                    {
+                        tabs.SelectedIndex = tab;
+                        window.UpdateLayout();
+                        CheckVisibleTableWidths(window);
+                    }
                 }
+                CheckVisibleTableWidths(window);
+                var frame = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                frame.Render((Visual)window.Content);
+                rendered++;
+                Console.WriteLine($"Light {width} {pages[i]} rendered");
             }
         }
-        Console.WriteLine("20 WPF view checks passed");
+        nav.SelectedIndex = 2;
+        window.UpdateLayout();
+        var devices = (DataGrid)window.FindName("AllDevicesGrid");
+        var original = devices.Columns[0].Width;
+        devices.Columns[0].Width = new DataGridLength(devices.ActualWidth + 200);
+        window.UpdateLayout();
+        var scroller = FindVisual<ScrollViewer>(devices);
+        if (scroller == null || scroller.ScrollableWidth < 1) throw new InvalidOperationException("Resized column must allow horizontal scrolling");
+        devices.Columns[0].Width = original;
+        Console.WriteLine($"{rendered} WPF view checks passed");
         typeof(MainWindow).GetMethod("ExitFromTray", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, null);
         app.Shutdown();
     }

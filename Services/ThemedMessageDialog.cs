@@ -12,7 +12,7 @@ using Orientation = System.Windows.Controls.Orientation;
 
 namespace HotspotManager.Services;
 
-/// <summary>Dark, application-styled replacement for native MessageBox alerts.</summary>
+/// <summary>Application-styled replacement for native MessageBox alerts.</summary>
 public sealed class ThemedMessageDialog : Window
 {
     private const string Page = "PageBrush";

@@ -150,7 +150,6 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        UpdateThemeButton();
         InitializeTrayIcon();
         Closing += MainWindow_Closing;
         SourceInitialized += (_, _) => WindowTitleBarTheme.Apply(this);
@@ -208,24 +207,6 @@ public partial class MainWindow : Window
     {
         if (e.Column is DataGridTextColumn column)
             column.ElementStyle = (Style)FindResource("CenteredCellTextStyle");
-    }
-
-    private void ToggleTheme_Click(object sender, RoutedEventArgs e)
-    {
-        try { ThemeService.Toggle(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ThemedMessageDialog.Show($"Theme applied for this session only. {ex.Message}", "Cannot save theme",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        UpdateThemeButton();
-        WindowTitleBarTheme.Apply(this);
-    }
-
-    private void UpdateThemeButton()
-    {
-        ThemeLabel.Text = ThemeService.IsLight ? "Dark mode" : "Light mode";
-        ThemeGlyph.Text = ThemeService.IsLight ? "\uE708" : "\uE706";
     }
 
     private void InitializeTrayIcon()
@@ -817,11 +798,13 @@ public partial class MainWindow : Window
                 _trafficMonitor = null;
                 TrafficEngineStatusText.Text = "Packet meter: OFF";
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
+                await StopHotspotInternalAsync("Stopped because device approval could not be enforced.");
                 ThemedMessageDialog.Show(
-                    "The Windows hotspot is ON, but the per-device meter/block engine could not start.\n\n" +
+                    "The device approval engine could not start. Hotspot Manager requested that the hotspot stop to prevent unmanaged access. Verify that Windows shows the hotspot is off.\n\n" +
                     meterError.Message + "\n\nRun Scripts\\Diagnose-Npcap.cmd to check DLLs and driver services. " +
                     "If Npcap was just installed, restart Windows, then launch the app as Administrator.",
                     "Traffic engine unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
 
             RefreshDevices_Click(this, new RoutedEventArgs());
@@ -969,7 +952,8 @@ public partial class MainWindow : Window
                         : "Unknown device";
                     var displayIp = client.IpAddresses.FirstOrDefault(ip => IPAddress.TryParse(ip, out var parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
                         ?? client.IpAddresses.FirstOrDefault() ?? "—";
-                    ShowQuotaNotification("New device connected", $"{name} connected to your hotspot.\nIP address: {displayIp}");
+                    var approved = _trafficEngine.GetDevice(client.MacAddress) is { InternetEnabled: true, QuotaExceeded: false };
+                    ShowQuotaNotification("New device connected", $"{name} connected to your hotspot.\nInternet: {(approved ? "allowed" : "OFF — approval required")} · IP: {displayIp}");
                 }
             }
 
@@ -1305,9 +1289,11 @@ public partial class MainWindow : Window
                 _trafficMonitor = null;
                 TrafficEngineStatusText.Text = "Packet meter: OFF";
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
+                await StopEthernetSharingInternalAsync("Stopped because device approval could not be enforced.");
                 ThemedMessageDialog.Show(
-                    "ICS is enabled, but the Ethernet client meter/block engine could not start. Internet sharing may work, but per-device quotas and blocking will not be enforced until the meter starts.\n\n" + meterError.Message,
+                    "The device approval engine could not start. Hotspot Manager requested that the selected ICS route stop to prevent unmanaged access. Verify that sharing is off in Windows.\n\n" + meterError.Message,
                     "Ethernet traffic engine unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
 
             RoutingStatusText.Text = result.Message;
@@ -1607,9 +1593,9 @@ public partial class MainWindow : Window
 
         try
         {
-            // Clear the temporary WFP block first so deleting an OFF/limited device does not leave it blocked.
+            // Revoke approval before deleting the saved record.
             if (_trafficMonitor?.IsRunning == true)
-                _trafficMonitor.SetDevicePolicy(device.MacAddress, internetEnabled: true, quotaBytes: 0, quotaEnabled: false);
+                _trafficMonitor.SetDevicePolicy(device.MacAddress, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
 
             _database.DeleteDevice(device.MacAddress);
             _quotaState.DeviceQuotas.Remove(device.MacAddress);
@@ -1620,6 +1606,7 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
             SaveQuotaState();
             _trafficEngine.RemoveDevice(device.MacAddress);
+            SyncMonitorClientsAndPolicies();
 
             for (var i = _devices.Count - 1; i >= 0; i--)
                 if (_devices[i].MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase)) _devices.RemoveAt(i);
@@ -1659,11 +1646,11 @@ public partial class MainWindow : Window
 
         try
         {
-            // Remove temporary WFP block/limit state for known devices before discarding local policy records.
+            // Revoke approvals before discarding local policy records.
             if (_trafficMonitor?.IsRunning == true)
             {
                 foreach (var snapshot in _trafficEngine.Devices.ToArray())
-                    _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, internetEnabled: true, quotaBytes: 0, quotaEnabled: false);
+                    _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
             }
 
             _database.DeleteAllDevices();
@@ -1675,6 +1662,7 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaWarningsShown.Clear();
             SaveQuotaState();
             _trafficEngine.ClearDevices();
+            SyncMonitorClientsAndPolicies();
 
             _allDevices.Clear();
             _allDevicesView?.Refresh();
@@ -1836,7 +1824,7 @@ public partial class MainWindow : Window
         var snapshot = _trafficEngine.GetDevice(mac);
         if (snapshot == null)
         {
-            _trafficEngine.SetDeviceInternetEnabled(mac, true);
+            _trafficEngine.SetDeviceInternetEnabled(mac, false);
             snapshot = _trafficEngine.GetDevice(mac)!;
         }
 
@@ -1867,6 +1855,8 @@ public partial class MainWindow : Window
                 snapshot.DownloadLimitMbps, snapshot.UploadLimitMbps, usedBytes);
         }
         _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
+        _trafficMonitor.UpdateForwardingApproval(NetworkPolicy.ApprovedSources(_lastDiscoveredClients, mac =>
+            _trafficEngine.GetDevice(mac) is { InternetEnabled: true, QuotaExceeded: false }));
     }
 
     private void AdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2201,11 +2191,11 @@ public partial class MainWindow : Window
         _trafficEngine.SetDeviceInternetEnabled(device.MacAddress, enabled);
         SyncMonitorClientsAndPolicies();
         device.InternetEnabled = enabled;
-        var toggleStatus = enabled
-            ? $"Internet enabled for {device.DeviceType} ({device.MacAddress})."
-            : _trafficMonitor?.EnforcementError is null
-                ? $"WFP accepted the MAC-level block request for {device.MacAddress}; verify Internet access is actually stopped. Wi-Fi association should remain unchanged."
-                : $"Requested a block for {device.MacAddress}, but WFP reported: {_trafficMonitor.EnforcementError}";
+        var toggleStatus = _trafficMonitor?.EnforcementError is string failure
+            ? $"Saved approval for {device.MacAddress}, but WFP reported: {failure}"
+            : enabled
+                ? $"Internet enabled for {device.DeviceType} ({device.MacAddress})."
+                : $"WFP accepted the block request for {device.MacAddress}; verify Internet access is actually stopped. Wi-Fi association should remain unchanged.";
         QuotaStatusText.Text = toggleStatus;
         ManagementStatusText.Text = toggleStatus;
         UpdateDeviceRowsFromEngine();

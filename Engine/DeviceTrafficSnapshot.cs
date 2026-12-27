@@ -20,7 +20,7 @@ public sealed class DeviceTrafficSnapshot
     /// <summary>Maximum upload speed in decimal Mbps; zero means unlimited.</summary>
     public double UploadLimitMbps { get; set; }
     /// <summary>Manually configured policy. Quota enforcement is separate and does not overwrite this preference.</summary>
-    public bool InternetEnabled { get; set; } = true;
+    public bool InternetEnabled { get; set; }
     public double DownloadKbps { get; set; }
     public double UploadKbps { get; set; }
 

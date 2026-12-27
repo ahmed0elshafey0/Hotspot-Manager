@@ -63,6 +63,26 @@ internal static class NetworkPolicy
         return [root, "www." + root];
     }
 
+    // Permit only addresses currently attributed to an approved MAC. An address
+    // claimed by multiple MACs is ambiguous and deliberately not allowed.
+    public static IPAddress[] ApprovedSources(IEnumerable<HotspotClientAddresses> clients, Func<string, bool> approved)
+    {
+        var owners = new Dictionary<IPAddress, HashSet<string>>();
+        foreach (var client in clients)
+        foreach (var value in client.IpAddresses)
+        {
+            if (!IPAddress.TryParse(value, out var ip)) continue;
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            if (!Usable(ip)) continue;
+            // The WFP address condition does not include an IPv6 scope ID.
+            ip = new IPAddress(ip.GetAddressBytes());
+            if (!owners.TryGetValue(ip, out var macs)) owners[ip] = macs = new(StringComparer.OrdinalIgnoreCase);
+            macs.Add(client.MacAddress);
+        }
+        return owners.Where(pair => pair.Value.Count == 1 && approved(pair.Value.Single()))
+            .Select(pair => pair.Key).ToArray();
+    }
+
     public static bool Usable(IPAddress address) =>
         !IPAddress.IsLoopback(address) && !address.Equals(IPAddress.Any) &&
         !address.Equals(IPAddress.IPv6Any) && !address.IsIPv6Multicast &&
