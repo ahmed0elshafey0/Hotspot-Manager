@@ -210,6 +210,31 @@ Check(facebook.Distinct().Count() == facebook.Length && facebook.All(host =>
     host == "facebook.com" || host.EndsWith(".facebook.com", StringComparison.Ordinal)), "Facebook scope");
 foreach (var other in new[] { "notfacebook.com", "facebook.com.example.org", "graph.facebook.com", "instagram.com" })
     Check(NetworkPolicy.Hosts(other).SequenceEqual(new[] { other, "www." + other }), $"Rule scope {other}");
+foreach (var (domain, alias, endpoint) in new[]
+{
+    ("tiktok.com", "www.tiktok.com", "api16-normal-c-alisg.tiktokv.com"),
+    ("tiktok.com", "vm.tiktok.com", "v16m.tiktokcdn.com"),
+    ("linkedin.com", "m.linkedin.com", "media.licdn.com"),
+    ("facebook.com", "web.facebook.com", "graph.facebook.com")
+})
+{
+    var hosts = NetworkPolicy.Hosts(domain);
+    Check(hosts.SequenceEqual(NetworkPolicy.Hosts(alias)) && hosts.Contains(endpoint), "App aliases " + alias);
+    Check(hosts.Distinct().Count() == hosts.Length && hosts.All(host => NetworkPolicy.MatchesAppHost(domain, host)), "App scope " + domain);
+    Check(!NetworkPolicy.MatchesAppHost(domain, endpoint + ".example.org") &&
+        !NetworkPolicy.MatchesAppHost(domain, "not" + domain), "Reject suffix lookalikes");
+}
+var cacheTime = DateTime.UtcNow;
+var oldIp = IPAddress.Parse("192.0.2.11");
+var rotatedIp = IPAddress.Parse("2001:db8::101");
+var appCache = new WebsiteAddressCache([oldIp], cacheTime);
+appCache.Remember([rotatedIp], cacheTime.AddMinutes(1));
+Check(appCache.Current(cacheTime.AddMinutes(2)).SetEquals([oldIp, rotatedIp]), "Retain addresses across rotations");
+Check(appCache.Current(cacheTime.AddMinutes(10)).SetEquals([rotatedIp]), "Retire stale addresses");
+Check(appCache.Observe("tiktok.com", "regional.tiktokv.com", cacheTime) &&
+    !appCache.Observe("tiktok.com", "regional.tiktokv.com", cacheTime) &&
+    !appCache.Observe("tiktok.com", "unrelated.example", cacheTime), "Limit repeated app lookups");
+Console.WriteLine("App domain coverage and DNS rotation checks passed");
 var supplemented = NetworkPolicy.SupplementIPv4(["fe80::1"], ["192.168.137.20"]);
 Check(supplemented.SequenceEqual(new[] { "192.168.137.20", "fe80::1" }), "Supplement display IP");
 Check(NetworkPolicy.SupplementIPv4(["192.168.137.11"], ["192.168.137.20"]).Single() == "192.168.137.11",
@@ -240,6 +265,8 @@ if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP
     wfp.SetClientFilters(mac, new(true, true));
     wfp.SetClientFilters(mac, new(false, false));
     wfp.SetBlockedWebsiteAddresses([System.Net.IPAddress.Parse("192.0.2.1"), System.Net.IPAddress.Parse("2001:db8::1")]);
+    wfp.SetBlockedWebsiteAddresses([oldIp, rotatedIp]);
+    wfp.SetBlockedWebsiteAddresses([rotatedIp]);
     wfp.SetBlockedWebsiteAddresses([]);
     Console.WriteLine("Windows filter registration and cleanup passed");
 }

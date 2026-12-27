@@ -806,7 +806,7 @@ internal sealed class WfpMacBlockManager : IDisposable
 {
     private readonly uint _interfaceIndex;
     private readonly Dictionary<string, ulong> _filterIds = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, ulong> _websiteFilterIds = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, ulong> _websiteFilterIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private IntPtr _engine;
     private bool _started;
@@ -916,23 +916,22 @@ internal sealed class WfpMacBlockManager : IDisposable
         {
             if (!_started || _engine == IntPtr.Zero) throw new InvalidOperationException("WFP block engine is not running.");
 
-            foreach (var existing in _websiteFilterIds.Keys.Where(key => !desired.Contains(key)).ToArray())
+            if (desired.SetEquals(_websiteFilterIds.Keys)) return;
+            var next = new Dictionary<string, ulong>(_websiteFilterIds, StringComparer.OrdinalIgnoreCase);
+            // Keep both WFP and our handle map unchanged if any operation fails.
+            InTransaction(() =>
             {
-                var result = Native.FwpmFilterDeleteById0(_engine, _websiteFilterIds[existing]);
-                if (result != 0 && result != 0x80320003)
-                    throw new Win32Exception(unchecked((int)result), $"Could not remove website destination filter for {existing}.");
-                _websiteFilterIds.Remove(existing);
-            }
-
-            var errors = new List<string>();
-            foreach (var ipText in desired)
-            {
-                if (_websiteFilterIds.ContainsKey(ipText)) continue;
-                if (!IPAddress.TryParse(ipText, out var address)) continue;
-                try { _websiteFilterIds[ipText] = AddWebsiteFilter(address); }
-                catch (Win32Exception ex) { errors.Add($"{ex.Message} (0x{ex.NativeErrorCode:X8})"); }
-            }
-            if (errors.Count != 0) throw new InvalidOperationException($"{errors.Count} filter(s) failed. {errors[0]}");
+                foreach (var key in desired)
+                    if (!next.ContainsKey(key)) next[key] = AddWebsiteFilter(IPAddress.Parse(key));
+                foreach (var key in _websiteFilterIds.Keys.Where(key => !desired.Contains(key)))
+                {
+                    var result = Native.FwpmFilterDeleteById0(_engine, next[key]);
+                    if (result != 0 && result != 0x80320003)
+                        throw new Win32Exception(unchecked((int)result), $"Could not remove website destination filter for {key}.");
+                    next.Remove(key);
+                }
+            });
+            _websiteFilterIds = next;
         }
     }
 

@@ -112,9 +112,29 @@ public partial class MainWindow : Window
         return host;
     }
 
+    private readonly Dictionary<long, WebsiteAddressCache> _websiteCaches = new();
+    private readonly SemaphoreSlim _websiteDnsSlots = new(8);
+    private Action<string>? _observeWebsiteHost;
+
+    private async Task<IPAddress[]?> ResolveWebsiteHostAsync(string host, CancellationToken token)
+    {
+        await _websiteDnsSlots.WaitAsync(token);
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            return await Dns.GetHostAddressesAsync(host, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+        catch (SocketException ex) when (ex.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData) { return []; }
+        catch (SocketException) { return null; }
+        finally { _websiteDnsSlots.Release(); }
+    }
+
     private async Task RefreshWebsiteBlockRulesAsync()
     {
         if (!_databaseReady || _exitCleanupCompleted) return;
+        _observeWebsiteHost = null;
         _websiteRefresh?.Cancel();
         using var refresh = new CancellationTokenSource();
         _websiteRefresh = refresh;
@@ -123,7 +143,17 @@ public partial class MainWindow : Window
         {
             var enabled = _engineSettings.WebsiteFiltersEnabled;
             var rules = _database.GetWebsiteBlockRules();
+            var now = DateTime.UtcNow;
+            var activeIds = rules.Where(r => enabled && r.IsEnabled).Select(r => r.Id).ToHashSet();
+            foreach (var id in _websiteCaches.Keys.Where(id => !activeIds.Contains(id)).ToArray())
+                _websiteCaches.Remove(id);
             var addresses = rules.ToDictionary(r => r.Id, r => ParseCached(r.ResolvedIpv4Addresses));
+            foreach (var id in activeIds)
+            {
+                if (!_websiteCaches.TryGetValue(id, out var cache))
+                    _websiteCaches[id] = cache = new WebsiteAddressCache(addresses[id], now);
+                addresses[id] = cache.Current(now);
+            }
             var partial = new HashSet<long>();
             void Publish(bool pending)
             {
@@ -151,35 +181,51 @@ public partial class MainWindow : Window
             // Remove disabled rules immediately, before asynchronous DNS completes.
             Publish(enabled);
             if (!enabled) return;
-            using var slots = new SemaphoreSlim(6);
-            async Task<IPAddress[]?> Resolve(string host)
+            // Resolve matching client queries independently through Windows. Never trust
+            // a packet-supplied destination as a request to install a machine-wide block.
+            bool refreshing = true;
+            async Task LearnAsync(long id, string host, Action<string> owner)
             {
-                await slots.WaitAsync(token);
                 try
                 {
-                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    timeout.CancelAfter(TimeSpan.FromSeconds(4));
-                    return await Dns.GetHostAddressesAsync(host, timeout.Token);
+                    var found = await ResolveWebsiteHostAsync(host, CancellationToken.None);
+                    if (_exitCleanupCompleted || _observeWebsiteHost != owner || found == null ||
+                        !_websiteCaches.TryGetValue(id, out var cache)) return;
+                    cache.Remember(found, DateTime.UtcNow);
+                    var updated = cache.Current(DateTime.UtcNow);
+                    if (updated.SetEquals(addresses[id])) return;
+                    addresses[id] = updated;
+                    Publish(refreshing);
                 }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
-                catch (SocketException ex) when (ex.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData) { return []; }
-                catch (SocketException) { return null; }
-                finally { slots.Release(); }
+                catch (Exception ex)
+                {
+                    if (_observeWebsiteHost == owner && !_exitCleanupCompleted)
+                        WebsiteBlockStatusText.Text = "Could not update app addresses. " + ex.Message;
+                }
             }
+            void Observe(string host)
+            {
+                foreach (var rule in rules.Where(r => r.IsEnabled))
+                    if (_websiteCaches[rule.Id].Observe(rule.Domain, host, DateTime.UtcNow))
+                        _ = LearnAsync(rule.Id, host, Observe);
+            }
+            _observeWebsiteHost = Observe;
             await Task.WhenAll(rules.Where(r => r.IsEnabled).Select(async rule =>
             {
-                var results = await Task.WhenAll(NetworkPolicy.Hosts(rule.Domain).Select(Resolve));
+                var results = await Task.WhenAll(NetworkPolicy.Hosts(rule.Domain)
+                    .Select(host => ResolveWebsiteHostAsync(host, token)));
                 token.ThrowIfCancellationRequested();
                 var fresh = results.SelectMany(x => x ?? Array.Empty<IPAddress>()).Where(NetworkPolicy.Usable).ToHashSet();
-                if (results.Any(x => x == null))
-                {
-                    partial.Add(rule.Id);
-                    fresh.UnionWith(addresses[rule.Id]);
-                }
-                if (!fresh.SetEquals(addresses[rule.Id]))
+                if (results.Any(x => x == null) || fresh.Count == 0) partial.Add(rule.Id);
+                var cache = _websiteCaches[rule.Id];
+                cache.Remember(fresh, DateTime.UtcNow);
+                addresses[rule.Id] = cache.Current(DateTime.UtcNow);
+                // Only persist current resolver results. Short-lived learned addresses stay in memory.
+                if (!fresh.SetEquals(ParseCached(rule.ResolvedIpv4Addresses)))
                     _database.UpdateWebsiteBlockRuleResolvedAddresses(rule.Id, fresh.Select(ip => ip.ToString()));
-                addresses[rule.Id] = fresh;
+                Publish(true);
             }));
+            refreshing = false;
             Publish(false);
             _lastWebsiteBlockRefreshUtc = DateTime.UtcNow;
         }

@@ -53,7 +53,7 @@ internal static class NetworkPolicy
             ? domain[4..] : domain;
         // Saved web rules also cover the native client's API and fallback hosts.
         // Keep explicit subdomain rules narrow and avoid provider-wide IP ranges.
-        if (root.ToLowerInvariant() is "facebook.com" or "m.facebook.com" or "mobile.facebook.com" or "web.facebook.com")
+        if (Profile(domain) == "facebook.com")
         {
             return [
                 "facebook.com", "www.facebook.com", "m.facebook.com", "mobile.facebook.com", "web.facebook.com",
@@ -62,7 +62,55 @@ internal static class NetworkPolicy
                 "edge-mqtt.facebook.com", "mqtt-mini.facebook.com", "star.fallback.c10r.facebook.com"
             ];
         }
+        if (Profile(domain) == "tiktok.com")
+            return [
+                "tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
+                "api.tiktok.com", "api.tiktokv.com", "api16-normal-c-useast1a.tiktokv.com",
+                "api16-normal-c-useast2a.tiktokv.com", "api16-normal-c-alisg.tiktokv.com",
+                "api16-normal-c-useast1a.tiktokv.us", "api16-normal-c-useast2a.tiktokv.us",
+                "api16-normal-c-eu.tiktokv.com",
+                "api16-normal-c-uk.tiktokv.com", "api16-normal-c-sg.tiktokv.com",
+                "api16-normal-useast5.us.tiktokv.com", "api16-normal-alisg.tiktokv.com",
+                "api16-core-c-alisg.tiktokv.com",
+                "mon.tiktokv.com", "log.tiktokv.com", "www.tiktokv.com",
+                "v16m.tiktokcdn.com", "v19.tiktokcdn.com", "v16-webapp-prime.tiktok.com",
+                "v16-webapp.tiktok.com", "p16-sign.tiktokcdn.com", "p16-sign-va.tiktokcdn.com"
+            ];
+        if (Profile(domain) == "linkedin.com")
+            return [
+                "linkedin.com", "www.linkedin.com", "m.linkedin.com", "api.linkedin.com",
+                "mobile.linkedin.com", "media.licdn.com", "static.licdn.com",
+                "static-exp1.licdn.com", "media-exp1.licdn.com", "dms.licdn.com", "realtime.linkedin.com"
+            ];
         return [root, "www." + root];
+    }
+
+    private static string Profile(string domain)
+    {
+        var name = domain.TrimEnd('.').ToLowerInvariant();
+        if (name.StartsWith("www.", StringComparison.Ordinal)) name = name[4..];
+        return name switch
+        {
+            "tiktok.com" or "m.tiktok.com" or "vm.tiktok.com" or "vt.tiktok.com" => "tiktok.com",
+            "linkedin.com" or "m.linkedin.com" or "mobile.linkedin.com" => "linkedin.com",
+            "facebook.com" or "m.facebook.com" or "mobile.facebook.com" or "web.facebook.com" => "facebook.com",
+            _ => ""
+        };
+    }
+
+    public static bool MatchesAppHost(string domain, string host)
+    {
+        bool Under(string root) => host.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith("." + root, StringComparison.OrdinalIgnoreCase);
+        return Profile(domain) switch
+        {
+            "tiktok.com" => Under("tiktok.com") || Under("tiktokv.com") || Under("tiktokv.us") ||
+                Under("tiktokcdn.com") || Under("tiktokcdn-us.com") || Under("tiktokcdn-eu.com") ||
+                Under("tiktokcdn-in.com") || Under("tiktokrow-cdn.com"),
+            "linkedin.com" => Under("linkedin.com") || Under("licdn.com"),
+            "facebook.com" => Under("facebook.com") || Under("fbcdn.net") || Under("facebook.net"),
+            _ => false
+        };
     }
 
     // Only supplement an associated client's missing IPv4 address. Never grant
@@ -86,4 +134,35 @@ internal static class NetworkPolicy
         !address.Equals(IPAddress.IPv6Any) && !address.IsIPv6Multicast &&
         !address.IsIPv6LinkLocal && !address.Equals(IPAddress.Broadcast) &&
         (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || address.GetAddressBytes()[0] < 224);
+}
+
+
+// Accessed on the UI dispatcher. Never extend a stale entry by reading it back from disk.
+internal sealed class WebsiteAddressCache
+{
+    private readonly Dictionary<IPAddress, DateTime> _expires = new();
+    private readonly Dictionary<string, DateTime> _observed = new(StringComparer.OrdinalIgnoreCase);
+    public WebsiteAddressCache(IEnumerable<IPAddress> saved, DateTime now) => Remember(saved, now);
+
+    public void Remember(IEnumerable<IPAddress> addresses, DateTime now)
+    {
+        foreach (var ip in addresses.Where(NetworkPolicy.Usable))
+            _expires[ip] = now.AddMinutes(10);
+        if (_expires.Count > 512)
+            foreach (var ip in _expires.OrderBy(x => x.Value).Take(_expires.Count - 512).Select(x => x.Key).ToArray())
+                _expires.Remove(ip);
+    }
+
+    public HashSet<IPAddress> Current(DateTime now)
+    {
+        foreach (var pair in _expires.Where(x => x.Value <= now).ToArray()) _expires.Remove(pair.Key);
+        return _expires.Keys.ToHashSet();
+    }
+
+    public bool Observe(string domain, string host, DateTime now)
+    {
+        if (!NetworkPolicy.MatchesAppHost(domain, host)) return false;
+        foreach (var pair in _observed.Where(x => x.Value <= now).ToArray()) _observed.Remove(pair.Key);
+        return _observed.Count < 64 && _observed.TryAdd(host, now.AddMinutes(1));
+    }
 }

@@ -1,6 +1,6 @@
 ﻿#define MyAppName "Hotspot Manager"
 #ifndef MyAppVersion
-#define MyAppVersion "1.0.18"
+#define MyAppVersion "1.0.19"
 #endif
 #define MyAppPublisher "Hotspot Manager"
 #define MyAppExeName "HotspotManager.exe"

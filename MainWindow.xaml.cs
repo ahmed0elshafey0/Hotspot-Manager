@@ -3037,7 +3037,7 @@ public partial class MainWindow : Window
         CheckDeviceQuotaWarnings();
         if (MainTabControl.SelectedIndex == 3 && DateTime.UtcNow - _lastReportsRefreshUtc >= TimeSpan.FromSeconds(10))
             RefreshReportsData();
-        if (_databaseReady && _engineSettings.WebsiteFiltersEnabled && _websiteRefresh == null && DateTime.UtcNow - _lastWebsiteBlockRefreshUtc >= TimeSpan.FromMinutes(5))
+        if (_databaseReady && _engineSettings.WebsiteFiltersEnabled && _websiteRefresh == null && DateTime.UtcNow - _lastWebsiteBlockRefreshUtc >= TimeSpan.FromMinutes(1))
             _ = RefreshWebsiteBlockRulesAsync();
         try
         {
@@ -3161,6 +3161,8 @@ public partial class MainWindow : Window
             if (!_databaseReady) return;
             try
             {
+                if (!_exitCleanupCompleted && ReferenceEquals(sender, _trafficMonitor) && _engineSettings.WebsiteFiltersEnabled)
+                    _observeWebsiteHost?.Invoke(e.Domain);
                 _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc);
                 // The reports timer refreshes the grid in batches during DNS bursts.
             }
