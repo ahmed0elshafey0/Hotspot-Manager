@@ -168,12 +168,12 @@ public partial class MainWindow : Window
             var upHeight = plotHeight * point.UploadBytes / maxTotal;
             if (downHeight > 0)
             {
-                var bar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = downHeight, Fill = downloadBrush, ToolTip = $"{point.Date:ddd, dd MMM}\nDownload: {FormatUsage(point.DownloadBytes)}\nUpload: {FormatUsage(point.UploadBytes)}\nTotal: {FormatUsage(point.TotalBytes)}" };
+                var bar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = downHeight, Fill = downloadBrush, ToolTip = $"{point.Date:ddd, dd MMM}\nDownload: {FormatUsage(point.DownloadBytes)}\nUpload: {FormatUsage(point.UploadBytes)}\nTotal: {FormatUsage(point.TotalBytes)}" };
                 Canvas.SetLeft(bar, x); Canvas.SetTop(bar, top + plotHeight - downHeight); canvas.Children.Add(bar);
             }
             if (upHeight > 0)
             {
-                var bar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = upHeight, Fill = uploadBrush, ToolTip = $"{point.Date:ddd, dd MMM}\nDownload: {FormatUsage(point.DownloadBytes)}\nUpload: {FormatUsage(point.UploadBytes)}\nTotal: {FormatUsage(point.TotalBytes)}" };
+                var bar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = upHeight, Fill = uploadBrush, ToolTip = $"{point.Date:ddd, dd MMM}\nDownload: {FormatUsage(point.DownloadBytes)}\nUpload: {FormatUsage(point.UploadBytes)}\nTotal: {FormatUsage(point.TotalBytes)}" };
                 Canvas.SetLeft(bar, x); Canvas.SetTop(bar, top + plotHeight - downHeight - upHeight); canvas.Children.Add(bar);
             }
             var label = new TextBlock { Text = point.Date.ToString("dd/MM", System.Globalization.CultureInfo.CurrentCulture), FontSize = 9, Foreground = ThemeService.Brush("MutedBrush") };

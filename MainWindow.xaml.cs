@@ -86,9 +86,8 @@ public partial class MainWindow : Window
     private List<UsageByDeviceReportRow> _filteredUsageByDeviceReportRows = new();
     private List<HourlyUsageReportRow> _filteredHourlyUsageReportRows = new();
     private bool _initializingReportFilters;
-    private IPAddress[] _resolvedBlockedWebsiteAddresses = Array.Empty<IPAddress>();
     private DateTime _lastWebsiteBlockRefreshUtc = DateTime.MinValue;
-    private bool _websiteBlockRefreshInProgress;
+    private CancellationTokenSource? _websiteRefresh;
 
     private sealed class WebsiteBlockRuleDisplayRow
     {
@@ -318,6 +317,7 @@ public partial class MainWindow : Window
     {
         if (_exitCleanupCompleted) return;
         _exitCleanupCompleted = true;
+        _websiteRefresh?.Cancel();
 
         try { _quotaTimer.Stop(); } catch { }
         try { _deviceRefreshTimer.Stop(); } catch { }
@@ -792,17 +792,15 @@ public partial class MainWindow : Window
 
             try
             {
-                await RefreshWebsiteBlockRulesAsync(applyToMonitor: false);
                 _trafficMonitor?.Dispose();
                 _trafficMonitor = new L2HotspotTrafficMonitor();
-                _trafficMonitor.SetBlockedWebsiteAddresses(_resolvedBlockedWebsiteAddresses);
                 _trafficMonitor.DeviceQuotaReached += TrafficMonitor_DeviceQuotaReached;
                 _trafficMonitor.TotalQuotaReached += TrafficMonitor_TotalQuotaReached;
                 _trafficMonitor.SiteVisitDetected += TrafficMonitor_SiteVisitDetected;
                 _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
                 _trafficMonitor.ResetSession();
                 _trafficMonitor.Start();
-                await RefreshWebsiteBlockRulesAsync();
+                _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
                 TrafficEngineStatusText.Text = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
@@ -1143,6 +1141,7 @@ public partial class MainWindow : Window
         TargetAdapterSelector.IsEnabled = !outputActive;
         ApplyRoutingSelectionButton.IsEnabled = !outputActive;
 
+        WifiHotspotOutputPanel.Visibility = showEthernetControls ? Visibility.Collapsed : Visibility.Visible;
         WifiHotspotOutputPanel.IsEnabled = hotspotControlsAvailable;
         StartHotspotButton.IsEnabled = hotspotControlsAvailable && !wifiHotspotActive && IsUsableInternetSource(selectedSourceForRoute);
         StopHotspotButton.IsEnabled = !targetIsEthernet && !_ethernetSharingActive && wifiHotspotActive;
@@ -1274,10 +1273,8 @@ public partial class MainWindow : Window
 
             try
             {
-                await RefreshWebsiteBlockRulesAsync(applyToMonitor: false);
                 _trafficMonitor?.Dispose();
                 _trafficMonitor = new L2HotspotTrafficMonitor();
-                _trafficMonitor.SetBlockedWebsiteAddresses(_resolvedBlockedWebsiteAddresses);
                 _trafficMonitor.DeviceQuotaReached += TrafficMonitor_DeviceQuotaReached;
                 _trafficMonitor.TotalQuotaReached += TrafficMonitor_TotalQuotaReached;
                 _trafficMonitor.SiteVisitDetected += TrafficMonitor_SiteVisitDetected;
@@ -1286,7 +1283,7 @@ public partial class MainWindow : Window
                 var liveTarget = TargetAdapterSelector.SelectedItem as AdapterRow
                     ?? FindAdapterById(_icsTargetAdapterId) ?? target;
                 _trafficMonitor.Start(liveTarget.Id);
-                await RefreshWebsiteBlockRulesAsync();
+                _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
                 TrafficEngineStatusText.Text = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
@@ -1544,6 +1541,7 @@ public partial class MainWindow : Window
         ManagementDeviceCountText.Text = $"{_allDevices.Count} devices • {connected} connected";
     }
 
+    private string? _editingMac;
     private void AllDevicesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device)
@@ -1556,6 +1554,8 @@ public partial class MainWindow : Window
         var snapshot = _trafficEngine.GetDevice(device.MacAddress);
         ManagementDetailsText.Text =
             $"{device.DeviceType} • {device.StatusText} • MAC {device.MacAddress} • First seen: {device.FirstSeenText} • Last seen: {device.LastSeenText} • Connections: {device.ConnectionCount} • Download total: {device.DownloadTotalText} • Upload total: {device.UploadTotalText} • Quota cycle: {GetDeviceQuotaPeriod(device.MacAddress)} ({FormatUsage(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(device.MacAddress))} used) • Policy: {(snapshot?.QuotaExceeded == true ? "QUOTA EXCEEDED" : device.InternetEnabled ? "INTERNET ON" : "INTERNET OFF")}";
+        if (string.Equals(_editingMac, device.MacAddress, StringComparison.OrdinalIgnoreCase)) return;
+        _editingMac = device.MacAddress;
         if (_quotaState.DeviceQuotas.TryGetValue(device.MacAddress, out var quotaValue))
         {
             ManagementDeviceQuotaBox.Text = quotaValue.ToString("0.###", System.Globalization.CultureInfo.CurrentCulture);
@@ -2151,12 +2151,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!decimal.TryParse(ManagementDownloadLimitBox.Text, System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.CurrentCulture, out var download) || download < 0 || download > 10000 ||
-            !decimal.TryParse(ManagementUploadLimitBox.Text, System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.CurrentCulture, out var upload) || upload < 0 || upload > 10000)
+        if (!NetworkPolicy.TryRate(ManagementDownloadLimitBox.Text, out var download) ||
+            !NetworkPolicy.TryRate(ManagementUploadLimitBox.Text, out var upload))
         {
-            ManagementStatusText.Text = "Enter download and upload limits between 0 and 10000 Mbps. Use 0 for unlimited.";
+            ManagementStatusText.Text = "Enter 0.01–10000 Mbps or 0 for unlimited.";
             return;
         }
 
@@ -2170,7 +2168,8 @@ public partial class MainWindow : Window
             var downloadText = download == 0 ? "Unlimited" : $"{download:0.##} Mbps";
             var uploadText = upload == 0 ? "Unlimited" : $"{upload:0.##} Mbps";
             ManagementStatusText.Text = $"Bandwidth saved for {device.DeviceType}: download {downloadText}, upload {uploadText}." +
-                (_trafficMonitor?.IsRunning == true ? " Traffic monitoring is active." : " Enforcement starts when traffic monitoring is running.");
+                (_trafficMonitor?.EnforcementError is string failure ? " Filter error: " + failure :
+                _trafficMonitor?.IsRunning == true && device.IsOnline ? " Monitor active." : " Pending connection and monitoring.");
         }
         catch (Exception ex)
         {
@@ -2282,7 +2281,7 @@ public partial class MainWindow : Window
 
     private void UpdateMonthlyUsageFooter()
     {
-        LifetimeUsageFooter.Text = $"Monthly total usage (saved): {FormatUsage(_quotaState.MonthlyUsedBytes)}";
+        LifetimeUsageFooter.Text = $"Monthly usage · {FormatUsage(_quotaState.MonthlyUsedBytes)}";
     }
 
     private void SaveQuotaState()
@@ -2457,7 +2456,7 @@ public partial class MainWindow : Window
         CheckDeviceQuotaWarnings();
         if (MainTabControl.SelectedIndex == 3 && DateTime.UtcNow - _lastReportsRefreshUtc >= TimeSpan.FromSeconds(10))
             RefreshReportsData();
-        if (_databaseReady && DateTime.UtcNow - _lastWebsiteBlockRefreshUtc >= TimeSpan.FromMinutes(5))
+        if (_databaseReady && _websiteRefresh == null && DateTime.UtcNow - _lastWebsiteBlockRefreshUtc >= TimeSpan.FromMinutes(5))
             _ = RefreshWebsiteBlockRulesAsync();
         try
         {

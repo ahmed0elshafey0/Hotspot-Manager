@@ -6,6 +6,12 @@ Build a self-contained version with `Scripts\Publish-Standalone.cmd`. Build the 
 
 Per-device packet metering requires Npcap via SharpPcap.
 
-Website blocking
-- The Website Blocking tab stores domain rules and installs temporary IPv4 destination filters for traffic forwarded from the active hotspot interface. Rules are applied while the traffic monitor/WFP session is running.
-- This is best-effort IP-based blocking, not hostname/SNI inspection. Shared hosting/CDNs can cause collateral blocking; IPv6, encrypted DNS, VPNs, alternate subdomains, cached connections, and changing site IPs may bypass or limit a rule. Use the Refresh IPs action to refresh the resolved addresses.
+## Network controls
+
+In Devices, select a client and enter independent download and upload limits in Mbps. Use 0 to remove a limit. Packet capture and temporary Windows Filtering Platform filters implement a best-effort policer. Bursts, retransmissions and adapter timing affect throughput. This does not queue traffic or guarantee a precise speed.
+
+Website rules resolve a hostname and its www counterpart to IPv4 and IPv6 destinations. Rules only affect forwarded traffic on the sharing interface while monitoring is running. Refresh IPs updates the cache. DNS results can vary by client and shared CDN addresses may affect other domains. VPNs and alternate hostnames can bypass these rules. A URL path does not narrow the block.
+
+## Verification
+
+Run dotnet run --project Tests/TrafficChecks.csproj -c Release for counter, rate and domain checks. The disposable Windows CI runner also registers and removes temporary test filters on an unused interface with documentation addresses, renders both themes at two sizes and builds the installer. These checks do not measure real client throughput.

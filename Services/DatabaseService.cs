@@ -459,7 +459,7 @@ public sealed class DatabaseService
     public void UpdateWebsiteBlockRuleResolvedAddresses(long id, IEnumerable<string> ipv4Addresses)
     {
         var safeAddresses = ipv4Addresses
-            .Where(value => System.Net.IPAddress.TryParse(value, out var address) && address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+            .Where(value => System.Net.IPAddress.TryParse(value, out var address) && HotspotManager.Engine.NetworkPolicy.Usable(address))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(value => value, StringComparer.OrdinalIgnoreCase);
         using var connection = Open();

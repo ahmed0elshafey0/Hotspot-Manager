@@ -1,7 +1,7 @@
 name: Windows build and traffic checks
 on:
   push:
-    branches: [main, fix/soft-themes-setup]
+    branches: [main, feature/network-studio]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +17,11 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet run --project Tests/TrafficChecks.csproj -c Release
+        env:
+          CHECK_WFP: "1"
       - run: dotnet build HotspotManager.csproj -c Release
+      - name: Render both themes at two window sizes
+        run: dotnet run --project Tests/Views/Views.csproj -c Release
       - name: Publish standalone Windows application
         run: .\Scripts\Publish-Standalone.cmd
       - name: Compile installer
