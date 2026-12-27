@@ -334,7 +334,16 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="CenteredDeviceCellTextStyle" TargetType="TextBlock">
+        <Style x:Key="CenteredHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="TextBlock.TextAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="CenteredCellTextStyle" TargetType="TextBlock">
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="ReportDataGridStyle" TargetType="DataGrid">
@@ -353,7 +362,7 @@
             <Setter Property="AlternatingRowBackground" Value="{DynamicResource AlternateBrush}"/>
             <Setter Property="ColumnHeaderStyle">
                 <Setter.Value>
-                    <Style TargetType="DataGridColumnHeader">
+                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CenteredHeaderStyle}">
                         <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                         <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
@@ -500,16 +509,17 @@
                                 <Grid Grid.Row="1">
                                     <DataGrid x:Name="HomeConnectedDevicesGrid" Style="{StaticResource ReportDataGridStyle}" Background="{DynamicResource PageBrush}" RowBackground="{DynamicResource PanelBrush}" AlternatingRowBackground="{DynamicResource AlternateBrush}" HeadersVisibility="Column" CanUserResizeRows="False">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="Device" Binding="{Binding DeviceType}" Width="*"/>
-                                            <DataGridTextColumn Header="IP address" Binding="{Binding IpAddress}" Width="115"/>
-                                            <DataGridTextColumn Header="Speed ↓ / ↑" Binding="{Binding SpeedText}" Width="115"/>
-                                            <DataGridTextColumn Header="Session" Binding="{Binding UsageText}" Width="90"/>
+                                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Device" Binding="{Binding DeviceType}" Width="*"/>
+                                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="IP address" Binding="{Binding IpAddress}" Width="115"/>
+                                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Speed ↓ / ↑" Binding="{Binding SpeedText}" Width="115"/>
+                                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Session" Binding="{Binding UsageText}" Width="90"/>
                                             <DataGridTemplateColumn Header="Internet" Width="68">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
-                                                        <TextBlock Text="ON" HorizontalAlignment="Center" FontWeight="SemiBold">
+                                                        <TextBlock TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
+                                                                    <Setter Property="Text" Value="ON"/>
                                                                     <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding InternetEnabled}" Value="False">
@@ -636,7 +646,7 @@
                             <StackPanel x:Name="EthernetSharingControlsPanel" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="StartEthernetSharingButton" Content="Start sharing" Click="StartEthernetSharing_Click" Padding="12,8" Background="{DynamicResource PositiveBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource PositiveBrush}" Style="{StaticResource ThemedButtonStyle}"/>
-                                    <Button x:Name="StopEthernetSharingButton" Content="Stop sharing" Click="StopEthernetSharing_Click" Padding="12,8" Margin="8,0,0,0" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource NegativeBrush}" Style="{StaticResource ThemedButtonStyle}" IsEnabled="False"/>
+                                    <Button x:Name="StopEthernetSharingButton" Content="Stop sharing" Click="StopEthernetSharing_Click" Padding="12,8" Margin="8,0,0,0" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}" Style="{StaticResource ThemedButtonStyle}" IsEnabled="False"/>
                                 </StackPanel>
                                 <TextBlock x:Name="EthernetSharingStatusText" Text="ICS is not active." Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,9,0,0"/>
                             </StackPanel>
@@ -732,23 +742,23 @@
                                     </Style.Triggers>
                                 </Style>
                             </DataGrid.RowStyle>
-                            <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
+                            <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CenteredHeaderStyle}">
                                 <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                                 <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/><Setter Property="BorderThickness" Value="0"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="8,7"/>
                             </Style></DataGrid.ColumnHeaderStyle>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Device name" Binding="{Binding DeviceType}" Width="150"/>
-                                <DataGridTextColumn Header="IP address" Binding="{Binding IpAddress}" Width="102"/>
-                                <DataGridTextColumn Header="MAC address" Binding="{Binding MacAddress}" Width="132"/>
-                                <DataGridTextColumn Header="Live speed ↓ / ↑" Binding="{Binding SpeedText}" Width="124"/>
-                                <DataGridTextColumn Header="Quota" Binding="{Binding QuotaText}" Width="86"/>
-                                <DataGridTextColumn Header="Session" Binding="{Binding UsageText}" Width="82"/>
-                                <DataGridTextColumn Header="Total" Binding="{Binding TotalUsageText}" Width="82"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Device name" Binding="{Binding DeviceType}" Width="150"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="IP address" Binding="{Binding IpAddress}" Width="102"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="MAC address" Binding="{Binding MacAddress}" Width="132"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Live speed ↓ / ↑" Binding="{Binding SpeedText}" Width="124"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Quota" Binding="{Binding QuotaText}" Width="86"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Session" Binding="{Binding UsageText}" Width="82"/>
+                                <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Total" Binding="{Binding TotalUsageText}" Width="82"/>
                                 <DataGridTemplateColumn Header="Internet ON/OFF" Width="92">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <ToggleButton IsChecked="{Binding InternetEnabled, Mode=TwoWay}"
+                                            <ToggleButton VerticalAlignment="Center" IsChecked="{Binding InternetEnabled, Mode=TwoWay}"
                                                           Click="ToggleDeviceInternet_Click"
                                                           IsEnabled="{Binding CanControlInternet}"
                                                           HorizontalAlignment="Center"
@@ -796,7 +806,7 @@
                                                             <Trigger Property="IsChecked" Value="False">
                                                                 <Setter Property="Content" Value="OFF"/>
                                                                 <Setter Property="Background" Value="{DynamicResource NegativeBrush}"/>
-                                                                <Setter Property="Foreground" Value="{DynamicResource OnFillBrush}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource OnRedBrush}"/>
                                                                 <Setter Property="BorderBrush" Value="{DynamicResource NegativeBrush}"/>
                                                             </Trigger>
                                                         </Style.Triggers>
@@ -828,8 +838,8 @@
                     </StackPanel>
                     <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Content="Refresh" Click="RefreshManagementDevices_Click" Padding="12,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
-                        <Button Content="Delete selected" Click="DeleteSelectedDevice_Click" Padding="12,7" Background="{DynamicResource CautionBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource CautionBrush}" Margin="0,0,8,0" ToolTip="Delete the selected device record and its saved per-device quota/usage history"/>
-                        <Button Content="Clear all" Click="DeleteAllDevices_Click" Padding="12,7" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource NegativeBrush}" ToolTip="Delete all saved device records and per-device policies"/>
+                        <Button Content="Delete selected" Click="DeleteSelectedDevice_Click" Padding="12,7" Background="{DynamicResource CautionBrush}" Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource CautionBrush}" Margin="0,0,8,0" ToolTip="Delete the selected device record and its saved per-device quota/usage history"/>
+                        <Button Content="Clear all" Click="DeleteAllDevices_Click" Padding="12,7" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}" ToolTip="Delete all saved device records and per-device policies"/>
                     </StackPanel>
                     <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
@@ -862,19 +872,19 @@
                         <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource SelectedBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Trigger></Style.Triggers>
                     </Style>
                 </DataGrid.CellStyle>
-                <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
+                <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CenteredHeaderStyle}">
                     <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                     <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/><Setter Property="BorderThickness" Value="0"/>
                     <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="8,7"/>
                 </Style></DataGrid.ColumnHeaderStyle>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Device name" Binding="{Binding DeviceType}" Width="170" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="IP address" Binding="{Binding IpAddress}" Width="135" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="MAC address" Binding="{Binding MacAddress}" Width="165" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
+                    <DataGridTextColumn Header="Device name" Binding="{Binding DeviceType}" Width="170" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn Header="IP address" Binding="{Binding IpAddress}" Width="135" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn Header="MAC address" Binding="{Binding MacAddress}" Width="165" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
                     <DataGridTemplateColumn Header="Connection" Width="130">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" FontWeight="SemiBold">
+                                <TextBlock TextAlignment="Center" Text="{Binding StatusText}" VerticalAlignment="Center" FontWeight="SemiBold">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
@@ -889,15 +899,15 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Live speed ↓ / ↑" Binding="{Binding SpeedText}" Width="135" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="Bandwidth limit ↓ / ↑" Binding="{Binding BandwidthLimitText}" Width="160" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="Quota" Binding="{Binding QuotaText}" Width="130" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="Session" Binding="{Binding UsageText}" Width="95" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="Total" Binding="{Binding TotalUsageText}" Width="100" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
+                    <DataGridTextColumn Header="Live speed ↓ / ↑" Binding="{Binding SpeedText}" Width="135" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn Header="Bandwidth limit ↓ / ↑" Binding="{Binding BandwidthLimitText}" Width="160" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn Header="Quota" Binding="{Binding QuotaText}" Width="130" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn Header="Session" Binding="{Binding UsageText}" Width="95" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn Header="Total" Binding="{Binding TotalUsageText}" Width="100" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
                     <DataGridTemplateColumn Header="Internet ON/OFF" Width="105">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <ToggleButton IsChecked="{Binding InternetEnabled, Mode=TwoWay}" Click="ToggleDeviceInternet_Click"
+                                <ToggleButton VerticalAlignment="Center" IsChecked="{Binding InternetEnabled, Mode=TwoWay}" Click="ToggleDeviceInternet_Click"
                                               IsEnabled="{Binding CanControlInternet}" HorizontalAlignment="Center"
                                               HorizontalContentAlignment="Center" VerticalContentAlignment="Center" MinWidth="60" Padding="5,3" BorderThickness="1">
                                     <ToggleButton.Style>
@@ -917,7 +927,7 @@
                                                 </ControlTemplate>
                                             </Setter.Value></Setter>
                                             <Style.Triggers>
-                                                <Trigger Property="IsChecked" Value="False"><Setter Property="Content" Value="OFF"/><Setter Property="Background" Value="{DynamicResource NegativeBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource NegativeBrush}"/></Trigger>
+                                                <Trigger Property="IsChecked" Value="False"><Setter Property="Content" Value="OFF"/><Setter Property="Foreground" Value="{DynamicResource OnRedBrush}"/><Setter Property="Background" Value="{DynamicResource NegativeBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource NegativeBrush}"/></Trigger>
                                             </Style.Triggers>
                                         </Style>
                                     </ToggleButton.Style>
@@ -1023,37 +1033,37 @@
                 <TabItem Header="Sessions" Style="{StaticResource HeaderTabItemStyle}">
                     <DataGrid x:Name="SessionsReportGrid" Style="{StaticResource ReportDataGridStyle}" Margin="0,8,0,0">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="150"/><DataGridTextColumn Header="IP address" Binding="{Binding IpAddress}" Width="125"/>
-                            <DataGridTextColumn Header="MAC address" Binding="{Binding MacAddress}" Width="155"/><DataGridTextColumn Header="Started" Binding="{Binding Started}" Width="145"/>
-                            <DataGridTextColumn Header="Ended" Binding="{Binding Ended}" Width="145"/><DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="95"/>
-                            <DataGridTextColumn Header="Download" Binding="{Binding Download}" Width="95"/><DataGridTextColumn Header="Upload" Binding="{Binding Upload}" Width="95"/>
-                            <DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="95"/><DataGridTextColumn Header="Result" Binding="{Binding Result}" Width="150"/>
+                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Device" Binding="{Binding DeviceName}" Width="150"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="IP address" Binding="{Binding IpAddress}" Width="125"/>
+                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="MAC address" Binding="{Binding MacAddress}" Width="155"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Started" Binding="{Binding Started}" Width="145"/>
+                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Ended" Binding="{Binding Ended}" Width="145"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Duration" Binding="{Binding Duration}" Width="95"/>
+                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Download" Binding="{Binding Download}" Width="95"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Upload" Binding="{Binding Upload}" Width="95"/>
+                            <DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Total" Binding="{Binding Total}" Width="95"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Result" Binding="{Binding Result}" Width="150"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
                 <TabItem Header="Event log" Style="{StaticResource HeaderTabItemStyle}">
                     <DataGrid x:Name="EventsReportGrid" Style="{StaticResource ReportDataGridStyle}" Margin="0,8,0,0">
-                        <DataGrid.Columns><DataGridTextColumn Header="Time" Binding="{Binding Timestamp}" Width="155"/><DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="160"/><DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="155"/><DataGridTextColumn Header="Event" Binding="{Binding EventType}" Width="170"/><DataGridTextColumn Header="Details" Binding="{Binding Details}" Width="*"/></DataGrid.Columns>
+                        <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Time" Binding="{Binding Timestamp}" Width="155"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Device" Binding="{Binding DeviceName}" Width="160"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="MAC" Binding="{Binding MacAddress}" Width="155"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Event" Binding="{Binding EventType}" Width="170"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Details" Binding="{Binding Details}" Width="*"/></DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
                 <TabItem Header="Site visits" Style="{StaticResource HeaderTabItemStyle}">
                     <Grid Margin="0,8,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="Domain reports are based on observed DNS requests. HTTPS page paths and encrypted DNS requests are not available." Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <DataGrid Grid.Row="1" x:Name="SiteVisitsReportGrid" Style="{StaticResource ReportDataGridStyle}">
-                            <DataGrid.Columns><DataGridTextColumn Header="Time" Binding="{Binding Timestamp}" Width="155"/><DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="170"/><DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="165"/><DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="*"/><DataGridTextColumn Header="Detection method" Binding="{Binding DetectionMethod}" Width="210"/></DataGrid.Columns>
+                            <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Time" Binding="{Binding Timestamp}" Width="155"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Device" Binding="{Binding DeviceName}" Width="170"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="MAC" Binding="{Binding MacAddress}" Width="165"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Domain" Binding="{Binding Domain}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Detection method" Binding="{Binding DetectionMethod}" Width="210"/></DataGrid.Columns>
                         </DataGrid>
                     </Grid>
                 </TabItem>
                 <TabItem Header="Quota alerts" Style="{StaticResource HeaderTabItemStyle}">
                     <DataGrid x:Name="QuotaAlertsReportGrid" Style="{StaticResource ReportDataGridStyle}" Margin="0,8,0,0">
-                        <DataGrid.Columns><DataGridTextColumn Header="Time" Binding="{Binding Timestamp}" Width="155"/><DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="160"/><DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="160"/><DataGridTextColumn Header="Cycle" Binding="{Binding Period}" Width="85"/><DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="75"/><DataGridTextColumn Header="Used" Binding="{Binding Used}" Width="90"/><DataGridTextColumn Header="Limit" Binding="{Binding Limit}" Width="90"/><DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/></DataGrid.Columns>
+                        <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Time" Binding="{Binding Timestamp}" Width="155"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Device" Binding="{Binding DeviceName}" Width="160"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="MAC" Binding="{Binding MacAddress}" Width="160"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Cycle" Binding="{Binding Period}" Width="85"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Level" Binding="{Binding Level}" Width="75"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Used" Binding="{Binding Used}" Width="90"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Limit" Binding="{Binding Limit}" Width="90"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Message" Binding="{Binding Message}" Width="*"/></DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
                 <TabItem Header="Charts" Style="{StaticResource HeaderTabItemStyle}">
                     <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="0.95*"/></Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Background="{DynamicResource PageBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="10" Padding="12"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><TextBlock Grid.Row="0" Text="Traffic usage by hour (last 24 hours)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/><Canvas Grid.Row="1" x:Name="UsageChartCanvas" Height="280" Background="{DynamicResource PageBrush}" SizeChanged="UsageChartCanvas_SizeChanged"/><TextBlock Grid.Row="1" x:Name="UsageChartEmptyText" Text="Usage samples will appear after the traffic engine records traffic." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/></Grid></Border>
-                        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><DockPanel><TextBlock DockPanel.Dock="Top" Text="Usage by device (last 30 days)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/><DataGrid x:Name="UsageByDeviceReportGrid" Style="{StaticResource ReportDataGridStyle}"><DataGrid.Columns><DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="*"/><DataGridTextColumn Header="Download" Binding="{Binding Download}" Width="90"/><DataGridTextColumn Header="Upload" Binding="{Binding Upload}" Width="90"/><DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="90"/></DataGrid.Columns></DataGrid></DockPanel></Border>
-                        <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><DockPanel><TextBlock DockPanel.Dock="Top" Text="Most visited domains" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock DockPanel.Dock="Bottom" Text="Based on observed DNS queries; not a complete browser history." Foreground="{DynamicResource WarningBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/><DataGrid x:Name="TopDomainsReportGrid" Style="{StaticResource ReportDataGridStyle}"><DataGrid.Columns><DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="*"/><DataGridTextColumn Header="Queries" Binding="{Binding QueryCount}" Width="70"/><DataGridTextColumn Header="Devices" Binding="{Binding DeviceCount}" Width="65"/></DataGrid.Columns></DataGrid></DockPanel></Border>
+                        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><DockPanel><TextBlock DockPanel.Dock="Top" Text="Usage by device (last 30 days)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/><DataGrid x:Name="UsageByDeviceReportGrid" Style="{StaticResource ReportDataGridStyle}"><DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Device" Binding="{Binding DeviceName}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Download" Binding="{Binding Download}" Width="90"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Upload" Binding="{Binding Upload}" Width="90"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Total" Binding="{Binding Total}" Width="90"/></DataGrid.Columns></DataGrid></DockPanel></Border>
+                        <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><DockPanel><TextBlock DockPanel.Dock="Top" Text="Most visited domains" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock DockPanel.Dock="Bottom" Text="Based on observed DNS queries; not a complete browser history." Foreground="{DynamicResource WarningBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/><DataGrid x:Name="TopDomainsReportGrid" Style="{StaticResource ReportDataGridStyle}"><DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Domain" Binding="{Binding Domain}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Queries" Binding="{Binding QueryCount}" Width="70"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Devices" Binding="{Binding DeviceCount}" Width="65"/></DataGrid.Columns></DataGrid></DockPanel></Border>
                     </Grid>
                 </TabItem>
             </TabControl>
@@ -1082,19 +1092,19 @@
             </Border>
             <DataGrid x:Name="WebsiteBlockRulesGrid" RowHeight="48" Grid.Row="2" Style="{StaticResource ReportDataGridStyle}" Margin="0,0,0,0">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="165" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
+                    <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="165" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
                     <DataGridTemplateColumn Header="IPv4 / IPv6" Width="*" MinWidth="130">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                            <TextBlock Text="{Binding ResolvedAddresses}" ToolTip="{Binding ResolvedAddresses}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock TextAlignment="Center" Text="{Binding ResolvedAddresses}" ToolTip="{Binding ResolvedAddresses}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
+                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
                     <DataGridTemplateColumn Header="Actions" Width="180">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Button Content="{Binding ToggleLabel}" Click="WebsiteBlockToggle_Click" Padding="9,4" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
-                                    <Button Content="Remove" Click="DeleteWebsiteBlockRule_Click" Padding="9,4" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource NegativeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
+                                    <Button Content="Remove" Click="DeleteWebsiteBlockRule_Click" Padding="9,4" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
@@ -1103,7 +1113,7 @@
             </DataGrid>
         </Grid>
                 <!-- Kept as a non-visible data source for the existing adapter selection logic. -->
-        <DataGrid x:Name="AdaptersGrid" Visibility="Collapsed"/>
+        <DataGrid x:Name="AdaptersGrid" ColumnHeaderStyle="{StaticResource CenteredHeaderStyle}" AutoGeneratingColumn="CenterAdapterColumn" IsReadOnly="True" Visibility="Collapsed"/>
         <TextBlock x:Name="AdapterCountText" Visibility="Collapsed"/>
         <TextBlock x:Name="SelectedAdapterText" Visibility="Collapsed"/>
             <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">
