@@ -33,18 +33,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $version = ([xml](Get-Content HotspotManager.csproj -Raw)).Project.PropertyGroup.Version
-          if ($version -notmatch '^\d+\.\d+\.\d+
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.SETUP_NAME }}
-          path: artifacts/${{ env.SETUP_NAME }}.exe
-          if-no-files-found: error
-) { throw "Invalid project version" }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid project version" }
           & $compiler "/DMyAppVersion=$version" Installer\HotspotManager.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "SETUP_NAME=Setup_$version" >> $env:GITHUB_ENV
       - uses: actions/upload-artifact@v4
         with:
-          name: HotspotManager-Windows-x64
-          path: artifacts/Setup.exe
+          name: ${{ env.SETUP_NAME }}
+          path: artifacts/${{ env.SETUP_NAME }}.exe
           if-no-files-found: error
