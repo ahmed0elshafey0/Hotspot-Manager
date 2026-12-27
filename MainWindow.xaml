@@ -441,6 +441,9 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,16" LastChildFill="False">
                 <TextBlock Text="{Binding SelectedItem.Content, ElementName=MainTabControl}" FontWeight="SemiBold" FontSize="27"/>
+                <Button x:Name="ExitButton" DockPanel.Dock="Right" Content="Exit" Click="Exit_Click" Margin="12,0,0,0" Padding="18,7"
+                        ToolTip="Stop sharing and exit Hotspot Manager" Background="{DynamicResource NegativeBrush}"
+                        Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}"/>
                 <Border DockPanel.Dock="Right" Background="{DynamicResource PanelBrush}" Padding="14,8" CornerRadius="16" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE839;" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -1085,7 +1088,12 @@
             </Grid.RowDefinitions>
             <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Text="Domain filters" FontSize="18" FontWeight="SemiBold"/>
+                    <DockPanel>
+                        <CheckBox x:Name="WebsiteFiltersToggle" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                  Foreground="{DynamicResource TextBrush}" Content="Enable website filters"
+                                  Click="WebsiteFiltersToggle_Click"/>
+                        <TextBlock Text="Domain filters" FontSize="18" FontWeight="SemiBold"/>
+                    </DockPanel>
                     <TextBlock Text="Includes the domain and its www address. Shared IPs can affect other sites. VPNs and alternate addresses can bypass filtering." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
             </Border>

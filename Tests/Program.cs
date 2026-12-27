@@ -68,6 +68,15 @@ Check(facebook.Distinct().Count() == facebook.Length && facebook.All(host =>
     host == "facebook.com" || host.EndsWith(".facebook.com", StringComparison.Ordinal)), "Facebook scope");
 foreach (var other in new[] { "notfacebook.com", "facebook.com.example.org", "graph.facebook.com", "instagram.com" })
     Check(NetworkPolicy.Hosts(other).SequenceEqual(new[] { other, "www." + other }), $"Rule scope {other}");
+var supplemented = NetworkPolicy.SupplementIPv4(["fe80::1"], ["192.168.137.20"]);
+Check(NetworkPolicy.ApprovedSources([new("allowed", supplemented), new("new", ["192.168.137.21"])],
+    mac => mac == "allowed").Single().ToString() == "192.168.137.20", "Missing Wi-Fi IPv4 recovered for approved device only");
+Check(NetworkPolicy.SupplementIPv4(["192.168.137.11"], ["192.168.137.20"]).Single() == "192.168.137.11",
+    "Never replace a reported IPv4 with a stale neighbor entry");
+Check(NetworkPolicy.SupplementIPv4([], ["192.168.137.2", "192.168.137.3"]).Count == 0,
+    "Do not guess between two neighbor addresses");
+Check(NetworkPolicy.ApprovedSources([new("allowed", supplemented), new("new", ["192.168.137.20"])],
+    mac => mac == "allowed").Length == 0, "Conflicting IP stays blocked");
 var approved = NetworkPolicy.ApprovedSources([
     new("known", ["192.168.137.2", "2001:db8::2", "192.168.137.4", "::ffff:192.168.137.2"]),
     new("new", ["192.168.137.3", "192.168.137.4", "fe80::1"])

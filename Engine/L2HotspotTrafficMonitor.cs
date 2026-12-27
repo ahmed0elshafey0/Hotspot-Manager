@@ -50,6 +50,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public event EventHandler<SiteVisitDetectedEventArgs>? SiteVisitDetected;
     public event EventHandler? TotalQuotaReached;
 
+    public string? CaptureAdapterId { get; private set; }
     public bool IsRunning => Volatile.Read(ref _running) == 1;
     public string Status => !IsRunning
         ? $"L2 meter: OFF{(string.IsNullOrWhiteSpace(_failureMessage) ? "" : " — " + _failureMessage)}"
@@ -86,6 +87,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         if (!Environment.Is64BitProcess) throw new InvalidOperationException("Build and run Hotspot Manager as x64.");
 
         var (networkInterface, pcapDevice) = ResolveHotspotCaptureDevice(preferredNetworkInterfaceId);
+        CaptureAdapterId = networkInterface.Id;
         _interfaceIndex = networkInterface.GetIPProperties().GetIPv4Properties()?.Index
             ?? throw new InvalidOperationException($"Windows did not provide an IPv4 interface index for '{networkInterface.Name}'.");
         _adapterName = $"{networkInterface.Name} (ifIndex {_interfaceIndex})";

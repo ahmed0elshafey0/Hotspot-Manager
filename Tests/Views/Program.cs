@@ -89,6 +89,16 @@ internal static class ViewChecks
             if (!allowed.Contains(hex)) throw new InvalidOperationException($"Unexpected light brush {key} {hex}");
         }
         window.Show();
+        if (!window.Title.Contains(assembly.GetName().Version.ToString(3)) || window.FindName("ExitButton") is not Button)
+            throw new InvalidOperationException("Expected a visible version and Exit button");
+        var master = (CheckBox)window.FindName("WebsiteFiltersToggle");
+        foreach (var enabled in new[] { false, true })
+        {
+            master.IsChecked = enabled;
+            master.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            var status = ((TextBlock)window.FindName("WebsiteBlockStatusText")).Text;
+            if (status.Contains("paused") == enabled) throw new InvalidOperationException("Website toggle status: " + status);
+        }
         window.WindowState = WindowState.Normal;
         CheckTables(window);
         int rendered = 0;
@@ -152,7 +162,8 @@ internal static class ViewChecks
             throw new InvalidOperationException($"Resized column must allow horizontal scrolling: width={devices.ActualWidth} columns={devices.Columns.Sum(c => c.ActualWidth)} extent={scroller?.ExtentWidth} viewport={scroller?.ViewportWidth}");
         for (int i = 0; i < initialWidths.Length; i++) devices.Columns[i].Width = initialWidths[i];
         Console.WriteLine($"{rendered} WPF view checks passed");
-        typeof(MainWindow).GetMethod("ExitFromTray", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, null);
-        app.Shutdown();
+        ((Button)window.FindName("ExitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (window.IsVisible || app.Windows.OfType<MainWindow>().Any())
+            throw new InvalidOperationException("Exit should close the window completely");
     }
 }

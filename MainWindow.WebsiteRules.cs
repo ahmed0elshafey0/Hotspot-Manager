@@ -34,6 +34,13 @@ namespace HotspotManager;
 
 public partial class MainWindow : Window
 {
+    private async void WebsiteFiltersToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _engineSettings.WebsiteFiltersEnabled = WebsiteFiltersToggle.IsChecked == true;
+        SaveEngineSettings();
+        await RefreshWebsiteBlockRulesAsync();
+    }
+
     private void WebsiteDomain_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != System.Windows.Input.Key.Enter || e.IsRepeat) return;
@@ -114,13 +121,14 @@ public partial class MainWindow : Window
         var token = refresh.Token;
         try
         {
+            var enabled = _engineSettings.WebsiteFiltersEnabled;
             var rules = _database.GetWebsiteBlockRules();
             var addresses = rules.ToDictionary(r => r.Id, r => ParseCached(r.ResolvedIpv4Addresses));
             var partial = new HashSet<long>();
             void Publish(bool pending)
             {
                 token.ThrowIfCancellationRequested();
-                var targets = rules.Where(r => r.IsEnabled).SelectMany(r => addresses[r.Id]).Distinct().ToArray();
+                var targets = rules.Where(r => enabled && r.IsEnabled).SelectMany(r => addresses[r.Id]).Distinct().ToArray();
                 var active = _trafficMonitor?.IsRunning == true;
                 string? error = null;
                 if (active)
@@ -132,16 +140,17 @@ public partial class MainWindow : Window
                 {
                     Id = r.Id, Domain = r.Domain, IsEnabled = r.IsEnabled,
                     ResolvedAddresses = addresses[r.Id].Count == 0 ? "—" : string.Join(", ", addresses[r.Id].Select(ip => ip.ToString()).Order()),
-                    Status = !r.IsEnabled ? "Disabled" : pending ? "Resolving…" :
+                    Status = !r.IsEnabled ? "Disabled" : !enabled ? "Paused" : pending ? "Resolving…" :
                         addresses[r.Id].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
                         error != null ? "Check filter status" : partial.Contains(r.Id) ? "Partial DNS / cached" : "Filters installed"
                 }).ToList();
                 WebsiteBlockStatusText.Text = error ?? $"{rules.Count} rules · {targets.Length} addresses · " +
-                    (pending ? "Refreshing DNS…" : active ? "Monitoring active" : "Waiting for traffic monitor");
+                    (!enabled ? "Website filters paused" : pending ? "Refreshing DNS…" : active ? "Monitoring active" : "Waiting for traffic monitor");
             }
 
             // Remove disabled rules immediately, before asynchronous DNS completes.
-            Publish(true);
+            Publish(enabled);
+            if (!enabled) return;
             using var slots = new SemaphoreSlim(6);
             async Task<IPAddress[]?> Resolve(string host)
             {
