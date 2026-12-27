@@ -63,6 +63,17 @@ internal static class NetworkPolicy
         return [root, "www." + root];
     }
 
+    // Only supplement an associated client's missing IPv4 address. Never grant
+    // access based on an offline MAC or an address saved in device history.
+    public static bool HasIPv4(IEnumerable<string> values) => values.Any(value =>
+        IPAddress.TryParse(value, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && Usable(ip));
+
+    public static IReadOnlyList<string> SupplementIPv4(IReadOnlyList<string> reported, IReadOnlyList<string>? neighbors)
+    {
+        if (HasIPv4(reported) || neighbors is not [var address] || !HasIPv4(neighbors)) return reported;
+        return [address, .. reported];
+    }
+
     // Permit only addresses currently attributed to an approved MAC. An address
     // claimed by multiple MACs is ambiguous and deliberately not allowed.
     public static IPAddress[] ApprovedSources(IEnumerable<HotspotClientAddresses> clients, Func<string, bool> approved)

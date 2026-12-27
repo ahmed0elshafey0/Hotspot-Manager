@@ -99,12 +99,6 @@ public partial class MainWindow : Window
         public string ToggleLabel => IsEnabled ? "Disable" : "Enable";
     }
 
-    private sealed class EngineSettings
-    {
-        public string PrimaryDns { get; set; } = "1.1.1.1";
-        public string SecondaryDns { get; set; } = "1.0.0.1";
-    }
-
     private sealed class QuotaState
     {
         public decimal TotalQuotaGb { get; set; } = 20m;
@@ -150,6 +144,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Title = $"Hotspot Manager v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         InitializeTrayIcon();
         Closing += MainWindow_Closing;
         SourceInitialized += (_, _) => WindowTitleBarTheme.Apply(this);
@@ -187,6 +182,8 @@ public partial class MainWindow : Window
         SsidBox.Text = "XLR";
         PasswordBox.Password = "20012001";
         LoadEngineSettings();
+        WebsiteFiltersToggle.IsChecked = _engineSettings.WebsiteFiltersEnabled;
+        Loaded += RestoreSession;
         TotalQuotaBox.Text = (_quotaState.TotalQuotaGb * 1024m).ToString("0.##");
         TotalQuotaUnitCombo.SelectedIndex = 0;
         DeviceQuotaUnitCombo.SelectedIndex = 0;
@@ -323,13 +320,6 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private void ExitFromTray()
-    {
-        _reallyClosing = true;
-        if (_trayIcon != null) _trayIcon.Visible = false;
-        Close();
-    }
-
     private void CleanupForExit()
     {
         if (_exitCleanupCompleted) return;
@@ -356,7 +346,7 @@ public partial class MainWindow : Window
                 foreach (var mac in _previousOnlineMacs)
                     _database.RecordEvent(mac, "DEVICE_DISCONNECTED", "Traffic monitoring ended because Hotspot Manager was closed.");
                 _database.CloseAllOpenSessions("APPLICATION_EXIT");
-                _database.RecordEvent(null, "APPLICATION_EXIT", "Hotspot Manager exited from the notification area.");
+                _database.RecordEvent(null, "APPLICATION_EXIT", "Hotspot Manager exited.");
             }
         }
         catch { }
@@ -438,9 +428,9 @@ public partial class MainWindow : Window
             if (process.ExitCode != 0)
                 throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr) ? (stdout.Trim().Length > 0 ? stdout.Trim() : "PowerShell returned exit code " + process.ExitCode) : stderr.Trim());
 
-            _engineSettings = new EngineSettings { PrimaryDns = primary, SecondaryDns = secondary };
-            Directory.CreateDirectory(IOPath.GetDirectoryName(_engineSettingsPath)!);
-            File.WriteAllText(_engineSettingsPath, JsonSerializer.Serialize(_engineSettings, new JsonSerializerOptions { WriteIndented = true }));
+            _engineSettings.PrimaryDns = primary;
+            _engineSettings.SecondaryDns = secondary;
+            SaveEngineSettings();
             DnsStatusText.Text = "DNS applied to " + _selectedAdapter.Name + ". Windows hotspot clients may use the Windows ICS DNS proxy; verify on a client.";
             DnsStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             if (_databaseReady) _database.RecordEvent(null, "DNS_APPLIED", $"DNS servers {string.Join(", ", dnsServers)} applied to adapter '{_selectedAdapter.Name}'. Client propagation is not guaranteed by this action.");
@@ -732,7 +722,10 @@ public partial class MainWindow : Window
         return NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile);
     }
 
-    private async void StartHotspot_Click(object sender, RoutedEventArgs e)
+    private async void StartHotspot_Click(object sender, RoutedEventArgs e) =>
+        await RunRouteChangeAsync(StartHotspotAsync);
+
+    private async Task StartHotspotAsync()
     {
         if (_ethernetSharingActive)
         {
@@ -796,6 +789,7 @@ public partial class MainWindow : Window
                 return;
             }
 
+            _managedHotspot = _tetheringManager;
             _quotaState.HotspotSessionKey = Guid.NewGuid().ToString("N");
             EnsureDeviceQuotaPeriods(saveWhenChanged: true);
             _quotaState.TotalUsedBytes = 0;
@@ -853,7 +847,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void StopHotspot_Click(object sender, RoutedEventArgs e)
+    private async void StopHotspot_Click(object sender, RoutedEventArgs e) =>
+        await RunRouteChangeAsync(StopHotspotAsync);
+
+    private async Task StopHotspotAsync()
     {
         if (_ethernetSharingActive)
         {
@@ -883,8 +880,9 @@ public partial class MainWindow : Window
         try
         {
             StopHotspotButton.IsEnabled = false;
-            if (_tetheringManager != null && _tetheringManager.TetheringOperationalState == TetheringOperationalState.On)
-                await _tetheringManager.StopTetheringAsync();
+            if ((_managedHotspot ?? _tetheringManager) is { } manager)
+                await StopWifiAsync(manager);
+            _managedHotspot = null;
 
             _trafficMonitor?.Stop();
             CollectTrafficSamples();
@@ -904,6 +902,7 @@ public partial class MainWindow : Window
             }
             _trafficMonitor?.Dispose();
             _trafficMonitor = null;
+            _ = RefreshWebsiteBlockRulesAsync();
             _lastDiscoveredClients.Clear();
             _previousOnlineMacs.Clear();
             _devices.Clear();
@@ -1036,6 +1035,9 @@ public partial class MainWindow : Window
                     ? $"ARP found {_devices.Count} potential wired client(s) on the target adapter."
                     : $"Windows reports {_devices.Count} connected hotspot client(s).");
             SyncMonitorClientsAndPolicies();
+            if (_trafficMonitor?.IsRunning == true)
+                foreach (var row in _devices.Where(row => row.InternetEnabled && !HasForwardingAddress(row.MacAddress)))
+                    row.IpAddress = "Awaiting unique IP";
             DevicesGrid.Items.Refresh();
             LoadManagementDeviceRows(found);
         }
@@ -1163,6 +1165,7 @@ public partial class MainWindow : Window
 
         WifiHotspotOutputPanel.Visibility = showEthernetControls ? Visibility.Collapsed : Visibility.Visible;
         WifiHotspotOutputPanel.IsEnabled = hotspotControlsAvailable;
+        SsidBox.IsEnabled = PasswordBox.IsEnabled = !wifiHotspotActive;
         StartHotspotButton.IsEnabled = hotspotControlsAvailable && !wifiHotspotActive && IsUsableInternetSource(selectedSourceForRoute);
         StopHotspotButton.IsEnabled = !targetIsEthernet && !_ethernetSharingActive && wifiHotspotActive;
 
@@ -1203,7 +1206,10 @@ public partial class MainWindow : Window
             RoutingStatusText.Text = "Ethernet target selected. Choose a Wi-Fi adapter or switch to Ethernet Sharing.";
     }
 
-    private async void StartEthernetSharing_Click(object sender, RoutedEventArgs e)
+    private async void StartEthernetSharing_Click(object sender, RoutedEventArgs e) =>
+        await RunRouteChangeAsync(() => StartEthernetSharingAsync(resuming: false));
+
+    private async Task StartEthernetSharingAsync(bool resuming)
     {
         if (OutputModeCombo.SelectedIndex != 1)
         {
@@ -1259,7 +1265,7 @@ public partial class MainWindow : Window
         }
 
         _sourceSelectionExplicit = true;
-        var confirm = ThemedMessageDialog.Show(
+        var confirm = resuming ? MessageBoxResult.Yes : ThemedMessageDialog.Show(
             $"Enable Windows Internet Connection Sharing?\n\nSource (Internet): {source.Name}\nTarget (private/output): {target.Name}\n\nFor a cable, the target is usually Ethernet or USB Ethernet. Selecting a Wi-Fi adapter here does not create a Wi-Fi access point by itself. Windows may assign a private IPv4 address to the target adapter and change how it gets its IP/DNS. Stop sharing here when finished. Keep Hotspot Manager open for per-device metering, quotas and blocking. Existing unrelated ICS sharing will not be disabled automatically.",
             "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
@@ -1343,7 +1349,10 @@ public partial class MainWindow : Window
         finally { UpdateRoutingModeControls(); }
     }
 
-    private async void StopEthernetSharing_Click(object sender, RoutedEventArgs e)
+    private async void StopEthernetSharing_Click(object sender, RoutedEventArgs e) =>
+        await RunRouteChangeAsync(StopEthernetSharingAsync);
+
+    private async Task StopEthernetSharingAsync()
     {
         if (!_ethernetSharingActive)
         {
@@ -1384,6 +1393,7 @@ public partial class MainWindow : Window
             }
             _trafficMonitor?.Dispose();
             _trafficMonitor = null;
+            _ = RefreshWebsiteBlockRulesAsync();
             _previousOnlineMacs.Clear();
             _lastDiscoveredClients.Clear();
             _devices.Clear();
@@ -1742,7 +1752,7 @@ public partial class MainWindow : Window
     private List<DiscoveredClient> DiscoverConnectedHotspotClients()
     {
         if (_ethernetSharingActive)
-            return DiscoverEthernetIcsClients(TargetAdapterSelector.SelectedItem as AdapterRow ?? FindAdapterById(_icsTargetAdapterId));
+            return DiscoverAdapterNeighbors(_icsTargetAdapterId);
 
         if (_tetheringManager == null)
         {
@@ -1779,17 +1789,32 @@ public partial class MainWindow : Window
             }
             results.Add(new DiscoveredClient(mac, ips.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), deviceName));
         }
+        if (_trafficMonitor is { IsRunning: true, CaptureAdapterId: { } id } &&
+            results.Any(client => !NetworkPolicy.HasIPv4(client.IpAddresses)))
+        {
+            try
+            {
+                var neighbors = DiscoverAdapterNeighbors(id).ToDictionary(c => c.MacAddress, StringComparer.OrdinalIgnoreCase);
+                for (var i = 0; i < results.Count; i++)
+                {
+                    var client = results[i];
+                    if (neighbors.TryGetValue(client.MacAddress, out var neighbor))
+                        results[i] = client with { IpAddresses = NetworkPolicy.SupplementIPv4(client.IpAddresses, neighbor.IpAddresses) };
+                }
+            }
+            catch (Exception ex) { Trace.TraceWarning("Hotspot neighbor lookup failed: " + ex.Message); }
+        }
         return results.GroupBy(x => x.MacAddress, StringComparer.OrdinalIgnoreCase).Select(g =>
             new DiscoveredClient(g.Key,
                 g.SelectMany(c => c.IpAddresses).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 g.Select(c => c.DeviceName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? string.Empty)).ToList();
     }
 
-    private List<DiscoveredClient> DiscoverEthernetIcsClients(AdapterRow? targetAdapter)
+    private List<DiscoveredClient> DiscoverAdapterNeighbors(string? adapterId)
     {
-        if (targetAdapter == null) return new List<DiscoveredClient>();
+        if (adapterId == null) return new List<DiscoveredClient>();
         var nic = NetworkInterface.GetAllNetworkInterfaces()
-            .FirstOrDefault(n => n.Id.Equals(targetAdapter.Id, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(n => SameAdapterId(n.Id, adapterId));
         if (nic == null || nic.OperationalStatus != OperationalStatus.Up)
             return new List<DiscoveredClient>();
         var unicast = nic.GetIPProperties().UnicastAddresses
@@ -1802,14 +1827,14 @@ public partial class MainWindow : Window
 
         var psi = new ProcessStartInfo
         {
-            FileName = "arp.exe", Arguments = $"-a -N {localAddress}", UseShellExecute = false,
+            FileName = IOPath.Combine(Environment.SystemDirectory, "arp.exe"), Arguments = $"-a -N {localAddress}", UseShellExecute = false,
             RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
         };
         using var process = Process.Start(psi);
         if (process == null) return new List<DiscoveredClient>();
         var output = process.StandardOutput.ReadToEnd();
         if (!process.WaitForExit(3000)) { try { process.Kill(); } catch { } return new List<DiscoveredClient>(); }
-        var regex = new Regex(@"^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F-]{17})\s+(?:dynamic|static)\s*$",
+        var regex = new Regex(@"^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F-]{17})\s+\S+\s*$",
             RegexOptions.Multiline | RegexOptions.IgnoreCase);
         var clients = new List<DiscoveredClient>();
         foreach (Match match in regex.Matches(output))
@@ -1874,10 +1899,18 @@ public partial class MainWindow : Window
         return snapshot;
     }
 
+    private HashSet<IPAddress> _forwardingSources = new();
+
+    private bool HasForwardingAddress(string mac) => _lastDiscoveredClients.Any(client =>
+        client.MacAddress.Equals(mac, StringComparison.OrdinalIgnoreCase) &&
+        client.IpAddresses.Any(value => IPAddress.TryParse(value, out var ip) &&
+            _forwardingSources.Contains(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : new IPAddress(ip.GetAddressBytes()))));
+
     private void SyncMonitorClientsAndPolicies()
     {
         if (_trafficMonitor?.IsRunning != true) return;
-        _trafficMonitor.SetClients(_lastDiscoveredClients);
+        // Install saved policies before activating new runtimes so approved clients
+        // never get a temporary default-off MAC filter during discovery.
         foreach (var snapshot in _trafficEngine.Devices)
         {
             var usedBytes = Math.Max(0, _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(snapshot.DeviceKey));
@@ -1885,8 +1918,11 @@ public partial class MainWindow : Window
                 snapshot.DownloadLimitMbps, snapshot.UploadLimitMbps, usedBytes);
         }
         _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
-        _trafficMonitor.UpdateForwardingApproval(NetworkPolicy.ApprovedSources(_lastDiscoveredClients, mac =>
-            _trafficEngine.GetDevice(mac) is { InternetEnabled: true, QuotaExceeded: false }));
+        _trafficMonitor.SetClients(_lastDiscoveredClients);
+        var sources = NetworkPolicy.ApprovedSources(_lastDiscoveredClients, mac =>
+            _trafficEngine.GetDevice(mac) is { InternetEnabled: true, QuotaExceeded: false });
+        _trafficMonitor.UpdateForwardingApproval(sources);
+        _forwardingSources = sources.ToHashSet();
     }
 
     private void AdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1932,7 +1968,10 @@ public partial class MainWindow : Window
 
     private bool IsTargetEthernetSelected() => IsEthernetAdapter(TargetAdapterSelector?.SelectedItem as AdapterRow);
 
-    private async void ResetRouting_Click(object sender, RoutedEventArgs e)
+    private async void ResetRouting_Click(object sender, RoutedEventArgs e) =>
+        await RunRouteChangeAsync(ResetRoutingAsync);
+
+    private async Task ResetRoutingAsync()
     {
         var result = ThemedMessageDialog.Show(
             "Reset routing selections to the default Wi-Fi Hotspot mode? If a sharing service is currently active, it will be stopped first. Source selection will return to an adapter with an IPv4 default gateway where available. Existing Windows DNS settings will not be reverted automatically.",
@@ -2223,6 +2262,8 @@ public partial class MainWindow : Window
         device.InternetEnabled = enabled;
         var toggleStatus = _trafficMonitor?.EnforcementError is string failure
             ? $"Saved approval for {device.MacAddress}, but WFP reported: {failure}"
+            : enabled && !HasForwardingAddress(device.MacAddress)
+                ? $"Approved {device.MacAddress}. Waiting for a unique client IP. Reconnect the device if needed."
             : enabled
                 ? $"Internet enabled for {device.DeviceType} ({device.MacAddress})."
                 : $"WFP accepted the block request for {device.MacAddress}; verify Internet access is actually stopped. Wi-Fi association should remain unchanged.";
@@ -2482,7 +2523,7 @@ public partial class MainWindow : Window
         CheckDeviceQuotaWarnings();
         if (MainTabControl.SelectedIndex == 3 && DateTime.UtcNow - _lastReportsRefreshUtc >= TimeSpan.FromSeconds(10))
             RefreshReportsData();
-        if (_databaseReady && _websiteRefresh == null && DateTime.UtcNow - _lastWebsiteBlockRefreshUtc >= TimeSpan.FromMinutes(5))
+        if (_databaseReady && _engineSettings.WebsiteFiltersEnabled && _websiteRefresh == null && DateTime.UtcNow - _lastWebsiteBlockRefreshUtc >= TimeSpan.FromMinutes(5))
             _ = RefreshWebsiteBlockRulesAsync();
         try
         {
@@ -2657,7 +2698,7 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (_quotaStopRequested) return;
+            if (_exiting || _quotaStopRequested || !ReferenceEquals(sender, _trafficMonitor)) return;
             _quotaStopRequested = true;
             if (_databaseReady)
             {
@@ -2669,11 +2710,22 @@ public partial class MainWindow : Window
             }
             // Stop the active output for the selected routing mode. Per-device quotas/manual
             // toggles use WFP filters and leave the client association intact.
-            if (_ethernetSharingActive)
-                _ = StopEthernetSharingInternalAsync("Global quota reached — Ethernet sharing stopped automatically.");
-            else
-                _ = StopHotspotInternalAsync("Total hotspot quota reached — hotspot stopped automatically.");
+            _ = StopAtQuotaAsync(sender);
         }));
+    }
+
+    private async Task StopAtQuotaAsync(object? monitor)
+    {
+        await _routeGate.WaitAsync();
+        try
+        {
+            if (_exiting || !ReferenceEquals(monitor, _trafficMonitor)) return;
+            if (_ethernetSharingActive)
+                await StopEthernetSharingInternalAsync("Global quota reached — Ethernet sharing stopped automatically.");
+            else
+                await StopHotspotInternalAsync("Total hotspot quota reached — hotspot stopped automatically.");
+        }
+        finally { _routeGate.Release(); }
     }
 
     private void UpdateQuotaStatus(string? prefix = null)
