@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.20
+# Hotspot Manager 1.0.21
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -27,6 +27,10 @@ New devices start with Internet OFF. WFP denies incoming unicast IPv4 and IPv6 f
 In Devices, select a client and enter independent download and upload limits in Mbps. Use 0 to remove a limit. Packet capture and temporary Windows Filtering Platform filters implement a best-effort policer. Bursts, retransmissions and adapter timing affect throughput. This does not queue traffic or guarantee a precise speed.
 
 Website rules resolve the domain and its www counterpart. Use tiktok.com, facebook.com or linkedin.com for expanded app coverage. The app refreshes DNS every minute during monitoring and uses visible client DNS queries to resolve matching service subdomains with the PC's resolver. For supported apps the monitor also matches visible UDP DNS answers to recent client questions on configured or recognized resolvers, following aliases and excluding local addresses. Recently resolved IPs remain in memory for up to ten minutes to cover rotation. Updates replace forwarding filters in one WFP transaction. Disabling a rule removes its contribution immediately. Shared addresses may affect other services, including Messenger. Encrypted DNS, VPNs, different client DNS answers and cached content can limit coverage. Test with fresh content on an approved device using only this gateway.
+
+With the tiktok.com rule enabled, the monitor also checks visible TLS server names in outbound TCP 443 ClientHello packets from approved devices with a known matching IP. No TLS decryption or storage of server names is involved in this check. An identified TikTok destination is blocked on the sharing interface for that client IP for two minutes after the last match (64 pairs per device, 512 total). Other sites sharing that IP may be temporarily affected for that client. Website rules shows active TLS blocks separately from DNS. A zero count does not rule out DNS blocks. QUIC, hidden names, split name fields and existing streams may escape detection.
+
+To test, disable mobile data and VPN, confirm that temporarily denying Internet in Devices stops a new search, then restore access. Force-stop TikTok, reopen it and search for new content. Check Website rules for active TLS blocks and Reports for visible DNS queries. The capture is passive, so the first packets may already have passed before WFP applies the filter.
 
 ## Ethernet Sharing (ICS)
 

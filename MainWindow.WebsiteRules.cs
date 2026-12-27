@@ -117,6 +117,13 @@ public partial class MainWindow : Window
     private Action<string>? _observeWebsiteHost;
     private Action<string, IPAddress[]>? _acceptAppDns;
 
+    private void UpdateTikTokStatus()
+    {
+        var status = _trafficMonitor?.TikTokStatus ?? "";
+        TikTokStatusText.Text = status;
+        TikTokStatusText.Visibility = status.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+    }
+
     private void AttachAppDns(L2HotspotTrafficMonitor monitor)
     {
         monitor.AppResolved += (host, answers) => Dispatcher.BeginInvoke(new Action(() =>
@@ -156,6 +163,7 @@ public partial class MainWindow : Window
             var enabled = _engineSettings.WebsiteFiltersEnabled;
             var rules = _database.GetWebsiteBlockRules();
             var now = DateTime.UtcNow;
+            var tikTokEnabled = enabled && rules.Any(r => r.IsEnabled && NetworkPolicy.MatchesAppHost(r.Domain, "tiktok.com"));
             var activeIds = rules.Where(r => enabled && r.IsEnabled).Select(r => r.Id).ToHashSet();
             foreach (var id in _websiteCaches.Keys.Where(id => !activeIds.Contains(id)).ToArray())
                 _websiteCaches.Remove(id);
@@ -175,9 +183,10 @@ public partial class MainWindow : Window
                 string? error = null;
                 if (active)
                 {
-                    try { _trafficMonitor!.SetBlockedWebsiteAddresses(targets); }
+                    try { _trafficMonitor!.SetBlockedWebsiteAddresses(targets, tikTokEnabled); }
                     catch (Exception ex) { error = ex.Message; }
                 }
+                UpdateTikTokStatus();
                 WebsiteBlockRulesGrid.ItemsSource = rules.Select(r => new WebsiteBlockRuleDisplayRow
                 {
                     Id = r.Id, Domain = r.Domain, IsEnabled = r.IsEnabled,

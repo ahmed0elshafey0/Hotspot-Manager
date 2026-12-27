@@ -1240,6 +1240,7 @@
                         <TextBlock Text="Domain filters" FontSize="18" FontWeight="SemiBold"/>
                     </DockPanel>
                     <TextBlock Text="Use tiktok.com, facebook.com or linkedin.com for app coverage. Shared IPs may affect other sites. Encrypted DNS and VPNs can limit filtering." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <TextBlock x:Name="TikTokStatusText" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" ToolTip="Extra temporary blocks from visible server names on TCP 443. DNS blocks are separate. QUIC, VPNs and hidden names may not be detected."/>
                 </StackPanel>
             </Border>
             <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="19" Padding="16" Margin="0,0,0,12">

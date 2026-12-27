@@ -288,6 +288,50 @@ Check(restoredAccess == allowed, "Re-approval clears the downstream block");
 Check(NetworkPolicy.ClientFilters(false, true, true, false) == new ClientFilterPolicy(false, false), "Upload throttle only");
 Check(NetworkPolicy.ClientFilters(false, true, false, true) == new ClientFilterPolicy(true, true), "Download throttle only");
 Console.WriteLine("Client filter checks passed");
+
+static byte[] MakeHello(string host, bool v6 = false)
+{
+    // Synthetic TLS ClientHello with one empty extension before SNI.
+    byte[] name = System.Text.Encoding.ASCII.GetBytes(host);
+    int n = name.Length;
+    byte[] body = [3, 3, .. new byte[32], 0, 0, 2, 0x13, 1, 1, 0,
+        0, (byte)(13 + n), 0, 23, 0, 0, 0, 0, 0, (byte)(5 + n),
+        0, (byte)(3 + n), 0, 0, (byte)n, .. name];
+    byte[] record = [22, 3, 1, 0, (byte)(4 + body.Length), 1, 0, 0, (byte)body.Length, .. body];
+    int tcp = v6 ? 40 : 20;
+    byte[] packet = new byte[tcp + 20 + record.Length];
+    packet[0] = v6 ? (byte)0x60 : (byte)0x45;
+    packet[v6 ? 5 : 3] = (byte)(packet.Length - (v6 ? 40 : 0));
+    packet[v6 ? 6 : 9] = 6;
+    IPAddress.Parse(v6 ? "2001:db8::2" : "192.168.1.50").GetAddressBytes().CopyTo(packet, v6 ? 8 : 12);
+    IPAddress.Parse(v6 ? "2001:db8::1" : "192.0.2.1").GetAddressBytes().CopyTo(packet, v6 ? 24 : 16);
+    packet[tcp+2] = 1;
+    packet[tcp+3] = 187;
+    packet[tcp+12] = 0x50;
+    record.CopyTo(packet, tcp + 20);
+    return packet;
+}
+var helloPacket = MakeHello("api16-normal-c-alisg.TIKTOKV.com");
+var tlsMatch = TikTokHello.Match(helloPacket);
+Check(tlsMatch?.Client.ToString() == "192.168.1.50" && tlsMatch?.Server.ToString() == "192.0.2.1", "TikTok client/server binding");
+Check(TikTokHello.Match(MakeHello("v16.ttlivecdn.com", true))?.Server.ToString() == "2001:db8::1", "IPv6 TikTok");
+foreach (var other in new[] { "nottiktok.com", "tiktok.com.example", "unrelated.akamaized.net", "cdn.ibyteimg.com", "example.com" })
+    Check(TikTokHello.Match(MakeHello(other)) == null, "Unrelated TLS host " + other);
+for (int i = 0; i < helloPacket.Length; ++i)
+{
+    var cut = helloPacket[..i];
+    if (i > 3) cut[3] = (byte)i;
+    Check(TikTokHello.Match(cut) == null, "Ignore truncated SNI");
+}
+helloPacket[9] = 17;
+Check(TikTokHello.Match(helloPacket) == null, "Do not infer TikTok from UDP");
+helloPacket[9] = 6;
+helloPacket[16] = 10;
+Check(TikTokHello.Match(helloPacket) == null, "Never learn local server addresses");
+helloPacket[16] = 192;
+helloPacket[44] = 12;
+Check(TikTokHello.Match(helloPacket) == null, "Do not read beyond TLS record");
+Console.WriteLine("TikTok TLS checks passed");
 if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP") == "1")
 {
     // Documentation-only destinations on an unused interface. No live client traffic.
@@ -304,6 +348,16 @@ if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP
     wfp.SetBlockedWebsiteAddresses([oldIp, rotatedIp]);
     wfp.SetBlockedWebsiteAddresses([rotatedIp]);
     wfp.SetBlockedWebsiteAddresses([]);
+    var clientIp4 = IPAddress.Parse("192.168.1.50");
+    var serverIp4 = IPAddress.Parse("192.0.2.1");
+    wfp.BlockTikTok(mac, clientIp4, serverIp4, 0);
+    wfp.BlockTikTok(mac, clientIp4, serverIp4, 2000);
+    wfp.BlockTikTok(mac, IPAddress.Parse("2001:db8::2"), IPAddress.Parse("2001:db8::1"), 0);
+    Check(wfp.TikTokBlockCount == 2, "Unique client and server pairs");
+    wfp.PruneTikTok(120001, (_, _) => true);
+    Check(wfp.TikTokBlockCount == 1, "Expiry respects the last match");
+    wfp.PruneTikTok(120002, (_, _) => false);
+    Check(wfp.TikTokBlockCount == 0, "Remove inactive client filters");
     Console.WriteLine("Windows filter registration and cleanup passed");
 }
 

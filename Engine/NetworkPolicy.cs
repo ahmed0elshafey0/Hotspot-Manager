@@ -114,7 +114,12 @@ internal static class NetworkPolicy
                 Under("tiktokcdn-in.com") || Under("tiktokrow-cdn.com") || Under("tiktokcdn-eu.net") ||
                 Under("tiktokcdn-us.net") || Under("tiktokv.eu") || Under("tiktokv.net") || Under("musical.ly") ||
                 Under("tiktokcdn.live") || Under("tiktokcdn.net") || Under("tiktokstatic.com") ||
-                Under("tiktoklive.com") || Under("tiktokcdn-us.org") || Under("tiktokcdn-eu.org"),
+                Under("tiktoklive.com") || Under("tiktokcdn-us.org") || Under("tiktokcdn-eu.org") ||
+                Under("ttlivecdn.com") || Under("muscdn.com") || Under("p16-tiktokcdn-com.akamaized.net") ||
+                Under("tiktokcdn-eu.com.ttdns3.com") || Under("ttlivecdn.com.c.bytefcdn-oversea.com") ||
+                Under("tiktok.tps.dv.tech") ||
+                (host.StartsWith("p16-tiktok-", StringComparison.OrdinalIgnoreCase) && Under("ibyteimg.com")) ||
+                (host.StartsWith("tiktokv.", StringComparison.OrdinalIgnoreCase) && Under("edgesuite.net")),
             "linkedin.com" => Under("linkedin.com") || Under("licdn.com"),
             "facebook.com" => Under("facebook.com") || Under("fbcdn.net") || Under("facebook.net"),
             _ => false

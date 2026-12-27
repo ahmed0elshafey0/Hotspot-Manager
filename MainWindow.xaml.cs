@@ -3037,6 +3037,7 @@ public partial class MainWindow : Window
         EnsureDeviceQuotaPeriods(saveWhenChanged: true);
         UpdateMonthlyUsageFooter();
         CheckDeviceQuotaWarnings();
+        if (MainTabControl.SelectedIndex == 4) UpdateTikTokStatus();
         if (MainTabControl.SelectedIndex == 3 && DateTime.UtcNow - _lastReportsRefreshUtc >= TimeSpan.FromSeconds(10))
             RefreshReportsData();
         if (_databaseReady && _engineSettings.WebsiteFiltersEnabled && _websiteRefresh == null && DateTime.UtcNow - _lastWebsiteBlockRefreshUtc >= TimeSpan.FromMinutes(1))
