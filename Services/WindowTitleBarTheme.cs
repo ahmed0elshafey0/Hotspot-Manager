@@ -23,9 +23,9 @@ public static class WindowTitleBarTheme
             if (hwnd == IntPtr.Zero) return;
 
             // DWM color values use COLORREF byte order: 0x00BBGGRR.
-            Set(hwnd, DWMWA_CAPTION_COLOR, ColorRef(0x1F, 0x1F, 0x23));
-            Set(hwnd, DWMWA_BORDER_COLOR, ColorRef(0x37, 0x41, 0x51));
-            Set(hwnd, DWMWA_TEXT_COLOR, ColorRef(0xF9, 0xFA, 0xFB));
+            Set(hwnd, DWMWA_CAPTION_COLOR, ColorRef("PanelBrush"));
+            Set(hwnd, DWMWA_BORDER_COLOR, ColorRef("EdgeBrush"));
+            Set(hwnd, DWMWA_TEXT_COLOR, ColorRef("TextBrush"));
         }
         catch
         {
@@ -33,7 +33,11 @@ public static class WindowTitleBarTheme
         }
     }
 
-    private static int ColorRef(byte red, byte green, byte blue) => red | (green << 8) | (blue << 16);
+    private static int ColorRef(string key)
+    {
+        var color = ThemeService.Brush(key).Color;
+        return color.R | (color.G << 8) | (color.B << 16);
+    }
 
     private static void Set(IntPtr hwnd, int attribute, int color)
     {

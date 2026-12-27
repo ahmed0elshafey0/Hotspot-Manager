@@ -1,0 +1,390 @@
+using System.IO;
+using IOPath = System.IO.Path;
+using System.Diagnostics;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+using System.Windows.Data;
+using Microsoft.Win32;
+using System.Text;
+using System.Windows.Media;
+using Button = System.Windows.Controls.Button;
+using Color = System.Windows.Media.Color;
+using Brushes = System.Windows.Media.Brushes;
+using ComboBox = System.Windows.Controls.ComboBox;
+using Orientation = System.Windows.Controls.Orientation;
+using Point = System.Windows.Point;
+using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
+using System.Windows.Shapes;
+using Windows.Networking.Connectivity;
+using Windows.Networking.NetworkOperators;
+using HotspotManager.Engine;
+using HotspotManager.Models;
+using HotspotManager.Services;
+
+namespace HotspotManager;
+
+public partial class MainWindow : Window
+{
+    private void RefreshReports_Click(object sender, RoutedEventArgs e) => RefreshReportsData();
+
+    private void RefreshReportsData()
+    {
+        if (!_databaseReady || SessionsReportGrid is null) return;
+        try
+        {
+            // Keep source rows in memory so search/filter operations are immediate and CSV
+            // exports use exactly the same filtered records shown in each report grid.
+            _allSessionReportRows = _database.GetSessionReports(5000);
+            _allEventReportRows = _database.GetEventReports(10000);
+            _allSiteVisitReportRows = _database.GetSiteVisitReports(10000);
+            _allQuotaAlertReportRows = _database.GetQuotaAlertReports(5000);
+            _allUsageByDeviceReportRows = _database.GetUsageByDevice(30);
+            _hourlyUsageReportRows = _database.GetHourlyUsage(24);
+            PopulateReportDeviceFilter();
+            PopulateReportValueFilter();
+            ReloadDateSensitiveReportData();
+            ApplyReportFilters();
+
+            var todayLocalStart = DateTime.Now.Date;
+            var todayUtcStart = todayLocalStart.ToUniversalTime();
+            ReportSessionsCountText.Text = _database.GetSessionCountSince(todayUtcStart).ToString("N0");
+            ReportEventsCountText.Text = _database.GetEventCountSince(todayUtcStart).ToString("N0");
+            ReportSiteVisitsCountText.Text = _database.GetSiteVisitCountSince(todayUtcStart).ToString("N0");
+            ReportQuotaAlertsCountText.Text = _database.GetQuotaAlertCountSince(todayUtcStart).ToString("N0");
+            var dailyUsage = _database.GetUsageForLocalDay(DateTime.Today);
+            ReportDailyUsageText.Text = FormatUsage(dailyUsage.DownloadBytes + dailyUsage.UploadBytes);
+            ReportDailyUsageBreakdownText.Text = $"↓ {FormatUsage(dailyUsage.DownloadBytes)}  •  ↑ {FormatUsage(dailyUsage.UploadBytes)}";
+            var topDomain = _database.GetTopDomains(days: 1, limit: 1).FirstOrDefault();
+            ReportTopDomainText.Text = topDomain?.Domain ?? "No data yet";
+            ReportTopDomainText.ToolTip = topDomain?.Domain ?? "No DNS observations today";
+            ReportTopDomainCountText.Text = topDomain is null ? "No DNS observations today" : $"{topDomain.QueryCount:N0} DNS queries today";
+            _lastReportsRefreshUtc = DateTime.UtcNow;
+            DrawUsageChart();
+        }
+        catch (Exception ex)
+        {
+            ManagementStatusText.Text = "Could not refresh reports: " + ex.Message;
+        }
+    }
+
+    private void ReportFilters_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializingReportFilters) return;
+        if (ReferenceEquals(sender, ReportDeviceFilterCombo) || ReferenceEquals(sender, ReportFromDatePicker) || ReferenceEquals(sender, ReportToDatePicker))
+            ReloadDateSensitiveReportData();
+        ApplyReportFilters();
+    }
+
+    private void ReloadDateSensitiveReportData()
+    {
+        if (!_databaseReady || ReportDeviceFilterCombo is null) return;
+        var from = ReportFromDatePicker?.SelectedDate?.Date;
+        var to = ReportToDatePicker?.SelectedDate?.Date;
+        if (from.HasValue && to.HasValue && from.Value > to.Value) return;
+        var mac = GetReportDeviceFilterMac();
+        _allUsageByDeviceReportRows = _database.GetUsageByDevice(30, mac, from, to);
+        _hourlyUsageReportRows = _database.GetHourlyUsage(24, mac, from, to);
+    }
+
+    private void ClearReportFilters_Click(object sender, RoutedEventArgs e)
+    {
+        _initializingReportFilters = true;
+        try
+        {
+            ReportSearchBox.Clear();
+            ReportFromDatePicker.SelectedDate = null;
+            ReportToDatePicker.SelectedDate = null;
+            if (ReportDeviceFilterCombo.Items.Count > 0) ReportDeviceFilterCombo.SelectedIndex = 0;
+            PopulateReportValueFilter(selectAll: true);
+        }
+        finally { _initializingReportFilters = false; }
+        ReloadDateSensitiveReportData();
+        ApplyReportFilters();
+    }
+
+    private string GetReportDeviceFilterMac() => (ReportDeviceFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+    private string GetReportValueFilter() => (ReportValueFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+    private string GetReportSearchText() => ReportSearchBox?.Text?.Trim() ?? "";
+
+    private void PopulateReportDeviceFilter()
+    {
+        if (ReportDeviceFilterCombo is null) return;
+        var selectedMac = GetReportDeviceFilterMac();
+        _initializingReportFilters = true;
+        try
+        {
+            ReportDeviceFilterCombo.Items.Clear();
+            ReportDeviceFilterCombo.Items.Add(new ComboBoxItem { Content = "All devices", Tag = "" });
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in _database.GetDevices())
+            {
+                if (string.IsNullOrWhiteSpace(d.MacAddress)) continue;
+                var reportDeviceName = !string.IsNullOrWhiteSpace(d.UserAlias)
+                    ? d.UserAlias
+                    : !string.IsNullOrWhiteSpace(d.DetectedName)
+                        ? d.DetectedName
+                        : d.MacAddress;
+                map[d.MacAddress] = reportDeviceName;
+            }
+            foreach (var r in _allSessionReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
+            foreach (var r in _allEventReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
+            foreach (var r in _allSiteVisitReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
+            foreach (var r in _allQuotaAlertReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
+            foreach (var item in map.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+                ReportDeviceFilterCombo.Items.Add(new ComboBoxItem { Content = $"{item.Value} ({item.Key})", Tag = item.Key });
+            ReportDeviceFilterCombo.SelectedIndex = 0;
+            if (!string.IsNullOrWhiteSpace(selectedMac))
+                for (int i = 1; i < ReportDeviceFilterCombo.Items.Count; i++)
+                    if (string.Equals((ReportDeviceFilterCombo.Items[i] as ComboBoxItem)?.Tag?.ToString(), selectedMac, StringComparison.OrdinalIgnoreCase)) { ReportDeviceFilterCombo.SelectedIndex = i; break; }
+        }
+        finally { _initializingReportFilters = false; }
+    }
+
+    private static string PreferReportName(Dictionary<string, string> map, string mac, string proposed)
+    {
+        if (!map.TryGetValue(mac, out var prior) || string.IsNullOrWhiteSpace(prior) || prior.Equals(mac, StringComparison.OrdinalIgnoreCase))
+            return string.IsNullOrWhiteSpace(proposed) ? mac : proposed;
+        return prior;
+    }
+
+    private void PopulateReportValueFilter(bool selectAll = false)
+    {
+        if (ReportValueFilterCombo is null || ReportsTabs is null) return;
+        var selectedValue = GetReportValueFilter();
+        var values = ReportsTabs.SelectedIndex switch
+        {
+            0 => _allSessionReportRows.Select(r => r.Result),
+            1 => _allEventReportRows.Select(r => r.EventType),
+            2 => _allSiteVisitReportRows.Select(r => r.DetectionMethod),
+            3 => _allQuotaAlertReportRows.SelectMany(r => new[] { r.Period, r.Level }),
+            _ => Enumerable.Empty<string>()
+        };
+        _initializingReportFilters = true;
+        try
+        {
+            ReportValueFilterCombo.Items.Clear();
+            ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = "All values", Tag = "" });
+            foreach (var value in values.Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
+                ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = value, Tag = value });
+            ReportValueFilterLabel.Text = ReportsTabs.SelectedIndex switch { 0 => "Session result", 1 => "Event type", 2 => "Detection method", 3 => "Cycle / alert level", _ => "Type / level" };
+            ReportValueFilterCombo.SelectedIndex = 0;
+            if (!selectAll && !string.IsNullOrWhiteSpace(selectedValue))
+                for (int i = 1; i < ReportValueFilterCombo.Items.Count; i++)
+                    if (string.Equals((ReportValueFilterCombo.Items[i] as ComboBoxItem)?.Tag?.ToString(), selectedValue, StringComparison.OrdinalIgnoreCase)) { ReportValueFilterCombo.SelectedIndex = i; break; }
+        }
+        finally { _initializingReportFilters = false; }
+    }
+
+    private void ApplyReportFilters()
+    {
+        if (SessionsReportGrid is null || ReportSearchBox is null || ReportDeviceFilterCombo is null || ReportValueFilterCombo is null) return;
+        var search = GetReportSearchText();
+        var mac = GetReportDeviceFilterMac();
+        var valueFilter = GetReportValueFilter();
+        var from = ReportFromDatePicker?.SelectedDate?.Date;
+        var to = ReportToDatePicker?.SelectedDate?.Date;
+        if (from.HasValue && to.HasValue && from.Value > to.Value)
+        {
+            ReportFilterStatusText.Text = "From date must be on or before To date.";
+            ReportFilterStatusText.Visibility = Visibility.Visible;
+            return;
+        }
+        ReportFilterStatusText.Visibility = Visibility.Collapsed;
+        ReportFilterStatusText.Text = "";
+
+        _filteredSessionReportRows = _allSessionReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Started, from, to) && SearchMatch(search, r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result) && (ReportsTabs.SelectedIndex != 0 || ValueMatch(0, valueFilter, r.Result))).ToList();
+        _filteredEventReportRows = _allEventReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details) && (ReportsTabs.SelectedIndex != 1 || ValueMatch(1, valueFilter, r.EventType))).ToList();
+        _filteredSiteVisitReportRows = _allSiteVisitReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod))).ToList();
+        _filteredQuotaAlertReportRows = _allQuotaAlertReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message) && (ReportsTabs.SelectedIndex != 3 || ValueMatch(3, valueFilter, r.Period, r.Level))).ToList();
+        _filteredUsageByDeviceReportRows = _allUsageByDeviceReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && SearchMatch(search, r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total)).ToList();
+        _filteredHourlyUsageReportRows = _hourlyUsageReportRows.Where(r => (!from.HasValue || r.HourLocal.Date >= from.Value) && (!to.HasValue || r.HourLocal.Date <= to.Value)).ToList();
+
+        SessionsReportGrid.ItemsSource = _filteredSessionReportRows;
+        EventsReportGrid.ItemsSource = _filteredEventReportRows;
+        SiteVisitsReportGrid.ItemsSource = _filteredSiteVisitReportRows;
+        QuotaAlertsReportGrid.ItemsSource = _filteredQuotaAlertReportRows;
+        UsageByDeviceReportGrid.ItemsSource = _filteredUsageByDeviceReportRows;
+        TopDomainsReportGrid.ItemsSource = BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows);
+        DrawUsageChart();
+    }
+
+    private static List<TopDomainReportRow> BuildTopDomainsFromFilteredVisits(IEnumerable<SiteVisitReportRow> visits)
+    {
+        return visits
+            .Where(v => !string.IsNullOrWhiteSpace(v.Domain))
+            .GroupBy(v => v.Domain.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new TopDomainReportRow
+            {
+                Domain = g.OrderBy(v => v.Domain, StringComparer.OrdinalIgnoreCase).First().Domain,
+                QueryCount = g.Count(),
+                DeviceCount = g.Select(v => v.MacAddress).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                LastSeen = g.OrderByDescending(v => v.Timestamp, StringComparer.Ordinal).First().Timestamp
+            })
+            .OrderByDescending(r => r.QueryCount)
+            .ThenBy(r => r.Domain, StringComparer.OrdinalIgnoreCase)
+            .Take(20)
+            .ToList();
+    }
+
+    private static bool DeviceMatch(string rowMac, string selectedMac) => string.IsNullOrWhiteSpace(selectedMac) || rowMac.Equals(selectedMac, StringComparison.OrdinalIgnoreCase);
+    private static bool SearchMatch(string search, params string[] fields) => string.IsNullOrWhiteSpace(search) || fields.Any(f => (f ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
+    private static bool ValueMatch(int reportIndex, string selected, params string[] values)
+    {
+        if (string.IsNullOrWhiteSpace(selected)) return true;
+        if (reportIndex is 0 or 1 or 2) return values.Any(v => v.Equals(selected, StringComparison.OrdinalIgnoreCase));
+        if (reportIndex == 3) return values.Any(v => v.Equals(selected, StringComparison.OrdinalIgnoreCase));
+        return true;
+    }
+    private static bool DateMatch(string timestamp, DateTime? from, DateTime? to)
+    {
+        if (!from.HasValue && !to.HasValue) return true;
+        if (!DateTime.TryParse(timestamp, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var parsed)) return false;
+        var date = parsed.Date;
+        return (!from.HasValue || date >= from.Value) && (!to.HasValue || date <= to.Value);
+    }
+
+    private void UsageChartCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawUsageChart();
+
+    private void DrawUsageChart()
+    {
+        if (UsageChartCanvas is null || UsageChartEmptyText is null) return;
+        UsageChartCanvas.Children.Clear();
+        var rows = _filteredHourlyUsageReportRows;
+        var width = UsageChartCanvas.ActualWidth;
+        var height = UsageChartCanvas.ActualHeight;
+        if (width < 100 || height < 80) return;
+        var maxTotal = rows.Count == 0 ? 0 : rows.Max(r => r.TotalBytes);
+        if (maxTotal <= 0)
+        {
+            UsageChartEmptyText.Visibility = Visibility.Visible;
+            return;
+        }
+        UsageChartEmptyText.Visibility = Visibility.Collapsed;
+        const double left = 46, right = 10, top = 12, bottom = 32;
+        var plotWidth = Math.Max(20, width - left - right);
+        var plotHeight = Math.Max(20, height - top - bottom);
+
+        for (var i = 0; i <= 4; i++)
+        {
+            var y = top + plotHeight * i / 4d;
+            var line = new System.Windows.Shapes.Line
+            {
+                X1 = left, X2 = width - right, Y1 = y, Y2 = y,
+                Stroke = ThemeService.Brush("EdgeBrush"), StrokeThickness = 1
+            };
+            UsageChartCanvas.Children.Add(line);
+            var amount = maxTotal * (4 - i) / 4d;
+            var label = new TextBlock { Text = FormatUsage((long)amount), FontSize = 9, Foreground = ThemeService.Brush("MutedBrush") };
+            Canvas.SetLeft(label, 0); Canvas.SetTop(label, Math.Max(0, y - 7)); UsageChartCanvas.Children.Add(label);
+        }
+
+        var count = Math.Max(1, rows.Count);
+        var step = plotWidth / count;
+        var barWidth = Math.Max(2, Math.Min(18, step * 0.62));
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var x = left + i * step + (step - barWidth) / 2;
+            var downloadH = plotHeight * row.DownloadBytes / maxTotal;
+            var uploadH = plotHeight * row.UploadBytes / maxTotal;
+            if (downloadH > 0)
+            {
+                var downBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = downloadH, Fill = new SolidColorBrush(Color.FromRgb(59, 130, 246)), ToolTip = $"{row.HourLabel} download: {FormatUsage(row.DownloadBytes)}" };
+                Canvas.SetLeft(downBar, x); Canvas.SetTop(downBar, top + plotHeight - downloadH); UsageChartCanvas.Children.Add(downBar);
+            }
+            if (uploadH > 0)
+            {
+                var upBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = uploadH, Fill = new SolidColorBrush(Color.FromRgb(52, 211, 153)), ToolTip = $"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}" };
+                Canvas.SetLeft(upBar, x); Canvas.SetTop(upBar, top + plotHeight - downloadH - uploadH); UsageChartCanvas.Children.Add(upBar);
+            }
+            if (i % 3 == 0 || i == rows.Count - 1)
+            {
+                var label = new TextBlock { Text = row.HourLabel, FontSize = 9, Foreground = ThemeService.Brush("MutedBrush") };
+                Canvas.SetLeft(label, Math.Max(left, x - 4)); Canvas.SetTop(label, top + plotHeight + 5); UsageChartCanvas.Children.Add(label);
+            }
+        }
+
+        var legendDownload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(59, 130, 246)) };
+        Canvas.SetLeft(legendDownload, Math.Max(left, width - 145)); Canvas.SetTop(legendDownload, 0); UsageChartCanvas.Children.Add(legendDownload);
+        var downText = new TextBlock { Text = "Download", FontSize = 10, Foreground = ThemeService.Brush("BodyBrush") };
+        Canvas.SetLeft(downText, Math.Max(left + 12, width - 132)); Canvas.SetTop(downText, -2); UsageChartCanvas.Children.Add(downText);
+        var legendUpload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(52, 211, 153)) };
+        Canvas.SetLeft(legendUpload, Math.Max(left + 80, width - 65)); Canvas.SetTop(legendUpload, 0); UsageChartCanvas.Children.Add(legendUpload);
+        var upText = new TextBlock { Text = "Upload", FontSize = 10, Foreground = ThemeService.Brush("BodyBrush") };
+        Canvas.SetLeft(upText, Math.Max(left + 92, width - 52)); Canvas.SetTop(upText, -2); UsageChartCanvas.Children.Add(upText);
+    }
+
+    private void ExportReportsCsv_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_databaseReady) return;
+        var choice = (ReportExportTypeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Connection sessions";
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export Hotspot Manager report",
+            Filter = "CSV files (*.csv)|*.csv",
+            AddExtension = true,
+            DefaultExt = ".csv",
+            FileName = "HotspotManager-" + MakeSafeFileName(choice) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".csv"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            var lines = new List<string>();
+            switch (choice)
+            {
+                case "Event log":
+                    lines.Add(CsvLine("Time", "Device", "MAC", "Event", "Details"));
+                    lines.AddRange(_filteredEventReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details)));
+                    break;
+                case "Site visits (DNS)":
+                    lines.Add(CsvLine("Time", "Device", "MAC", "Domain", "Detection method"));
+                    lines.AddRange(_filteredSiteVisitReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod)));
+                    break;
+                case "Quota alerts":
+                    lines.Add(CsvLine("Time", "Device", "MAC", "Cycle", "Level", "Used", "Limit", "Message"));
+                    lines.AddRange(_filteredQuotaAlertReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message)));
+                    break;
+                case "Usage by device":
+                    lines.Add(CsvLine("Device", "MAC", "Download", "Upload", "Total", "Total bytes"));
+                    lines.AddRange(_filteredUsageByDeviceReportRows.Select(r => CsvLine(r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total, r.TotalBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                    break;
+                case "Hourly usage":
+                    lines.Add(CsvLine("Hour", "Download bytes", "Upload bytes", "Total bytes"));
+                    lines.AddRange(_filteredHourlyUsageReportRows.Select(r => CsvLine(r.HourLocal.ToString("yyyy-MM-dd HH:mm"), r.DownloadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), r.UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), r.TotalBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                    break;
+                case "Most visited domains":
+                    lines.Add(CsvLine("Domain", "DNS query count", "Distinct devices", "Last seen"));
+                    lines.AddRange(BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows).Select(r => CsvLine(r.Domain, r.QueryCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.DeviceCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.LastSeen)));
+                    break;
+                default:
+                    lines.Add(CsvLine("Device", "IP address", "MAC", "Started", "Ended", "Duration", "Download", "Upload", "Total", "Result"));
+                    lines.AddRange(_filteredSessionReportRows.Select(r => CsvLine(r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result)));
+                    break;
+            }
+            File.WriteAllLines(dialog.FileName, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            ThemedMessageDialog.Show($"Report exported successfully.\n\n{dialog.FileName}", "Export complete", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            ThemedMessageDialog.Show("Could not export the report.\n\n" + ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static string CsvLine(params string[] values) => string.Join(",", values.Select(CsvEscape));
+    private static string CsvEscape(string? value)
+    {
+        value ??= "";
+        return "\"" + value.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
+    }
+    private static string MakeSafeFileName(string value) => string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '-')).Trim('-');
+}

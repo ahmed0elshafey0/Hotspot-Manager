@@ -151,6 +151,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        UpdateThemeButton();
         InitializeTrayIcon();
         Closing += MainWindow_Closing;
         SourceInitialized += (_, _) => WindowTitleBarTheme.Apply(this);
@@ -182,7 +183,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             ManagementStatusText.Text = "Device history database unavailable: " + ex.Message;
-            ManagementStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
+            ManagementStatusText.Foreground = ThemeService.Brush("DangerBrush");
         }
         _quotaState.TotalUsedBytes = 0;
         SsidBox.Text = "XLR";
@@ -202,6 +203,24 @@ public partial class MainWindow : Window
         UpdateHomeDashboard();
         TrafficEngineStatusText.Text = "Packet meter: OFF";
         _ = RefreshWebsiteBlockRulesAsync();
+    }
+
+    private void ToggleTheme_Click(object sender, RoutedEventArgs e)
+    {
+        try { ThemeService.Toggle(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ThemedMessageDialog.Show($"Theme applied for this session only. {ex.Message}", "Cannot save theme",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        UpdateThemeButton();
+        WindowTitleBarTheme.Apply(this);
+    }
+
+    private void UpdateThemeButton()
+    {
+        ThemeLabel.Text = ThemeService.IsLight ? "Dark mode" : "Light mode";
+        ThemeGlyph.Text = ThemeService.IsLight ? "\uE708" : "\uE706";
     }
 
     private void InitializeTrayIcon()
@@ -302,6 +321,14 @@ public partial class MainWindow : Window
 
         try { _quotaTimer.Stop(); } catch { }
         try { _deviceRefreshTimer.Stop(); } catch { }
+        try
+        {
+            _trafficMonitor?.Stop();
+            CollectTrafficSamples();
+        }
+        catch (Exception ex) { Trace.TraceError(ex.ToString()); }
+        try { FlushReportUsageBuffer(); }
+        catch (Exception ex) { Trace.TraceError(ex.ToString()); }
         try { _trafficMonitor?.Dispose(); } catch { }
         _trafficMonitor = null;
 
@@ -309,6 +336,8 @@ public partial class MainWindow : Window
         {
             if (_databaseReady)
             {
+                foreach (var mac in _previousOnlineMacs)
+                    _database.RecordEvent(mac, "DEVICE_DISCONNECTED", "Traffic monitoring ended because Hotspot Manager was closed.");
                 _database.CloseAllOpenSessions("APPLICATION_EXIT");
                 _database.RecordEvent(null, "APPLICATION_EXIT", "Hotspot Manager exited from the notification area.");
             }
@@ -345,21 +374,21 @@ public partial class MainWindow : Window
         if (!IPAddress.TryParse(primary, out _))
         {
             DnsStatusText.Text = "Enter a valid primary DNS IP address.";
-            DnsStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
-            PrimaryDnsBox.BorderBrush = System.Windows.Media.Brushes.IndianRed;
+            DnsStatusText.Foreground = ThemeService.Brush("DangerBrush");
+            PrimaryDnsBox.BorderBrush = ThemeService.Brush("DangerBrush");
             return;
         }
         if (!string.IsNullOrWhiteSpace(secondary) && !IPAddress.TryParse(secondary, out _))
         {
             DnsStatusText.Text = "Secondary DNS must be a valid IP address or empty.";
-            DnsStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
-            SecondaryDnsBox.BorderBrush = System.Windows.Media.Brushes.IndianRed;
+            DnsStatusText.Foreground = ThemeService.Brush("DangerBrush");
+            SecondaryDnsBox.BorderBrush = ThemeService.Brush("DangerBrush");
             return;
         }
         if (_selectedAdapter is null)
         {
             DnsStatusText.Text = "Select an internet adapter and click 'Use selected source' first.";
-            DnsStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
+            DnsStatusText.Foreground = ThemeService.Brush("DangerBrush");
             return;
         }
 
@@ -372,7 +401,7 @@ public partial class MainWindow : Window
         try
         {
             DnsStatusText.Text = "Applying DNS to " + _selectedAdapter.Name + "…";
-            DnsStatusText.Foreground = System.Windows.Media.Brushes.Gold;
+            DnsStatusText.Foreground = ThemeService.Brush("WarningBrush");
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell.exe",
@@ -396,15 +425,15 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(IOPath.GetDirectoryName(_engineSettingsPath)!);
             File.WriteAllText(_engineSettingsPath, JsonSerializer.Serialize(_engineSettings, new JsonSerializerOptions { WriteIndented = true }));
             DnsStatusText.Text = "DNS applied to " + _selectedAdapter.Name + ". Windows hotspot clients may use the Windows ICS DNS proxy; verify on a client.";
-            DnsStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+            DnsStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             if (_databaseReady) _database.RecordEvent(null, "DNS_APPLIED", $"DNS servers {string.Join(", ", dnsServers)} applied to adapter '{_selectedAdapter.Name}'. Client propagation is not guaranteed by this action.");
-            PrimaryDnsBox.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(55, 65, 81));
-            SecondaryDnsBox.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(55, 65, 81));
+            PrimaryDnsBox.BorderBrush = ThemeService.Brush("EdgeBrush");
+            SecondaryDnsBox.BorderBrush = ThemeService.Brush("EdgeBrush");
         }
         catch (Exception ex)
         {
             DnsStatusText.Text = "DNS apply failed: " + ex.Message;
-            DnsStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
+            DnsStatusText.Foreground = ThemeService.Brush("DangerBrush");
         }
     }
 
@@ -506,7 +535,7 @@ public partial class MainWindow : Window
             }
             TargetAdapterSelector.SelectedItem = targetChoice;
 
-            if (!outputWasActive && TargetAdapterSelector.SelectedItem is AdapterRow chosenTarget)
+            if (!outputWasActive && OutputModeCombo != null && TargetAdapterSelector.SelectedItem is AdapterRow chosenTarget)
             {
                 if (IsEthernetAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = 1;
                 else if (IsWirelessAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = 0;
@@ -524,7 +553,7 @@ public partial class MainWindow : Window
             AdapterDetailsText.Text = BuildAdapterDetails(selected);
             AdapterStatusText.Text = selected.Name;
             AdapterStatusText.Foreground = IsUsableInternetSource(selected)
-                ? System.Windows.Media.Brushes.LightGreen : System.Windows.Media.Brushes.Gold;
+                ? ThemeService.Brush("SuccessBrush") : ThemeService.Brush("WarningBrush");
         }
         UpdateRoutingModeControls();
         UpdateHomeDashboard();
@@ -631,7 +660,7 @@ public partial class MainWindow : Window
         if (AdapterSelector.SelectedItem is not AdapterRow row)
         {
             AdapterWarningText.Visibility = Visibility.Visible;
-            AdapterSelector.BorderBrush = System.Windows.Media.Brushes.IndianRed;
+            AdapterSelector.BorderBrush = ThemeService.Brush("DangerBrush");
             return;
         }
         if (!IsUsableInternetSource(row))
@@ -645,7 +674,7 @@ public partial class MainWindow : Window
                 _selectedAdapter = suggested;
                 AdapterDetailsText.Text = BuildAdapterDetails(suggested);
                 AdapterStatusText.Text = suggested.Name;
-                AdapterStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+                AdapterStatusText.Foreground = ThemeService.Brush("SuccessBrush");
                 AdapterWarningText.Visibility = Visibility.Visible;
                 AdapterWarningText.Text = $"'{row.Name}' has no IPv4 default gateway and may be a local/ICS output adapter. Switched to '{suggested.Name}', which has gateway {suggested.DefaultGatewayIPv4}. Click Set as source to confirm.";
                 RoutingStatusText.Text = AdapterWarningText.Text;
@@ -663,13 +692,13 @@ public partial class MainWindow : Window
         _tetheringManager = null;
         AdapterWarningText.Visibility = Visibility.Collapsed;
         AdapterWarningText.Text = "Select an internet adapter above, then click 'Set as source'.";
-        AdapterSelector.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(55, 65, 81));
+        AdapterSelector.BorderBrush = ThemeService.Brush("EdgeBrush");
         SelectedAdapterText.Text = row.Name;
         AdapterDetailsText.Text = BuildAdapterDetails(row);
         AdapterStatusText.Text = row.Name;
-        AdapterStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+        AdapterStatusText.Foreground = ThemeService.Brush("SuccessBrush");
         HotspotStatusText.Text = "Internet source selected";
-        HotspotStatusText.Foreground = System.Windows.Media.Brushes.Gold;
+        HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
         UpdateHomeDashboard();
         UpdateRoutingSummary();
     }
@@ -735,7 +764,7 @@ public partial class MainWindow : Window
             StartHotspotButton.IsEnabled = false;
             StopHotspotButton.IsEnabled = false;
             HotspotStatusText.Text = "Starting Windows hotspot…";
-            HotspotStatusText.Foreground = System.Windows.Media.Brushes.Gold;
+            HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
             _tetheringManager ??= CreateManagerForAdapter(_selectedAdapter);
             var config = _tetheringManager.GetCurrentAccessPointConfiguration();
             config.Ssid = ssid;
@@ -759,7 +788,7 @@ public partial class MainWindow : Window
             UpdateQuotaStatus("Windows internet sharing started.");
             if (_databaseReady) _database.RecordEvent(null, "HOTSPOT_STARTED", $"Windows Mobile Hotspot started (SSID: {ssid}).");
             HotspotStatusText.Text = "Windows Hotspot: ON";
-            HotspotStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+            HotspotStatusText.Foreground = ThemeService.Brush("SuccessBrush");
 
             try
             {
@@ -776,14 +805,14 @@ public partial class MainWindow : Window
                 await RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
                 TrafficEngineStatusText.Text = _trafficMonitor.Status;
-                TrafficEngineStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+                TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             }
             catch (Exception meterError)
             {
                 _trafficMonitor?.Dispose();
                 _trafficMonitor = null;
                 TrafficEngineStatusText.Text = "Packet meter: OFF";
-                TrafficEngineStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
+                TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
                 ThemedMessageDialog.Show(
                     "The Windows hotspot is ON, but the per-device meter/block engine could not start.\n\n" +
                     meterError.Message + "\n\nRun Scripts\\Diagnose-Npcap.cmd to check DLLs and driver services. " +
@@ -865,9 +894,9 @@ public partial class MainWindow : Window
             DeviceCountText.Text = "0 devices";
             UpdateHomeDashboard();
             TrafficEngineStatusText.Text = "Packet meter: OFF";
-            TrafficEngineStatusText.Foreground = System.Windows.Media.Brushes.Gray;
+            TrafficEngineStatusText.Foreground = ThemeService.Brush("MutedBrush");
             HotspotStatusText.Text = "Windows Hotspot: OFF";
-            HotspotStatusText.Foreground = System.Windows.Media.Brushes.Orange;
+            HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
             UpdateQuotaStatus(reason);
         }
         catch (Exception ex)
@@ -1023,200 +1052,6 @@ public partial class MainWindow : Window
     private void GoToDevices_Click(object sender, RoutedEventArgs e) => MainTabControl.SelectedIndex = 2;
     private void GoToReports_Click(object sender, RoutedEventArgs e) => MainTabControl.SelectedIndex = 3;
 
-    private void UpdateHomeDashboard(bool forceChartRefresh = false)
-    {
-        if (HomeConnectedCountText == null) return;
-        var connected = _devices.Count(d => d.IsOnline);
-        HomeConnectedCountText.Text = connected.ToString();
-        HomeMonthlyUsageText.Text = FormatUsage(Math.Max(0, _quotaState.MonthlyUsedBytes));
-        HomeSourceText.Text = (AdapterSelector?.SelectedItem as AdapterRow)?.Name ?? _selectedAdapter?.Name ?? "Not selected";
-        var target = TargetAdapterSelector?.SelectedItem as AdapterRow;
-        HomeTargetText.Text = target == null ? "Not selected" : $"{target.Name} • {target.NetworkType} • {target.Status} • {target.IPv4}";
-        HomeHotspotStatusText.Text = HotspotStatusText?.Text ?? "Status unknown";
-        HomeTrafficStatusText.Text = TrafficEngineStatusText?.Text ?? "Not started";
-        HomeRoutingStatusText.Text = OutputModeCombo?.SelectedIndex switch
-        {
-            0 => "Wi-Fi hotspot",
-            1 => _ethernetSharingActive ? "Ethernet sharing ON" : "Ethernet ICS (not active)",
-            _ => "Not configured"
-        };
-        HomeOutputModeText.Text = OutputModeCombo?.SelectedIndex switch
-        {
-            0 => "Wi-Fi Hotspot",
-            1 => _ethernetSharingActive ? "Ethernet Sharing (ICS) • active" : "Ethernet Sharing (ICS) • select adapters to begin",
-            _ => "Choose a routing mode in Routing"
-        };
-        HomeConnectedDevicesGrid?.Items.Refresh();
-        HomeConnectedDevicesEmptyText.Visibility = connected == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        if (_databaseReady && (forceChartRefresh || DateTime.UtcNow - _lastHomeChartsRefreshUtc >= TimeSpan.FromSeconds(30)))
-        {
-            RefreshHomeChartData();
-            _lastHomeChartsRefreshUtc = DateTime.UtcNow;
-            DrawHomeDailyUsageChart();
-            DrawHomeDeviceTrafficChart();
-        }
-    }
-
-    private void HomeChartsCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        DrawHomeDailyUsageChart();
-        DrawHomeDeviceTrafficChart();
-    }
-
-    private void RefreshHomeChartData()
-    {
-        _homeDailyUsagePoints.Clear();
-        var today = DateTime.Today;
-        for (var dayOffset = 6; dayOffset >= 0; dayOffset--)
-        {
-            var date = today.AddDays(-dayOffset);
-            var usage = _database.GetUsageForLocalDay(date);
-            _homeDailyUsagePoints.Add(new HomeDailyUsagePoint
-            {
-                Date = date,
-                DownloadBytes = Math.Max(0, usage.DownloadBytes),
-                UploadBytes = Math.Max(0, usage.UploadBytes)
-            });
-        }
-
-        _homeDeviceTrafficSeries.Clear();
-        var deviceUsage = _database.GetUsageByDevice(days: 7)
-            .Where(d => d.TotalBytes > 0 && !string.IsNullOrWhiteSpace(d.MacAddress))
-            .Take(5)
-            .ToList();
-        var palette = new[]
-        {
-            Color.FromRgb(59, 130, 246), Color.FromRgb(52, 211, 153),
-            Color.FromRgb(192, 132, 252), Color.FromRgb(251, 191, 36),
-            Color.FromRgb(244, 114, 182)
-        };
-        var nowLocal = DateTime.Now;
-        var currentHour = new DateTime(nowLocal.Year, nowLocal.Month, nowLocal.Day, nowLocal.Hour, 0, 0);
-        var hours = Enumerable.Range(0, 24).Select(i => currentHour.AddHours(i - 23)).ToList();
-        for (var index = 0; index < deviceUsage.Count; index++)
-        {
-            var item = deviceUsage[index];
-            var hourlyRows = _database.GetHourlyUsage(hours: 24, deviceMac: item.MacAddress);
-            var map = hourlyRows.GroupBy(row => new DateTime(row.HourLocal.Year, row.HourLocal.Month, row.HourLocal.Day, row.HourLocal.Hour, 0, 0))
-                .ToDictionary(group => group.Key, group => group.Last().TotalBytes);
-            var points = hours.Select(hour => (hour, map.GetValueOrDefault(hour))).ToList();
-            _homeDeviceTrafficSeries.Add(new HomeDeviceTrafficSeries
-            {
-                DeviceName = string.IsNullOrWhiteSpace(item.DeviceName) ? item.MacAddress : item.DeviceName,
-                MacAddress = item.MacAddress,
-                Color = palette[index % palette.Length],
-                Points = points
-            });
-        }
-
-        HomeDeviceTrafficLegend.Children.Clear();
-        foreach (var series in _homeDeviceTrafficSeries)
-        {
-            var legend = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 4), ToolTip = series.MacAddress };
-            legend.Children.Add(new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = new SolidColorBrush(series.Color), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
-            legend.Children.Add(new TextBlock { Text = series.DeviceName.Length > 22 ? series.DeviceName[..22] + "…" : series.DeviceName, Foreground = new SolidColorBrush(Color.FromRgb(209, 213, 219)), FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
-            HomeDeviceTrafficLegend.Children.Add(legend);
-        }
-    }
-
-    private void DrawHomeDailyUsageChart()
-    {
-        if (HomeDailyUsageCanvas is null || HomeDailyUsageEmptyText is null) return;
-        var canvas = HomeDailyUsageCanvas;
-        canvas.Children.Clear();
-        var width = canvas.ActualWidth;
-        var height = canvas.ActualHeight;
-        if (width < 100 || height < 80) return;
-        var maxTotal = _homeDailyUsagePoints.Count == 0 ? 0 : _homeDailyUsagePoints.Max(p => p.TotalBytes);
-        if (maxTotal <= 0)
-        {
-            HomeDailyUsageEmptyText.Visibility = Visibility.Visible;
-            return;
-        }
-        HomeDailyUsageEmptyText.Visibility = Visibility.Collapsed;
-        const double left = 45, right = 8, top = 8, bottom = 30;
-        var plotWidth = Math.Max(20, width - left - right);
-        var plotHeight = Math.Max(20, height - top - bottom);
-        var downloadBrush = new SolidColorBrush(Color.FromRgb(59, 130, 246));
-        var uploadBrush = new SolidColorBrush(Color.FromRgb(52, 211, 153));
-        for (var i = 0; i <= 4; i++)
-        {
-            var y = top + plotHeight * i / 4d;
-            canvas.Children.Add(new System.Windows.Shapes.Line { X1 = left, X2 = width - right, Y1 = y, Y2 = y, Stroke = new SolidColorBrush(Color.FromRgb(55, 65, 81)), StrokeThickness = 1 });
-            var value = maxTotal * (4 - i) / 4d;
-            var label = new TextBlock { Text = FormatUsage((long)value), FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175)) };
-            Canvas.SetLeft(label, 0); Canvas.SetTop(label, Math.Max(0, y - 7)); canvas.Children.Add(label);
-        }
-        var step = plotWidth / Math.Max(1, _homeDailyUsagePoints.Count);
-        var barWidth = Math.Min(34, step * 0.52);
-        foreach (var (point, index) in _homeDailyUsagePoints.Select((point, index) => (point, index)))
-        {
-            var x = left + index * step + (step - barWidth) / 2;
-            var downHeight = plotHeight * point.DownloadBytes / maxTotal;
-            var upHeight = plotHeight * point.UploadBytes / maxTotal;
-            if (downHeight > 0)
-            {
-                var bar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = downHeight, Fill = downloadBrush, ToolTip = $"{point.Date:ddd, dd MMM}\nDownload: {FormatUsage(point.DownloadBytes)}\nUpload: {FormatUsage(point.UploadBytes)}\nTotal: {FormatUsage(point.TotalBytes)}" };
-                Canvas.SetLeft(bar, x); Canvas.SetTop(bar, top + plotHeight - downHeight); canvas.Children.Add(bar);
-            }
-            if (upHeight > 0)
-            {
-                var bar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = upHeight, Fill = uploadBrush, ToolTip = $"{point.Date:ddd, dd MMM}\nDownload: {FormatUsage(point.DownloadBytes)}\nUpload: {FormatUsage(point.UploadBytes)}\nTotal: {FormatUsage(point.TotalBytes)}" };
-                Canvas.SetLeft(bar, x); Canvas.SetTop(bar, top + plotHeight - downHeight - upHeight); canvas.Children.Add(bar);
-            }
-            var label = new TextBlock { Text = point.Date.ToString("dd/MM", System.Globalization.CultureInfo.CurrentCulture), FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175)) };
-            Canvas.SetLeft(label, x - 5); Canvas.SetTop(label, top + plotHeight + 5); canvas.Children.Add(label);
-        }
-    }
-
-    private void DrawHomeDeviceTrafficChart()
-    {
-        if (HomeDeviceTrafficCanvas is null || HomeDeviceTrafficEmptyText is null) return;
-        var canvas = HomeDeviceTrafficCanvas;
-        canvas.Children.Clear();
-        var width = canvas.ActualWidth;
-        var height = canvas.ActualHeight;
-        if (width < 100 || height < 80) return;
-        var maxValue = _homeDeviceTrafficSeries.SelectMany(s => s.Points).Select(p => p.Bytes).DefaultIfEmpty(0).Max();
-        if (maxValue <= 0 || _homeDeviceTrafficSeries.Count == 0)
-        {
-            HomeDeviceTrafficEmptyText.Visibility = Visibility.Visible;
-            return;
-        }
-        HomeDeviceTrafficEmptyText.Visibility = Visibility.Collapsed;
-        const double left = 42, right = 8, top = 8, bottom = 28;
-        var plotWidth = Math.Max(20, width - left - right);
-        var plotHeight = Math.Max(20, height - top - bottom);
-        for (var i = 0; i <= 4; i++)
-        {
-            var y = top + plotHeight * i / 4d;
-            canvas.Children.Add(new System.Windows.Shapes.Line { X1 = left, X2 = width - right, Y1 = y, Y2 = y, Stroke = new SolidColorBrush(Color.FromRgb(55, 65, 81)), StrokeThickness = 1 });
-            var label = new TextBlock { Text = FormatUsage((long)(maxValue * (4 - i) / 4d)), FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175)) };
-            Canvas.SetLeft(label, 0); Canvas.SetTop(label, Math.Max(0, y - 7)); canvas.Children.Add(label);
-        }
-        var hourCount = _homeDeviceTrafficSeries.Max(s => s.Points.Count);
-        var step = plotWidth / Math.Max(1, hourCount - 1);
-        foreach (var series in _homeDeviceTrafficSeries)
-        {
-            var points = new PointCollection();
-            for (var index = 0; index < series.Points.Count; index++)
-            {
-                var x = left + index * step;
-                var y = top + plotHeight - (plotHeight * series.Points[index].Bytes / maxValue);
-                points.Add(new Point(x, y));
-            }
-            if (points.Count >= 2)
-                canvas.Children.Add(new System.Windows.Shapes.Polyline { Points = points, Stroke = new SolidColorBrush(series.Color), StrokeThickness = 2, ToolTip = series.DeviceName, SnapsToDevicePixels = true });
-        }
-        for (var i = 0; i < hourCount; i += 4)
-        {
-            if (_homeDeviceTrafficSeries.Count == 0 || i >= _homeDeviceTrafficSeries[0].Points.Count) continue;
-            var label = new TextBlock { Text = _homeDeviceTrafficSeries[0].Points[i].Hour.ToString("HH:mm"), FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175)) };
-            Canvas.SetLeft(label, Math.Max(left, left + i * step - 12)); Canvas.SetTop(label, top + plotHeight + 5); canvas.Children.Add(label);
-        }
-    }
-
     private void UpdateRoutingSummary()
     {
         if (RoutingSourceSummaryText == null) return;
@@ -1231,10 +1066,10 @@ public partial class MainWindow : Window
 
     private void OutputModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (RoutingStatusText == null || OutputModeCombo == null) return;
+        if (RoutingStatusText == null || OutputModeCombo == null || TargetAdapterSelector == null) return;
         if (!_refreshingAdapters && !_suppressTargetModeSync && !_ethernetSharingActive && !IsWifiHotspotActive())
         {
-            var target = TargetAdapterSelector?.SelectedItem as AdapterRow;
+            var target = TargetAdapterSelector.SelectedItem as AdapterRow;
             if (OutputModeCombo.SelectedIndex == 0 && IsEthernetAdapter(target))
             {
                 var wireless = _targetAdapters.FirstOrDefault(a => IsWirelessAdapter(a));
@@ -1312,25 +1147,26 @@ public partial class MainWindow : Window
         StartHotspotButton.IsEnabled = hotspotControlsAvailable && !wifiHotspotActive && IsUsableInternetSource(selectedSourceForRoute);
         StopHotspotButton.IsEnabled = !targetIsEthernet && !_ethernetSharingActive && wifiHotspotActive;
 
-        // Active Stop buttons are red; inactive Stop buttons stay dark.
-        var stopRed = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#B91C1C"));
-        var darkButton = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1F2937"));
-        StopHotspotButton.Background = wifiHotspotActive ? stopRed : darkButton;
-        StopHotspotButton.BorderBrush = wifiHotspotActive ? stopRed : new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#374151"));
-        StopEthernetSharingButton.Background = _ethernetSharingActive ? stopRed : darkButton;
-        StopEthernetSharingButton.BorderBrush = _ethernetSharingActive ? stopRed : new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#374151"));
+        static void StyleStopButton(Button button, bool active)
+        {
+            button.Background = ThemeService.Brush(active ? "NegativeBrush" : "RaisedBrush");
+            button.BorderBrush = ThemeService.Brush(active ? "NegativeBrush" : "EdgeBrush");
+            button.Foreground = active ? Brushes.White : ThemeService.Brush("DisabledBrush");
+        }
+        StyleStopButton(StopHotspotButton, wifiHotspotActive);
+        StyleStopButton(StopEthernetSharingButton, _ethernetSharingActive);
 
         if (_ethernetSharingActive)
         {
             EthernetSharingStatusText.Text = $"ETHERNET SHARING: ON • {FindAdapterById(_icsSourceAdapterId)?.Name ?? "source"} → {FindAdapterById(_icsTargetAdapterId)?.Name ?? "target"}";
-            EthernetSharingStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+            EthernetSharingStatusText.Foreground = ThemeService.Brush("SuccessBrush");
         }
         else if (icsModeSelected)
         {
             EthernetSharingStatusText.Text = wifiHotspotActive
                 ? "Stop Windows Wi-Fi Hotspot before starting Ethernet sharing."
                 : "ICS is not active. Start sharing to enable the selected source → target route.";
-            EthernetSharingStatusText.Foreground = System.Windows.Media.Brushes.Gold;
+            EthernetSharingStatusText.Foreground = ThemeService.Brush("WarningBrush");
         }
 
         if (TargetModeHintText != null)
@@ -1453,9 +1289,9 @@ public partial class MainWindow : Window
                 await RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
                 TrafficEngineStatusText.Text = _trafficMonitor.Status;
-                TrafficEngineStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+                TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
                 HotspotStatusText.Text = "Ethernet Sharing: ON";
-                HotspotStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+                HotspotStatusText.Foreground = ThemeService.Brush("SuccessBrush");
                 RefreshDevices_Click(this, new RoutedEventArgs());
                 SyncMonitorClientsAndPolicies();
                 UpdateQuotaStatus("Ethernet sharing started; verify client traffic and quota enforcement on the wired target.");
@@ -1465,7 +1301,7 @@ public partial class MainWindow : Window
                 _trafficMonitor?.Dispose();
                 _trafficMonitor = null;
                 TrafficEngineStatusText.Text = "Packet meter: OFF";
-                TrafficEngineStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
+                TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
                 ThemedMessageDialog.Show(
                     "ICS is enabled, but the Ethernet client meter/block engine could not start. Internet sharing may work, but per-device quotas and blocking will not be enforced until the meter starts.\n\n" + meterError.Message,
                     "Ethernet traffic engine unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1473,7 +1309,7 @@ public partial class MainWindow : Window
 
             RoutingStatusText.Text = result.Message;
             EthernetSharingStatusText.Text = result.Message;
-            EthernetSharingStatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+            EthernetSharingStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             UpdateRoutingModeControls();
             UpdateRoutingSummary();
             UpdateHomeDashboard();
@@ -1482,7 +1318,7 @@ public partial class MainWindow : Window
         {
             RoutingStatusText.Text = "Ethernet sharing failed: " + ex.Message;
             EthernetSharingStatusText.Text = RoutingStatusText.Text;
-            EthernetSharingStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
+            EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
             ThemedMessageDialog.Show("Could not enable Ethernet sharing. No unrelated ICS connection was intentionally changed.\n\n" + ex.Message, "Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { UpdateRoutingModeControls(); }
@@ -1537,9 +1373,9 @@ public partial class MainWindow : Window
             _icsSourceAdapterId = null;
             _icsTargetAdapterId = null;
             HotspotStatusText.Text = "Ethernet Sharing: OFF";
-            HotspotStatusText.Foreground = System.Windows.Media.Brushes.Orange;
+            HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
             TrafficEngineStatusText.Text = "Packet meter: OFF";
-            TrafficEngineStatusText.Foreground = System.Windows.Media.Brushes.Gray;
+            TrafficEngineStatusText.Foreground = ThemeService.Brush("MutedBrush");
             if (_databaseReady)
             {
                 _database.CloseAllOpenSessions(reason);
@@ -1547,7 +1383,7 @@ public partial class MainWindow : Window
             }
             RoutingStatusText.Text = result;
             EthernetSharingStatusText.Text = result;
-            EthernetSharingStatusText.Foreground = System.Windows.Media.Brushes.Gold;
+            EthernetSharingStatusText.Foreground = ThemeService.Brush("WarningBrush");
             DeviceCountText.Text = "0 devices";
             await Task.Delay(600);
             RefreshAdapters();
@@ -1560,7 +1396,7 @@ public partial class MainWindow : Window
         {
             RoutingStatusText.Text = "Could not stop Ethernet sharing: " + ex.Message;
             EthernetSharingStatusText.Text = RoutingStatusText.Text;
-            EthernetSharingStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
+            EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
             ThemedMessageDialog.Show("Windows could not stop ICS. Its current state may still be active.\n\n" + ex.Message, "Stop Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { UpdateRoutingModeControls(); }
@@ -2033,10 +1869,10 @@ public partial class MainWindow : Window
         _selectedAdapter = row;
         _tetheringManager = null;
         AdapterWarningText.Visibility = Visibility.Collapsed;
-        AdapterSelector.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(55, 65, 81));
+        AdapterSelector.BorderBrush = ThemeService.Brush("EdgeBrush");
         AdapterStatusText.Text = row.Name;
         AdapterStatusText.Foreground = IsUsableInternetSource(row)
-            ? System.Windows.Media.Brushes.LightGreen : System.Windows.Media.Brushes.Gold;
+            ? ThemeService.Brush("SuccessBrush") : ThemeService.Brush("WarningBrush");
         AdaptersGrid.SelectedItem = row;
         AdapterDetailsText.Text = BuildAdapterDetails(row);
         if (!IsUsableInternetSource(row))
@@ -2111,10 +1947,10 @@ public partial class MainWindow : Window
             AdapterDetailsText.Text = BuildAdapterDetails(source);
             AdapterStatusText.Text = source.Name;
             AdapterStatusText.Foreground = IsUsableInternetSource(source)
-                ? System.Windows.Media.Brushes.LightGreen : System.Windows.Media.Brushes.Gold;
+                ? ThemeService.Brush("SuccessBrush") : ThemeService.Brush("WarningBrush");
         }
         HotspotStatusText.Text = "Ready — hotspot is off";
-        HotspotStatusText.Foreground = System.Windows.Media.Brushes.Gold;
+        HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
         RoutingStatusText.Text = "Routing selections reset to Wi-Fi Hotspot. Existing adapter DNS configuration was left unchanged.";
         UpdateRoutingModeControls();
         UpdateRoutingSummary();
@@ -2454,7 +2290,9 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(IOPath.GetDirectoryName(_quotaStatePath)!);
-            File.WriteAllText(_quotaStatePath, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
+            var temp = _quotaStatePath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, _quotaStatePath, overwrite: true);
         }
         catch (Exception ex) { QuotaStatusText.Text = $"Could not save quota settings: {ex.Message}"; }
     }
@@ -2513,510 +2351,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void AddWebsiteBlockRule_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_databaseReady)
-        {
-            WebsiteBlockStatusText.Text = "The settings database is not available.";
-            return;
-        }
-        try
-        {
-            var domain = NormalizeWebsiteDomain(WebsiteDomainBox.Text);
-            _database.AddWebsiteBlockRule(domain);
-            WebsiteDomainBox.Clear();
-            _database.RecordEvent(null, "WEBSITE_BLOCK_ADDED", $"Website block rule added for {domain}.");
-            await RefreshWebsiteBlockRulesAsync();
-        }
-        catch (Exception ex)
-        {
-            WebsiteBlockStatusText.Text = "Could not add the website rule: " + ex.Message;
-        }
-    }
-
-    private async void RefreshWebsiteBlockRules_Click(object sender, RoutedEventArgs e) => await RefreshWebsiteBlockRulesAsync();
-
-    private async void WebsiteBlockToggle_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is not WebsiteBlockRuleDisplayRow row || !_databaseReady) return;
-        try
-        {
-            _database.SetWebsiteBlockRuleEnabled(row.Id, !row.IsEnabled);
-            _database.RecordEvent(null, row.IsEnabled ? "WEBSITE_BLOCK_DISABLED" : "WEBSITE_BLOCK_ENABLED", $"Website block rule {(row.IsEnabled ? "disabled" : "enabled")} for {row.Domain}.");
-            await RefreshWebsiteBlockRulesAsync();
-        }
-        catch (Exception ex) { WebsiteBlockStatusText.Text = "Could not update the rule: " + ex.Message; }
-    }
-
-    private async void DeleteWebsiteBlockRule_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is not WebsiteBlockRuleDisplayRow row || !_databaseReady) return;
-        var answer = ThemedMessageDialog.Show($"Remove the website block rule for {row.Domain}?", "Remove website rule", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return;
-        try
-        {
-            _database.DeleteWebsiteBlockRule(row.Id);
-            _database.RecordEvent(null, "WEBSITE_BLOCK_REMOVED", $"Website block rule removed for {row.Domain}.");
-            await RefreshWebsiteBlockRulesAsync();
-        }
-        catch (Exception ex) { WebsiteBlockStatusText.Text = "Could not remove the rule: " + ex.Message; }
-    }
-
-    private static string NormalizeWebsiteDomain(string input)
-    {
-        if (string.IsNullOrWhiteSpace(input)) throw new ArgumentException("Enter a website domain, for example example.com.");
-        var value = input.Trim();
-        if (!value.Contains("://", StringComparison.Ordinal)) value = "https://" + value;
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-            throw new ArgumentException("Enter a domain such as example.com or a valid http/https URL.");
-        var host = new System.Globalization.IdnMapping().GetAscii(uri.DnsSafeHost.TrimEnd('.')).ToLowerInvariant();
-        if (IPAddress.TryParse(host, out _) || Uri.CheckHostName(host) != UriHostNameType.Dns || !host.Contains('.'))
-            throw new ArgumentException("Enter a domain name, not an IP address or local hostname.");
-        if (host.Length > 253 || host.Split('.').Any(label => label.Length is < 1 or > 63 || label.StartsWith('-') || label.EndsWith('-')))
-            throw new ArgumentException("The domain name is not valid.");
-        return host;
-    }
-
-    private async Task RefreshWebsiteBlockRulesAsync(bool applyToMonitor = true)
-    {
-        if (!_databaseReady || _websiteBlockRefreshInProgress) return;
-        _websiteBlockRefreshInProgress = true;
-        try
-        {
-            var rules = _database.GetWebsiteBlockRules();
-            string? filterApplyError = null;
-            var rows = new List<WebsiteBlockRuleDisplayRow>();
-            var allBlockedAddresses = new HashSet<IPAddress>();
-
-            foreach (var rule in rules)
-            {
-                var resolved = ParseCachedIpv4(rule.ResolvedIpv4Addresses);
-                string status;
-                if (rule.IsEnabled)
-                {
-                    try
-                    {
-                        var namesToResolve = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rule.Domain };
-                        if (!rule.Domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) namesToResolve.Add("www." + rule.Domain);
-                        var fresh = new HashSet<IPAddress>();
-                        foreach (var name in namesToResolve)
-                        {
-                            try
-                            {
-                                var addresses = await Dns.GetHostAddressesAsync(name);
-                                foreach (var address in addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork)) fresh.Add(address);
-                            }
-                            catch { /* retain cached addresses for this hostname when DNS temporarily fails */ }
-                        }
-                        if (fresh.Count > 0)
-                        {
-                            resolved = fresh;
-                            _database.UpdateWebsiteBlockRuleResolvedAddresses(rule.Id, resolved.Select(a => a.ToString()));
-                        }
-                        status = resolved.Count > 0 ? $"Enabled · {resolved.Count} IPv4 address(es)" : "Enabled · waiting for DNS";
-                    }
-                    catch
-                    {
-                        status = resolved.Count > 0 ? $"Enabled · cached {resolved.Count} IPv4" : "Enabled · unresolved";
-                    }
-                    foreach (var address in resolved) allBlockedAddresses.Add(address);
-                }
-                else status = "Disabled";
-
-                rows.Add(new WebsiteBlockRuleDisplayRow
-                {
-                    Id = rule.Id,
-                    Domain = rule.Domain,
-                    IsEnabled = rule.IsEnabled,
-                    ResolvedAddresses = resolved.Count == 0 ? "—" : string.Join(", ", resolved.Select(a => a.ToString()).OrderBy(a => a, StringComparer.Ordinal)),
-                    Status = status
-                });
-            }
-
-            _resolvedBlockedWebsiteAddresses = allBlockedAddresses.ToArray();
-            WebsiteBlockRulesGrid.ItemsSource = rows;
-            if (applyToMonitor && _trafficMonitor != null)
-            {
-                try { _trafficMonitor.SetBlockedWebsiteAddresses(_resolvedBlockedWebsiteAddresses); }
-                catch (Exception ex) { filterApplyError = ex.Message; }
-            }
-
-            _lastWebsiteBlockRefreshUtc = DateTime.UtcNow;
-            var state = _trafficMonitor?.IsRunning == true ? "Traffic engine is running." : "Start the hotspot and traffic engine to enforce rules.";
-            WebsiteBlockStatusText.Text = rules.Count == 0
-                ? "No website rules yet. Add a domain above."
-                : $"{rules.Count} rule(s) saved · {allBlockedAddresses.Count} IPv4 address(es) resolved · {state} IP-based filtering is best-effort.{(filterApplyError is null ? string.Empty : " Filter update error: " + filterApplyError)}";
-        }
-        catch (Exception ex)
-        {
-            WebsiteBlockStatusText.Text = "Could not refresh website rules: " + ex.Message;
-        }
-        finally { _websiteBlockRefreshInProgress = false; }
-    }
-
-    private static HashSet<IPAddress> ParseCachedIpv4(string? value)
-    {
-        var result = new HashSet<IPAddress>();
-        if (string.IsNullOrWhiteSpace(value)) return result;
-        foreach (var part in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            if (IPAddress.TryParse(part, out var address) && address.AddressFamily == AddressFamily.InterNetwork) result.Add(address);
-        return result;
-    }
-
-    private void RefreshReports_Click(object sender, RoutedEventArgs e) => RefreshReportsData();
-
-    private void RefreshReportsData()
-    {
-        if (!_databaseReady || SessionsReportGrid is null) return;
-        try
-        {
-            // Keep source rows in memory so search/filter operations are immediate and CSV
-            // exports use exactly the same filtered records shown in each report grid.
-            _allSessionReportRows = _database.GetSessionReports(5000);
-            _allEventReportRows = _database.GetEventReports(10000);
-            _allSiteVisitReportRows = _database.GetSiteVisitReports(10000);
-            _allQuotaAlertReportRows = _database.GetQuotaAlertReports(5000);
-            _allUsageByDeviceReportRows = _database.GetUsageByDevice(30);
-            _hourlyUsageReportRows = _database.GetHourlyUsage(24);
-            PopulateReportDeviceFilter();
-            PopulateReportValueFilter();
-            ReloadDateSensitiveReportData();
-            ApplyReportFilters();
-
-            var todayLocalStart = DateTime.Now.Date;
-            var todayUtcStart = todayLocalStart.ToUniversalTime();
-            ReportSessionsCountText.Text = _database.GetSessionCountSince(todayUtcStart).ToString("N0");
-            ReportEventsCountText.Text = _database.GetEventCountSince(todayUtcStart).ToString("N0");
-            ReportSiteVisitsCountText.Text = _database.GetSiteVisitCountSince(todayUtcStart).ToString("N0");
-            ReportQuotaAlertsCountText.Text = _database.GetQuotaAlertCountSince(todayUtcStart).ToString("N0");
-            var dailyUsage = _database.GetUsageForLocalDay(DateTime.Today);
-            ReportDailyUsageText.Text = FormatUsage(dailyUsage.DownloadBytes + dailyUsage.UploadBytes);
-            ReportDailyUsageBreakdownText.Text = $"↓ {FormatUsage(dailyUsage.DownloadBytes)}  •  ↑ {FormatUsage(dailyUsage.UploadBytes)}";
-            var topDomain = _database.GetTopDomains(days: 1, limit: 1).FirstOrDefault();
-            ReportTopDomainText.Text = topDomain?.Domain ?? "No data yet";
-            ReportTopDomainText.ToolTip = topDomain?.Domain ?? "No DNS observations today";
-            ReportTopDomainCountText.Text = topDomain is null ? "No DNS observations today" : $"{topDomain.QueryCount:N0} DNS queries today";
-            _lastReportsRefreshUtc = DateTime.UtcNow;
-            DrawUsageChart();
-        }
-        catch (Exception ex)
-        {
-            ManagementStatusText.Text = "Could not refresh reports: " + ex.Message;
-        }
-    }
-
-    private void ReportFilters_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_initializingReportFilters) return;
-        if (ReferenceEquals(sender, ReportDeviceFilterCombo) || ReferenceEquals(sender, ReportFromDatePicker) || ReferenceEquals(sender, ReportToDatePicker))
-            ReloadDateSensitiveReportData();
-        ApplyReportFilters();
-    }
-
-    private void ReloadDateSensitiveReportData()
-    {
-        if (!_databaseReady || ReportDeviceFilterCombo is null) return;
-        var from = ReportFromDatePicker?.SelectedDate?.Date;
-        var to = ReportToDatePicker?.SelectedDate?.Date;
-        if (from.HasValue && to.HasValue && from.Value > to.Value) return;
-        var mac = GetReportDeviceFilterMac();
-        _allUsageByDeviceReportRows = _database.GetUsageByDevice(30, mac, from, to);
-        _hourlyUsageReportRows = _database.GetHourlyUsage(24, mac, from, to);
-    }
-
-    private void ClearReportFilters_Click(object sender, RoutedEventArgs e)
-    {
-        _initializingReportFilters = true;
-        try
-        {
-            ReportSearchBox.Clear();
-            ReportFromDatePicker.SelectedDate = null;
-            ReportToDatePicker.SelectedDate = null;
-            if (ReportDeviceFilterCombo.Items.Count > 0) ReportDeviceFilterCombo.SelectedIndex = 0;
-            PopulateReportValueFilter(selectAll: true);
-        }
-        finally { _initializingReportFilters = false; }
-        ReloadDateSensitiveReportData();
-        ApplyReportFilters();
-    }
-
-    private string GetReportDeviceFilterMac() => (ReportDeviceFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
-    private string GetReportValueFilter() => (ReportValueFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
-    private string GetReportSearchText() => ReportSearchBox?.Text?.Trim() ?? "";
-
-    private void PopulateReportDeviceFilter()
-    {
-        if (ReportDeviceFilterCombo is null) return;
-        var selectedMac = GetReportDeviceFilterMac();
-        _initializingReportFilters = true;
-        try
-        {
-            ReportDeviceFilterCombo.Items.Clear();
-            ReportDeviceFilterCombo.Items.Add(new ComboBoxItem { Content = "All devices", Tag = "" });
-            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var d in _database.GetDevices())
-            {
-                if (string.IsNullOrWhiteSpace(d.MacAddress)) continue;
-                var reportDeviceName = !string.IsNullOrWhiteSpace(d.UserAlias)
-                    ? d.UserAlias
-                    : !string.IsNullOrWhiteSpace(d.DetectedName)
-                        ? d.DetectedName
-                        : d.MacAddress;
-                map[d.MacAddress] = reportDeviceName;
-            }
-            foreach (var r in _allSessionReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
-            foreach (var r in _allEventReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
-            foreach (var r in _allSiteVisitReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
-            foreach (var r in _allQuotaAlertReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
-            foreach (var item in map.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
-                ReportDeviceFilterCombo.Items.Add(new ComboBoxItem { Content = $"{item.Value} ({item.Key})", Tag = item.Key });
-            ReportDeviceFilterCombo.SelectedIndex = 0;
-            if (!string.IsNullOrWhiteSpace(selectedMac))
-                for (int i = 1; i < ReportDeviceFilterCombo.Items.Count; i++)
-                    if (string.Equals((ReportDeviceFilterCombo.Items[i] as ComboBoxItem)?.Tag?.ToString(), selectedMac, StringComparison.OrdinalIgnoreCase)) { ReportDeviceFilterCombo.SelectedIndex = i; break; }
-        }
-        finally { _initializingReportFilters = false; }
-    }
-
-    private static string PreferReportName(Dictionary<string, string> map, string mac, string proposed)
-    {
-        if (!map.TryGetValue(mac, out var prior) || string.IsNullOrWhiteSpace(prior) || prior.Equals(mac, StringComparison.OrdinalIgnoreCase))
-            return string.IsNullOrWhiteSpace(proposed) ? mac : proposed;
-        return prior;
-    }
-
-    private void PopulateReportValueFilter(bool selectAll = false)
-    {
-        if (ReportValueFilterCombo is null || ReportsTabs is null) return;
-        var selectedValue = GetReportValueFilter();
-        var values = ReportsTabs.SelectedIndex switch
-        {
-            0 => _allSessionReportRows.Select(r => r.Result),
-            1 => _allEventReportRows.Select(r => r.EventType),
-            2 => _allSiteVisitReportRows.Select(r => r.DetectionMethod),
-            3 => _allQuotaAlertReportRows.SelectMany(r => new[] { r.Period, r.Level }),
-            _ => Enumerable.Empty<string>()
-        };
-        _initializingReportFilters = true;
-        try
-        {
-            ReportValueFilterCombo.Items.Clear();
-            ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = "All values", Tag = "" });
-            foreach (var value in values.Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
-                ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = value, Tag = value });
-            ReportValueFilterLabel.Text = ReportsTabs.SelectedIndex switch { 0 => "Session result", 1 => "Event type", 2 => "Detection method", 3 => "Cycle / alert level", _ => "Type / level" };
-            ReportValueFilterCombo.SelectedIndex = 0;
-            if (!selectAll && !string.IsNullOrWhiteSpace(selectedValue))
-                for (int i = 1; i < ReportValueFilterCombo.Items.Count; i++)
-                    if (string.Equals((ReportValueFilterCombo.Items[i] as ComboBoxItem)?.Tag?.ToString(), selectedValue, StringComparison.OrdinalIgnoreCase)) { ReportValueFilterCombo.SelectedIndex = i; break; }
-        }
-        finally { _initializingReportFilters = false; }
-    }
-
-    private void ApplyReportFilters()
-    {
-        if (SessionsReportGrid is null || ReportSearchBox is null || ReportDeviceFilterCombo is null || ReportValueFilterCombo is null) return;
-        var search = GetReportSearchText();
-        var mac = GetReportDeviceFilterMac();
-        var valueFilter = GetReportValueFilter();
-        var from = ReportFromDatePicker?.SelectedDate?.Date;
-        var to = ReportToDatePicker?.SelectedDate?.Date;
-        if (from.HasValue && to.HasValue && from.Value > to.Value)
-        {
-            ReportFilterStatusText.Text = "From date must be on or before To date.";
-            ReportFilterStatusText.Visibility = Visibility.Visible;
-            return;
-        }
-        ReportFilterStatusText.Visibility = Visibility.Collapsed;
-        ReportFilterStatusText.Text = "";
-
-        _filteredSessionReportRows = _allSessionReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Started, from, to) && SearchMatch(search, r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result) && (ReportsTabs.SelectedIndex != 0 || ValueMatch(0, valueFilter, r.Result))).ToList();
-        _filteredEventReportRows = _allEventReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details) && (ReportsTabs.SelectedIndex != 1 || ValueMatch(1, valueFilter, r.EventType))).ToList();
-        _filteredSiteVisitReportRows = _allSiteVisitReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod))).ToList();
-        _filteredQuotaAlertReportRows = _allQuotaAlertReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message) && (ReportsTabs.SelectedIndex != 3 || ValueMatch(3, valueFilter, r.Period, r.Level))).ToList();
-        _filteredUsageByDeviceReportRows = _allUsageByDeviceReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && SearchMatch(search, r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total)).ToList();
-        _filteredHourlyUsageReportRows = _hourlyUsageReportRows.Where(r => (!from.HasValue || r.HourLocal.Date >= from.Value) && (!to.HasValue || r.HourLocal.Date <= to.Value)).ToList();
-
-        SessionsReportGrid.ItemsSource = _filteredSessionReportRows;
-        EventsReportGrid.ItemsSource = _filteredEventReportRows;
-        SiteVisitsReportGrid.ItemsSource = _filteredSiteVisitReportRows;
-        QuotaAlertsReportGrid.ItemsSource = _filteredQuotaAlertReportRows;
-        UsageByDeviceReportGrid.ItemsSource = _filteredUsageByDeviceReportRows;
-        TopDomainsReportGrid.ItemsSource = BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows);
-        DrawUsageChart();
-    }
-
-    private static List<TopDomainReportRow> BuildTopDomainsFromFilteredVisits(IEnumerable<SiteVisitReportRow> visits)
-    {
-        return visits
-            .Where(v => !string.IsNullOrWhiteSpace(v.Domain))
-            .GroupBy(v => v.Domain.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new TopDomainReportRow
-            {
-                Domain = g.OrderBy(v => v.Domain, StringComparer.OrdinalIgnoreCase).First().Domain,
-                QueryCount = g.Count(),
-                DeviceCount = g.Select(v => v.MacAddress).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
-                LastSeen = g.OrderByDescending(v => v.Timestamp, StringComparer.Ordinal).First().Timestamp
-            })
-            .OrderByDescending(r => r.QueryCount)
-            .ThenBy(r => r.Domain, StringComparer.OrdinalIgnoreCase)
-            .Take(20)
-            .ToList();
-    }
-
-    private static bool DeviceMatch(string rowMac, string selectedMac) => string.IsNullOrWhiteSpace(selectedMac) || rowMac.Equals(selectedMac, StringComparison.OrdinalIgnoreCase);
-    private static bool SearchMatch(string search, params string[] fields) => string.IsNullOrWhiteSpace(search) || fields.Any(f => (f ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
-    private static bool ValueMatch(int reportIndex, string selected, params string[] values)
-    {
-        if (string.IsNullOrWhiteSpace(selected)) return true;
-        if (reportIndex is 0 or 1 or 2) return values.Any(v => v.Equals(selected, StringComparison.OrdinalIgnoreCase));
-        if (reportIndex == 3) return values.Any(v => v.Equals(selected, StringComparison.OrdinalIgnoreCase));
-        return true;
-    }
-    private static bool DateMatch(string timestamp, DateTime? from, DateTime? to)
-    {
-        if (!from.HasValue && !to.HasValue) return true;
-        if (!DateTime.TryParse(timestamp, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var parsed)) return false;
-        var date = parsed.Date;
-        return (!from.HasValue || date >= from.Value) && (!to.HasValue || date <= to.Value);
-    }
-
-    private void UsageChartCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawUsageChart();
-
-    private void DrawUsageChart()
-    {
-        if (UsageChartCanvas is null || UsageChartEmptyText is null) return;
-        UsageChartCanvas.Children.Clear();
-        var rows = _filteredHourlyUsageReportRows;
-        var width = UsageChartCanvas.ActualWidth;
-        var height = UsageChartCanvas.ActualHeight;
-        if (width < 100 || height < 80) return;
-        var maxTotal = rows.Count == 0 ? 0 : rows.Max(r => r.TotalBytes);
-        if (maxTotal <= 0)
-        {
-            UsageChartEmptyText.Visibility = Visibility.Visible;
-            return;
-        }
-        UsageChartEmptyText.Visibility = Visibility.Collapsed;
-        const double left = 46, right = 10, top = 12, bottom = 32;
-        var plotWidth = Math.Max(20, width - left - right);
-        var plotHeight = Math.Max(20, height - top - bottom);
-
-        for (var i = 0; i <= 4; i++)
-        {
-            var y = top + plotHeight * i / 4d;
-            var line = new System.Windows.Shapes.Line
-            {
-                X1 = left, X2 = width - right, Y1 = y, Y2 = y,
-                Stroke = new SolidColorBrush(Color.FromRgb(55, 65, 81)), StrokeThickness = 1
-            };
-            UsageChartCanvas.Children.Add(line);
-            var amount = maxTotal * (4 - i) / 4d;
-            var label = new TextBlock { Text = FormatUsage((long)amount), FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175)) };
-            Canvas.SetLeft(label, 0); Canvas.SetTop(label, Math.Max(0, y - 7)); UsageChartCanvas.Children.Add(label);
-        }
-
-        var count = Math.Max(1, rows.Count);
-        var step = plotWidth / count;
-        var barWidth = Math.Max(2, Math.Min(18, step * 0.62));
-        for (var i = 0; i < rows.Count; i++)
-        {
-            var row = rows[i];
-            var x = left + i * step + (step - barWidth) / 2;
-            var downloadH = plotHeight * row.DownloadBytes / maxTotal;
-            var uploadH = plotHeight * row.UploadBytes / maxTotal;
-            if (downloadH > 0)
-            {
-                var downBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = downloadH, Fill = new SolidColorBrush(Color.FromRgb(59, 130, 246)), ToolTip = $"{row.HourLabel} download: {FormatUsage(row.DownloadBytes)}" };
-                Canvas.SetLeft(downBar, x); Canvas.SetTop(downBar, top + plotHeight - downloadH); UsageChartCanvas.Children.Add(downBar);
-            }
-            if (uploadH > 0)
-            {
-                var upBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = uploadH, Fill = new SolidColorBrush(Color.FromRgb(52, 211, 153)), ToolTip = $"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}" };
-                Canvas.SetLeft(upBar, x); Canvas.SetTop(upBar, top + plotHeight - downloadH - uploadH); UsageChartCanvas.Children.Add(upBar);
-            }
-            if (i % 3 == 0 || i == rows.Count - 1)
-            {
-                var label = new TextBlock { Text = row.HourLabel, FontSize = 9, Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175)) };
-                Canvas.SetLeft(label, Math.Max(left, x - 4)); Canvas.SetTop(label, top + plotHeight + 5); UsageChartCanvas.Children.Add(label);
-            }
-        }
-
-        var legendDownload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(59, 130, 246)) };
-        Canvas.SetLeft(legendDownload, Math.Max(left, width - 145)); Canvas.SetTop(legendDownload, 0); UsageChartCanvas.Children.Add(legendDownload);
-        var downText = new TextBlock { Text = "Download", FontSize = 10, Foreground = Brushes.LightGray };
-        Canvas.SetLeft(downText, Math.Max(left + 12, width - 132)); Canvas.SetTop(downText, -2); UsageChartCanvas.Children.Add(downText);
-        var legendUpload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(52, 211, 153)) };
-        Canvas.SetLeft(legendUpload, Math.Max(left + 80, width - 65)); Canvas.SetTop(legendUpload, 0); UsageChartCanvas.Children.Add(legendUpload);
-        var upText = new TextBlock { Text = "Upload", FontSize = 10, Foreground = Brushes.LightGray };
-        Canvas.SetLeft(upText, Math.Max(left + 92, width - 52)); Canvas.SetTop(upText, -2); UsageChartCanvas.Children.Add(upText);
-    }
-
-    private void ExportReportsCsv_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_databaseReady) return;
-        var choice = (ReportExportTypeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Connection sessions";
-        var dialog = new SaveFileDialog
-        {
-            Title = "Export Hotspot Manager report",
-            Filter = "CSV files (*.csv)|*.csv",
-            AddExtension = true,
-            DefaultExt = ".csv",
-            FileName = "HotspotManager-" + MakeSafeFileName(choice) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".csv"
-        };
-        if (dialog.ShowDialog(this) != true) return;
-
-        try
-        {
-            var lines = new List<string>();
-            switch (choice)
-            {
-                case "Event log":
-                    lines.Add(CsvLine("Time", "Device", "MAC", "Event", "Details"));
-                    lines.AddRange(_filteredEventReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details)));
-                    break;
-                case "Site visits (DNS)":
-                    lines.Add(CsvLine("Time", "Device", "MAC", "Domain", "Detection method"));
-                    lines.AddRange(_filteredSiteVisitReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod)));
-                    break;
-                case "Quota alerts":
-                    lines.Add(CsvLine("Time", "Device", "MAC", "Cycle", "Level", "Used", "Limit", "Message"));
-                    lines.AddRange(_filteredQuotaAlertReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message)));
-                    break;
-                case "Usage by device":
-                    lines.Add(CsvLine("Device", "MAC", "Download", "Upload", "Total", "Total bytes"));
-                    lines.AddRange(_filteredUsageByDeviceReportRows.Select(r => CsvLine(r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total, r.TotalBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
-                    break;
-                case "Hourly usage":
-                    lines.Add(CsvLine("Hour", "Download bytes", "Upload bytes", "Total bytes"));
-                    lines.AddRange(_filteredHourlyUsageReportRows.Select(r => CsvLine(r.HourLocal.ToString("yyyy-MM-dd HH:mm"), r.DownloadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), r.UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), r.TotalBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
-                    break;
-                case "Most visited domains":
-                    lines.Add(CsvLine("Domain", "DNS query count", "Distinct devices", "Last seen"));
-                    lines.AddRange(BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows).Select(r => CsvLine(r.Domain, r.QueryCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.DeviceCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.LastSeen)));
-                    break;
-                default:
-                    lines.Add(CsvLine("Device", "IP address", "MAC", "Started", "Ended", "Duration", "Download", "Upload", "Total", "Result"));
-                    lines.AddRange(_filteredSessionReportRows.Select(r => CsvLine(r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result)));
-                    break;
-            }
-            File.WriteAllLines(dialog.FileName, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            ThemedMessageDialog.Show($"Report exported successfully.\n\n{dialog.FileName}", "Export complete", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            ThemedMessageDialog.Show("Could not export the report.\n\n" + ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private static string CsvLine(params string[] values) => string.Join(",", values.Select(CsvEscape));
-    private static string CsvEscape(string? value)
-    {
-        value ??= "";
-        return "\"" + value.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
-    }
-    private static string MakeSafeFileName(string value) => string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '-')).Trim('-');
-
     private void ShowQuotaNotification(string title, string message)
     {
         try
@@ -3039,7 +2373,7 @@ public partial class MainWindow : Window
 
             var border = new Border
             {
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(17, 24, 39)),
+                Background = ThemeService.Brush("PanelBrush"),
                 BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
@@ -3055,7 +2389,7 @@ public partial class MainWindow : Window
                 Text = title,
                 FontSize = 15,
                 FontWeight = FontWeights.Bold,
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(253, 230, 138)),
+                Foreground = ThemeService.Brush("WarningBrush"),
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetRow(header, 0);
@@ -3064,7 +2398,7 @@ public partial class MainWindow : Window
             var close = new Button
             {
                 Content = "×", Width = 24, Height = 24, Padding = new Thickness(0),
-                Background = System.Windows.Media.Brushes.Transparent, Foreground = System.Windows.Media.Brushes.White,
+                Background = System.Windows.Media.Brushes.Transparent, Foreground = ThemeService.Brush("TextBrush"),
                 BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand
             };
             Grid.SetRow(close, 0); Grid.SetColumn(close, 1);
@@ -3072,7 +2406,7 @@ public partial class MainWindow : Window
             var body = new TextBlock
             {
                 Text = message,
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(229, 231, 235)),
+                Foreground = ThemeService.Brush("BodyBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 8, 0, 0)
             };
@@ -3100,7 +2434,7 @@ public partial class MainWindow : Window
         {
             // Notifications must not interfere with packet metering or quota enforcement.
             ManagementStatusText.Text = title + ": " + message;
-            ManagementStatusText.Foreground = System.Windows.Media.Brushes.Gold;
+            ManagementStatusText.Foreground = ThemeService.Brush("WarningBrush");
         }
     }
 
@@ -3132,8 +2466,8 @@ public partial class MainWindow : Window
                 var stoppedStatus = _trafficMonitor?.Status ?? "Packet meter: OFF";
                 TrafficEngineStatusText.Text = stoppedStatus;
                 TrafficEngineStatusText.Foreground = _trafficMonitor?.FailureMessage is null
-                    ? System.Windows.Media.Brushes.Gray
-                    : System.Windows.Media.Brushes.IndianRed;
+                    ? ThemeService.Brush("MutedBrush")
+                    : ThemeService.Brush("DangerBrush");
                 foreach (var row in _devices)
                 {
                     row.CanControlInternet = false;
@@ -3151,8 +2485,8 @@ public partial class MainWindow : Window
             {
                 TrafficEngineStatusText.Text = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = _trafficMonitor.EnforcementError is null
-                    ? System.Windows.Media.Brushes.LightGreen
-                    : System.Windows.Media.Brushes.IndianRed;
+                    ? ThemeService.Brush("SuccessBrush")
+                    : ThemeService.Brush("DangerBrush");
                 TrafficEngineStatusText.ToolTip = $"Frames observed on hotspot adapter: {_trafficMonitor.PacketsSeen:N0}; frames matched to clients: {_trafficMonitor.ClientPacketsSeen:N0}; download: {FormatUsage(_trafficMonitor.DownloadBytes)}; upload: {FormatUsage(_trafficMonitor.UploadBytes)}; clients currently blocked by WFP: {_trafficMonitor.BlockedClientCount}.";
             }
             UpdateQuotaStatus(_quotaStopRequested
@@ -3162,7 +2496,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             TrafficEngineStatusText.Text = $"Packet meter error: {ex.Message}";
-            TrafficEngineStatusText.Foreground = System.Windows.Media.Brushes.IndianRed;
+            TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
         }
         finally
         {
@@ -3180,30 +2514,33 @@ public partial class MainWindow : Window
         _lastMeterSampleUtc = now;
         long receivedAndSent = 0;
         var sampleNow = DateTime.Now;
-        foreach (var sample in monitor.DrainSamples(elapsed))
+        var samples = monitor.DrainSamples(elapsed);
+        foreach (var sample in samples)
+            EnsureDeviceQuotaPeriodForMac(sample.DeviceKey, sampleNow);
+        _trafficEngine.ProcessBatch(samples, _quotaState.DeviceQuotaPeriodUsedBytes);
+        foreach (var sample in samples)
         {
-            _trafficEngine.ProcessSample(sample);
             var downDelta = Math.Max(0, sample.BytesReceived);
             var upDelta = Math.Max(0, sample.BytesSent);
             if (_databaseReady && (downDelta > 0 || upDelta > 0))
             {
-                _database.AddSessionTraffic(sample.DeviceKey, downDelta, upDelta);
+                try { _database.AddSessionTraffic(sample.DeviceKey, downDelta, upDelta); }
+                catch (Microsoft.Data.Sqlite.SqliteException ex) { ManagementStatusText.Text = $"Session update failed: {ex.Message}"; }
                 var prior = _reportUsageBuffer.GetValueOrDefault(sample.DeviceKey);
                 _reportUsageBuffer[sample.DeviceKey] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta));
             }
-            EnsureDeviceQuotaPeriodForMac(sample.DeviceKey, sampleNow);
             var deviceDelta = SaturatingAdd(Math.Max(0, sample.BytesReceived), Math.Max(0, sample.BytesSent));
             var newCycleUsed = SaturatingAdd(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(sample.DeviceKey), deviceDelta);
             _quotaState.DeviceQuotaPeriodUsedBytes[sample.DeviceKey] = newCycleUsed;
-            _trafficEngine.SetDeviceQuotaUsedBytes(sample.DeviceKey, newCycleUsed);
+
             receivedAndSent = SaturatingAdd(receivedAndSent, sample.BytesReceived);
             receivedAndSent = SaturatingAdd(receivedAndSent, sample.BytesSent);
         }
-        if (DateTime.UtcNow - _lastReportUsageFlushUtc >= TimeSpan.FromSeconds(10)) FlushReportUsageBuffer();
         _quotaState.TotalUsedBytes = _trafficEngine.SessionTotalBytes;
         EnsureCurrentMonthUsage();
         _quotaState.MonthlyUsedBytes = SaturatingAdd(_quotaState.MonthlyUsedBytes, receivedAndSent);
-        SaveQuotaState();
+        if (receivedAndSent > 0) SaveQuotaState();
+        if (DateTime.UtcNow - _lastReportUsageFlushUtc >= TimeSpan.FromSeconds(10)) FlushReportUsageBuffer();
         UpdateMonthlyUsageFooter();
     }
 
@@ -3245,7 +2582,7 @@ public partial class MainWindow : Window
             try
             {
                 _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc);
-                if (MainTabControl.SelectedIndex == 3) RefreshReportsData();
+                // The reports timer refreshes the grid in batches during DNS bursts.
             }
             catch (Exception ex) { ManagementStatusText.Text = "Could not record DNS domain: " + ex.Message; }
         }));
@@ -3259,8 +2596,9 @@ public partial class MainWindow : Window
         {
             if (item.Value.Download > 0 || item.Value.Upload > 0)
                 _database.RecordUsageSample(item.Key, item.Value.Download, item.Value.Upload, now);
+            // A retry must not insert records already committed for earlier devices.
+            _reportUsageBuffer.Remove(item.Key);
         }
-        _reportUsageBuffer.Clear();
         _lastReportUsageFlushUtc = now;
     }
 
@@ -3350,27 +2688,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _quotaTimer.Stop();
-        _deviceRefreshTimer.Stop();
-        try { _trafficMonitor?.Stop(); } catch { }
-        try { CollectTrafficSamples(); } catch { }
-        try { FlushReportUsageBuffer(); } catch { }
-        try
-        {
-            if (_databaseReady)
-            {
-                foreach (var mac in _previousOnlineMacs.ToArray())
-                {
-                    _database.EndDeviceSession(mac, "Application closed");
-                    _database.RecordEvent(mac, "DEVICE_DISCONNECTED", "Traffic monitoring ended because Hotspot Manager was closed.");
-                }
-                _database.CloseAllOpenSessions("Application closed");
-                _database.RecordEvent(null, "APPLICATION_CLOSED", "Hotspot Manager closed.");
-            }
-        }
-        catch { }
-        _trafficMonitor?.Dispose();
-        _trafficMonitor = null;
+        CleanupForExit();
         base.OnClosed(e);
     }
 }
