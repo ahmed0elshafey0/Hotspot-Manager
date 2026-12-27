@@ -7,6 +7,39 @@ using HotspotManager;
 
 internal static class ViewChecks
 {
+    private static void CheckTables(MainWindow window)
+    {
+        string[] names = ["HomeConnectedDevicesGrid", "DevicesGrid", "AllDevicesGrid", "SessionsReportGrid",
+            "EventsReportGrid", "SiteVisitsReportGrid", "QuotaAlertsReportGrid", "UsageByDeviceReportGrid",
+            "TopDomainsReportGrid", "WebsiteBlockRulesGrid"];
+        int count = 0;
+        foreach (var name in names)
+        {
+            var table = (DataGrid)window.FindName(name);
+            var header = new System.Windows.Controls.Primitives.DataGridColumnHeader { Style = table.ColumnHeaderStyle };
+            if (header.HorizontalContentAlignment != HorizontalAlignment.Center ||
+                header.VerticalContentAlignment != VerticalAlignment.Center)
+                throw new InvalidOperationException(name + " header alignment");
+            foreach (var column in table.Columns.OfType<DataGridTextColumn>())
+            {
+                var text = new TextBlock { Style = column.ElementStyle };
+                if (text.TextAlignment != TextAlignment.Center || text.VerticalAlignment != VerticalAlignment.Center)
+                    throw new InvalidOperationException(name + " alignment: " + column.Header);
+                count++;
+            }
+            foreach (var column in table.Columns.OfType<DataGridTemplateColumn>())
+            {
+                var root = (FrameworkElement)column.CellTemplate.LoadContent();
+                var centered = root is TextBlock label ? label.TextAlignment == TextAlignment.Center :
+                    root.HorizontalAlignment == HorizontalAlignment.Center;
+                if (!centered || root.VerticalAlignment != VerticalAlignment.Center)
+                    throw new InvalidOperationException(name + " template alignment: " + column.Header);
+                count++;
+            }
+        }
+        Console.WriteLine($"Alignment passed for {count} columns in {names.Length} tables");
+    }
+
     [STAThread]
     public static void Main()
     {
@@ -23,6 +56,18 @@ internal static class ViewChecks
         foreach (var mode in new[] { "Dark", "Light" })
         {
             if (mode == "Light") theme.GetMethod("Toggle").Invoke(null, null);
+            CheckTables(window);
+            if (mode == "Dark")
+            {
+                string[] allowed = ["#FF222831", "#FF393E46", "#FF948979", "#FFDFD0B8", "#FFFFFFFF", "#FF000000"];
+                foreach (var key in app.Resources.Keys.OfType<string>().Where(k => k.EndsWith("Brush")))
+                {
+                    var hex = ((SolidColorBrush)app.Resources[key]).Color.ToString();
+                    if (key is "NegativeBrush" or "CautionBrush" ? hex != "#FFAE445A" : !allowed.Contains(hex))
+                        throw new InvalidOperationException($"Unexpected dark brush {key} {hex}");
+                }
+                Console.WriteLine("Dark palette passed");
+            }
             foreach (var (width, height) in new[] { (1366, 768), (1000, 620) })
             {
                 window.Width = width;

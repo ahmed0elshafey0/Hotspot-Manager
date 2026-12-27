@@ -204,6 +204,12 @@ public partial class MainWindow : Window
         _ = RefreshWebsiteBlockRulesAsync();
     }
 
+    private void CenterAdapterColumn(object sender, DataGridAutoGeneratingColumnEventArgs e)
+    {
+        if (e.Column is DataGridTextColumn column)
+            column.ElementStyle = (Style)FindResource("CenteredCellTextStyle");
+    }
+
     private void ToggleTheme_Click(object sender, RoutedEventArgs e)
     {
         try { ThemeService.Toggle(); }
@@ -1150,7 +1156,7 @@ public partial class MainWindow : Window
         {
             button.Background = ThemeService.Brush(active ? "NegativeBrush" : "RaisedBrush");
             button.BorderBrush = ThemeService.Brush(active ? "NegativeBrush" : "EdgeBrush");
-            button.Foreground = ThemeService.Brush(active ? "OnFillBrush" : "DisabledBrush");
+            button.Foreground = ThemeService.Brush(active ? "OnRedBrush" : "DisabledBrush");
         }
         StyleStopButton(StopHotspotButton, wifiHotspotActive);
         StyleStopButton(StopEthernetSharingButton, _ethernetSharingActive);
