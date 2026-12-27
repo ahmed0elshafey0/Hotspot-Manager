@@ -32,8 +32,8 @@ jobs:
           $tag = "v$version"
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
-          gh release view $tag --json url 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          $releases = gh release list --json tagName --limit 100 | ConvertFrom-Json
+          if ($releases.tagName -contains $tag) {
             "exists=true" >> $env:GITHUB_OUTPUT
             Write-Host "Release $tag already exists; no duplicate release will be published."
           } else { "exists=false" >> $env:GITHUB_OUTPUT }
