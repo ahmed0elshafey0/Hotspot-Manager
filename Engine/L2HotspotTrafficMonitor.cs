@@ -47,6 +47,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     public event EventHandler<DeviceQuotaExceededEventArgs>? DeviceQuotaReached;
     public event EventHandler<SiteVisitDetectedEventArgs>? SiteVisitDetected;
+    private readonly AppDnsTracker _appDns = new();
+    internal event Action<string, IPAddress[]>? AppResolved;
     public event EventHandler? TotalQuotaReached;
 
     public string? CaptureAdapterId { get; private set; }
@@ -166,6 +168,10 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             // Website policy failures must not tear down capture or the rate limiter.
             lock (_websiteAddressesGate)
                 if (_blockedWebsiteAddresses.Length > 0) _blocker!.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
+            var nics = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up);
+            _appDns.SetResolvers(nics.SelectMany(n => n.GetIPProperties().DnsAddresses)
+                .Concat(nics.Where(n => n.Id.Equals(CaptureAdapterId, StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(a => a.Address))));
             _device = pcapDevice;
             _device.OnPacketArrival += Device_OnPacketArrival;
             _device.Open();
@@ -352,6 +358,9 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                     ApplyPolicy(runtime);
                 return;
             }
+
+            if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient) is { } answer)
+                AppResolved?.Invoke(answer.Host, answer.Addresses);
 
             // Per-client bandwidth is enforced with short directional WFP policer windows.
             // These are packet-drop limits (not queue-based shaping), so some protocols may retransmit.

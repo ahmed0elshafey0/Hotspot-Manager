@@ -34,6 +34,32 @@ namespace HotspotManager;
 
 public partial class MainWindow : Window
 {
+    private void ClearDeviceVisits_Click(object sender, RoutedEventArgs e)
+    {
+        if (SiteVisitsReportGrid.SelectedItem is SiteVisitReportRow row && !string.IsNullOrWhiteSpace(row.MacAddress))
+            ClearVisitHistory(row.MacAddress);
+        else if (!string.IsNullOrWhiteSpace(GetReportDeviceFilterMac()))
+            ClearVisitHistory(GetReportDeviceFilterMac());
+        else ThemedMessageDialog.Show("Select a visit or filter by a device first.", "Site visits", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void ClearAllVisits_Click(object sender, RoutedEventArgs e) => ClearVisitHistory(null);
+
+    private void ClearVisitHistory(string? mac)
+    {
+        if (!_databaseReady) return;
+        var scope = mac == null ? "ALL devices" : mac;
+        if (ThemedMessageDialog.Show($"Permanently delete all recorded site visits for {scope}, including dates outside the current filters? Devices and quotas will be kept.",
+            "Clear browsing history", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            _database.ClearSiteVisits(mac);
+            RefreshReportsData();
+            UpdateHomeDashboard();
+        }
+        catch (Exception ex) { ThemedMessageDialog.Show(ex.Message, "Could not clear visits", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
     private void RefreshReports_Click(object sender, RoutedEventArgs e) => RefreshReportsData();
 
     private void RefreshReportsData()

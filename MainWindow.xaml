@@ -69,25 +69,22 @@
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
-                            <ToggleButton x:Name="DropDownToggle" Grid.Column="1" Focusable="False"
+                            <ToggleButton x:Name="DropDownToggle" Focusable="False"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                           ClickMode="Press" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource LinkBrush}"
                                           BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="0"
-                                          HorizontalAlignment="Right" Width="30" Margin="1">
+                                          HorizontalAlignment="Stretch" Margin="1">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="ArrowButtonBorder" Background="{DynamicResource SelectedBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="0" CornerRadius="0,8,8,0">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Border x:Name="ArrowButtonBorder" Background="Transparent" CornerRadius="8">
+                                            <ContentPresenter HorizontalAlignment="Right" Margin="0,0,10,0" VerticalAlignment="Center"/>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ArrowButtonBorder" Property="Background" Value="{DynamicResource RaisedBrush}"/>
                                             </Trigger>
                                             <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="ArrowButtonBorder" Property="Background" Value="{DynamicResource SelectedBrush}"/>
                                             </Trigger>
                                             <Trigger Property="IsEnabled" Value="False">
-                                                <Setter TargetName="ArrowButtonBorder" Property="Background" Value="{DynamicResource PageBrush}"/>
                                                 <Setter TargetName="ArrowButtonBorder" Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
                                                 <Setter Property="Foreground" Value="{DynamicResource DisabledBrush}"/>
                                                 <Setter TargetName="ArrowButtonBorder" Property="Opacity" Value="1"/>
@@ -922,6 +919,8 @@
                         <TextBlock x:Name="ManagementDeviceCountText" Text="0 devices" Foreground="{DynamicResource WarningBrush}" Margin="12,3,0,0" ToolTip="New devices start with Internet OFF until you approve them." VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Export" Click="ExportDevices_Click" ToolTip="Save all devices, quotas and usage to JSON" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                        <Button Content="Import" Click="ImportDevices_Click" ToolTip="Merge devices and quotas from a backup" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
                         <Button Content="Refresh" Click="RefreshManagementDevices_Click" Padding="12,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
                         <Button Content="Delete selected" Click="DeleteSelectedDevice_Click" Padding="12,7" Background="{DynamicResource CautionBrush}" Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource CautionBrush}" Margin="0,0,8,0" ToolTip="Delete the selected device record and its saved per-device quota/usage history"/>
                         <Button Content="Clear all" Click="DeleteAllDevices_Click" Padding="12,7" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}" ToolTip="Delete all saved device records and per-device policies"/>
@@ -1134,7 +1133,11 @@
                 </TabItem>
                 <TabItem Header="Site visits" Style="{StaticResource HeaderTabItemStyle}">
                     <Grid Margin="0,8,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="Domain reports are based on observed DNS requests. HTTPS page paths and encrypted DNS requests are not available." Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Content="Clear all visits" Click="ClearAllVisits_Click" Padding="10,6" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}"/>
+                            <Button DockPanel.Dock="Right" Content="Clear device visits" Click="ClearDeviceVisits_Click" Padding="10,6" Margin="8,0" Background="{DynamicResource ResetBrush}" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock Text="Select a visit to clear that device’s DNS history. New visits will still be logged." VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
                         <DataGrid Grid.Row="1" x:Name="SiteVisitsReportGrid" Style="{StaticResource ReportDataGridStyle}">
                             <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Time" Binding="{Binding Timestamp}" MinWidth="34" Width="1.55*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Device" Binding="{Binding DeviceName}" MinWidth="34" Width="1.7*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="MAC" Binding="{Binding MacAddress}" MinWidth="34" Width="1.65*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Domain" Binding="{Binding Domain}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="Detection method" Binding="{Binding DetectionMethod}" MinWidth="34" Width="2.1*"/></DataGrid.Columns>
                         </DataGrid>

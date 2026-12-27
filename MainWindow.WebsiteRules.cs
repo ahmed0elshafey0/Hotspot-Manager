@@ -115,6 +115,17 @@ public partial class MainWindow : Window
     private readonly Dictionary<long, WebsiteAddressCache> _websiteCaches = new();
     private readonly SemaphoreSlim _websiteDnsSlots = new(8);
     private Action<string>? _observeWebsiteHost;
+    private Action<string, IPAddress[]>? _acceptAppDns;
+
+    private void AttachAppDns(L2HotspotTrafficMonitor monitor)
+    {
+        monitor.AppResolved += (host, answers) => Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_exitCleanupCompleted || monitor != _trafficMonitor || !_engineSettings.WebsiteFiltersEnabled) return;
+            try { _acceptAppDns?.Invoke(host, answers); }
+            catch (Exception ex) { WebsiteBlockStatusText.Text = "Could not apply DNS response. " + ex.Message; }
+        }));
+    }
 
     private async Task<IPAddress[]?> ResolveWebsiteHostAsync(string host, CancellationToken token)
     {
@@ -135,6 +146,7 @@ public partial class MainWindow : Window
     {
         if (!_databaseReady || _exitCleanupCompleted) return;
         _observeWebsiteHost = null;
+        _acceptAppDns = null;
         _websiteRefresh?.Cancel();
         using var refresh = new CancellationTokenSource();
         _websiteRefresh = refresh;
@@ -210,6 +222,20 @@ public partial class MainWindow : Window
                         _ = LearnAsync(rule.Id, host, Observe);
             }
             _observeWebsiteHost = Observe;
+            _acceptAppDns = (host, answers) =>
+            {
+                var changed = false;
+                foreach (var rule in rules.Where(r => r.IsEnabled && NetworkPolicy.MatchesAppHost(r.Domain, host)))
+                {
+                    var cache = _websiteCaches[rule.Id];
+                    cache.Remember(answers, DateTime.UtcNow);
+                    var current = cache.Current(DateTime.UtcNow);
+                    if (current.SetEquals(addresses[rule.Id])) continue;
+                    addresses[rule.Id] = current;
+                    changed = true;
+                }
+                if (changed) Publish(refreshing);
+            };
             await Task.WhenAll(rules.Where(r => r.IsEnabled).Select(async rule =>
             {
                 var results = await Task.WhenAll(NetworkPolicy.Hosts(rule.Domain)

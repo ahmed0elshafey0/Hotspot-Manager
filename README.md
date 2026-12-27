@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.19
+# Hotspot Manager 1.0.20
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -14,13 +14,19 @@ In Website rules, the **Enable website filters** switch pauses or resumes the en
 
 In About → Notifications, turn all optional pop-up notifications off or control quota warnings, device connections, available updates, and background reminders individually. The master switch preserves the individual choices, and all settings persist across restarts. Muting affects alerts only. Quota enforcement, device approval, reports, update checks, and important error dialogs continue to work.
 
+## Device backups and browsing history
+
+Devices → Export saves a plain JSON backup of device identities, permissions, bandwidth limits, quota cycles, usage and lifetime totals. Keep this file private. Stop sharing before importing a trusted backup. Matching MACs receive the saved policies and totals, other devices remain. Expired calendar cycles reset and session quotas restart with sharing. Passwords, site visits, global settings and historical reports are excluded.
+
+Reports → Site visits clears the entire DNS history of a selected device or all devices after confirmation, regardless of date filters. New visits continue to be recorded.
+
 ## Network controls
 
 New devices start with Internet OFF. WFP denies incoming unicast IPv4 and IPv6 frames on the sharing adapter by default. An approved MAC gets a higher-priority permit before Windows ICS translates addresses. Changing IP or missing address information in Windows no longer cancels approval. Broadcast DHCP requests, ARP and multicast neighbor discovery remain available. Website rules still apply at the forwarding layer. A randomized MAC that changes looks like a new device. MAC filtering cannot prevent impersonation. Verify access and blocking on a real Windows gateway with Npcap installed.
 
 In Devices, select a client and enter independent download and upload limits in Mbps. Use 0 to remove a limit. Packet capture and temporary Windows Filtering Platform filters implement a best-effort policer. Bursts, retransmissions and adapter timing affect throughput. This does not queue traffic or guarantee a precise speed.
 
-Website rules resolve the domain and its www counterpart. Use tiktok.com, facebook.com or linkedin.com for expanded app coverage. The app refreshes DNS every minute during monitoring and uses visible client DNS queries to resolve matching service subdomains with the PC's resolver. Recently resolved IPs remain in memory for up to ten minutes to cover rotation. Updates replace forwarding filters in one WFP transaction. Disabling a rule removes its contribution immediately. Shared addresses may affect other services, including Messenger. Encrypted DNS, VPNs, different client DNS answers and cached content can limit coverage. Test with fresh content on an approved device using only this gateway.
+Website rules resolve the domain and its www counterpart. Use tiktok.com, facebook.com or linkedin.com for expanded app coverage. The app refreshes DNS every minute during monitoring and uses visible client DNS queries to resolve matching service subdomains with the PC's resolver. For supported apps the monitor also matches visible UDP DNS answers to recent client questions on configured or recognized resolvers, following aliases and excluding local addresses. Recently resolved IPs remain in memory for up to ten minutes to cover rotation. Updates replace forwarding filters in one WFP transaction. Disabling a rule removes its contribution immediately. Shared addresses may affect other services, including Messenger. Encrypted DNS, VPNs, different client DNS answers and cached content can limit coverage. Test with fresh content on an approved device using only this gateway.
 
 ## Ethernet Sharing (ICS)
 

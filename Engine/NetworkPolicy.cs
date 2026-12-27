@@ -73,6 +73,11 @@ internal static class NetworkPolicy
                 "api16-normal-useast5.us.tiktokv.com", "api16-normal-alisg.tiktokv.com",
                 "api16-core-c-alisg.tiktokv.com",
                 "mon.tiktokv.com", "log.tiktokv.com", "www.tiktokv.com",
+                "api16-normal-c-useast1a.tiktokv.eu", "api16-normal-c-alisg.tiktokv.eu",
+                "api16-normal-c-alisg.musical.ly", "api16-normal-c-useast1a.musical.ly",
+                "api16-normal-c-useast2a.musical.ly", "api16-normal-c-useast1a.tiktokv.net",
+                "api16-normal-useast1a.tiktokv.com", "api16-normal-useast2a.tiktokv.com",
+                "api16-core-useast1a.tiktokv.com", "api16-core-alisg.tiktokv.com",
                 "v16m.tiktokcdn.com", "v19.tiktokcdn.com", "v16-webapp-prime.tiktok.com",
                 "v16-webapp.tiktok.com", "p16-sign.tiktokcdn.com", "p16-sign-va.tiktokcdn.com"
             ];
@@ -91,7 +96,7 @@ internal static class NetworkPolicy
         if (name.StartsWith("www.", StringComparison.Ordinal)) name = name[4..];
         return name switch
         {
-            "tiktok.com" or "m.tiktok.com" or "vm.tiktok.com" or "vt.tiktok.com" => "tiktok.com",
+            "tiktok.com" or "tiktokv.com" or "tiktokcdn.com" or "m.tiktok.com" or "vm.tiktok.com" or "vt.tiktok.com" => "tiktok.com",
             "linkedin.com" or "m.linkedin.com" or "mobile.linkedin.com" => "linkedin.com",
             "facebook.com" or "m.facebook.com" or "mobile.facebook.com" or "web.facebook.com" => "facebook.com",
             _ => ""
@@ -106,7 +111,10 @@ internal static class NetworkPolicy
         {
             "tiktok.com" => Under("tiktok.com") || Under("tiktokv.com") || Under("tiktokv.us") ||
                 Under("tiktokcdn.com") || Under("tiktokcdn-us.com") || Under("tiktokcdn-eu.com") ||
-                Under("tiktokcdn-in.com") || Under("tiktokrow-cdn.com"),
+                Under("tiktokcdn-in.com") || Under("tiktokrow-cdn.com") || Under("tiktokcdn-eu.net") ||
+                Under("tiktokcdn-us.net") || Under("tiktokv.eu") || Under("tiktokv.net") || Under("musical.ly") ||
+                Under("tiktokcdn.live") || Under("tiktokcdn.net") || Under("tiktokstatic.com") ||
+                Under("tiktoklive.com") || Under("tiktokcdn-us.org") || Under("tiktokcdn-eu.org"),
             "linkedin.com" => Under("linkedin.com") || Under("licdn.com"),
             "facebook.com" => Under("facebook.com") || Under("fbcdn.net") || Under("facebook.net"),
             _ => false

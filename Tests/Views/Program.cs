@@ -339,6 +339,8 @@ internal static class ViewChecks
                         var toggle = (System.Windows.Controls.Primitives.ToggleButton)combo.Template.FindName("DropDownToggle", combo);
                         toggle.ApplyTemplate();
                         var arrow = (Border)toggle.Template.FindName("ArrowButtonBorder", toggle);
+                        if (toggle.ActualWidth < combo.ActualWidth - 5 || !arrow.IsHitTestVisible)
+                            throw new InvalidOperationException(name + " must open across its full width");
                         if (arrow.CornerRadius.TopRight <= 0 || arrow.CornerRadius.BottomRight <= 0)
                             throw new InvalidOperationException(name + " square arrow edge");
                     }
@@ -426,6 +428,26 @@ internal static class ViewChecks
             throw new InvalidOperationException($"Resized column must allow horizontal scrolling: width={devices.ActualWidth} columns={devices.Columns.Sum(c => c.ActualWidth)} extent={scroller?.ExtentWidth} viewport={scroller?.ViewportWidth}");
         for (int i = 0; i < initialWidths.Length; i++) devices.Columns[i].Width = initialWidths[i];
         Console.WriteLine($"{rendered} WPF view checks passed");
+        var db = (DatabaseService)typeof(MainWindow).GetField("_database", flags).GetValue(window);
+        const string clientA = "02:00:00:00:10:01", clientB = "02:00:00:00:10:02";
+        var entry = new MainWindow.BackupEntry(clientA, "Phone", "Test", "192.168.1.9", "Unknown", "", 3,
+            true, 2.5, 1, 50, "MB", "Monthly", 12345, 50, 120, 12345, 12000, 345);
+        var backup = new MainWindow.DeviceBackup(1, DateTime.Today, [entry]);
+        var json = System.Text.Json.JsonSerializer.Serialize(backup);
+        db.EnsureHistoricalDevice(clientB);
+        window.RestoreDeviceBackup(MainWindow.ReadDeviceBackup(json));
+        window.RestoreDeviceBackup(MainWindow.ReadDeviceBackup(json));
+        var exported = window.CreateDeviceBackup().Devices;
+        if (!exported.Contains(entry) || !exported.Any(d => d.Mac == clientB))
+            throw new InvalidOperationException("Device policy round-trip or merge failed");
+        db.RecordSiteVisit(clientA, "one.example", DateTime.UtcNow);
+        db.RecordSiteVisit(clientB, "two.example", DateTime.UtcNow);
+        if (db.ClearSiteVisits(clientA) != 1 || !db.GetSiteVisitReports().Any(v => v.MacAddress == clientB))
+            throw new InvalidOperationException("Per-device visit deletion failed");
+        db.ClearSiteVisits(null);
+        if (db.GetSiteVisitReports().Count != 0 || !window.CreateDeviceBackup().Devices.Contains(entry))
+            throw new InvalidOperationException("Clearing visits must preserve devices");
+        Console.WriteLine("Device backups, quota merge and visit deletion passed");
         bool closed = false;
         bool exited = false;
         window.Closed += (_, _) => closed = true;

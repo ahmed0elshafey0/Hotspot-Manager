@@ -1021,6 +1021,7 @@ public partial class MainWindow : Window
                 _trafficMonitor.DeviceQuotaReached += TrafficMonitor_DeviceQuotaReached;
                 _trafficMonitor.TotalQuotaReached += TrafficMonitor_TotalQuotaReached;
                 _trafficMonitor.SiteVisitDetected += TrafficMonitor_SiteVisitDetected;
+                AttachAppDns(_trafficMonitor);
                 _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
                 _trafficMonitor.ResetSession();
                 _trafficMonitor.Start();
@@ -1624,6 +1625,7 @@ public partial class MainWindow : Window
                 _trafficMonitor.DeviceQuotaReached += TrafficMonitor_DeviceQuotaReached;
                 _trafficMonitor.TotalQuotaReached += TrafficMonitor_TotalQuotaReached;
                 _trafficMonitor.SiteVisitDetected += TrafficMonitor_SiteVisitDetected;
+                AttachAppDns(_trafficMonitor);
                 _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
                 _trafficMonitor.ResetSession();
                 // Give a newly enabled ICS route time to drop its previous IPv4 lease.
@@ -2844,7 +2846,7 @@ public partial class MainWindow : Window
         LifetimeUsageFooter.Text = $"Monthly usage · {FormatUsage(_quotaState.MonthlyUsedBytes)}";
     }
 
-    private void SaveQuotaState()
+    private void SaveQuotaState(bool strict = false)
     {
         try
         {
@@ -2853,7 +2855,7 @@ public partial class MainWindow : Window
             File.WriteAllText(temp, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(temp, _quotaStatePath, overwrite: true);
         }
-        catch (Exception ex) { QuotaStatusText.Text = $"Could not save quota settings: {ex.Message}"; }
+        catch (Exception ex) { if (strict) throw; QuotaStatusText.Text = $"Could not save quota settings: {ex.Message}"; }
     }
 
     private void CheckDeviceQuotaWarnings()

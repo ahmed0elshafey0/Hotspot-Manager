@@ -307,7 +307,30 @@ public sealed class TrafficEngine
         }
     }
 
-    private void SavePersistentState()
+    internal void MergeSnapshots(IEnumerable<DeviceTrafficSnapshot> changes, Action<Action> commit)
+    {
+        lock (_gate)
+        {
+            var original = _devices.ToArray();
+            var total = _lifetimeTotalBytes;
+            try
+            {
+                foreach (var snapshot in changes) _devices[snapshot.DeviceKey] = snapshot;
+                _lifetimeTotalBytes = _devices.Values.Aggregate(0L, (sum, d) => SaturatingAdd(sum, d.LifetimeTotalBytes));
+                commit(() => SavePersistentState(true));
+            }
+            catch
+            {
+                _devices.Clear();
+                foreach (var pair in original) _devices[pair.Key] = pair.Value;
+                _lifetimeTotalBytes = total;
+                SavePersistentState(true);
+                throw;
+            }
+        }
+    }
+
+    private void SavePersistentState(bool strict = false)
     {
         try
         {
@@ -336,6 +359,7 @@ public sealed class TrafficEngine
         }
         catch (Exception ex)
         {
+            if (strict) throw;
             System.Diagnostics.Trace.TraceError($"Unable to save traffic state: {ex}");
         }
     }

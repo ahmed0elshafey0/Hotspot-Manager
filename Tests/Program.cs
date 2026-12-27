@@ -235,6 +235,42 @@ Check(appCache.Observe("tiktok.com", "regional.tiktokv.com", cacheTime) &&
     !appCache.Observe("tiktok.com", "regional.tiktokv.com", cacheTime) &&
     !appCache.Observe("tiktok.com", "unrelated.example", cacheTime), "Limit repeated app lookups");
 Console.WriteLine("App domain coverage and DNS rotation checks passed");
+static byte[] DnsPacket(bool reply)
+{
+    byte[] question = [3,97,112,105,7,116,105,107,116,111,107,118,3,99,111,109,0,0,1,0,1];
+    byte[] record = [192,12,0,1,0,1,0,0,0,30,0,4,192,0,2,87];
+    var packet = new byte[40 + question.Length + (reply ? record.Length : 0)];
+    packet[0] = 69;
+    packet[9] = 17;
+    packet[reply ? 12 : 16] = 8;
+    packet[reply ? 13 : 17] = 8;
+    packet[reply ? 14 : 18] = 8;
+    packet[reply ? 15 : 19] = 8;
+    packet[reply ? 16 : 12] = 10;
+    packet[reply ? 21 : 23] = 53;
+    packet[reply ? 22 : 20] = 123;
+    packet[25] = (byte)(packet.Length - 20);
+    packet[28] = 88;
+    packet[30] = reply ? (byte)129 : (byte)1;
+    packet[33] = 1;
+    packet[35] = reply ? (byte)1 : (byte)0;
+    question.CopyTo(packet, 40);
+    if (reply) record.CopyTo(packet, 40 + question.Length);
+    return packet;
+}
+var tracker = new AppDnsTracker();
+tracker.SetResolvers([]);
+var replyPacket = DnsPacket(true);
+Check(tracker.Observe(replyPacket, 0, "client", false) == null, "Ignore unsolicited answers");
+tracker.Observe(DnsPacket(false), 0, "client", true);
+Check(tracker.Observe(replyPacket, 0, "other", false) == null, "Isolate client answers");
+var learned = tracker.Observe(replyPacket, 0, "client", false);
+Check(learned?.Host == "api.tiktokv.com" && learned.Value.Addresses.Single().ToString() == "192.0.2.87", "Use client DNS answer");
+Check(tracker.Observe(replyPacket, 0, "client", false) == null, "No replay");
+Check(!AppDnsTracker.PublicDestination(IPAddress.Parse("192.168.1.160")), "Exclude LAN gateway");
+for (int size = 0; size < replyPacket.Length; size++)
+    Check(tracker.Observe(replyPacket[..size], 0, "client", false) == null, "Ignore truncated UDP DNS");
+Console.WriteLine("Client DNS correlation passed");
 var supplemented = NetworkPolicy.SupplementIPv4(["fe80::1"], ["192.168.137.20"]);
 Check(supplemented.SequenceEqual(new[] { "192.168.137.20", "fe80::1" }), "Supplement display IP");
 Check(NetworkPolicy.SupplementIPv4(["192.168.137.11"], ["192.168.137.20"]).Single() == "192.168.137.11",

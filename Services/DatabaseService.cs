@@ -479,6 +479,43 @@ public sealed class DatabaseService
         command.ExecuteNonQuery();
     }
 
+    public int ClearSiteVisits(string? mac)
+    {
+        using var connection = Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = mac == null ? "DELETE FROM SiteVisits;" : "DELETE FROM SiteVisits WHERE DeviceMac = $mac COLLATE NOCASE;";
+        if (mac != null) cmd.Parameters.AddWithValue("$mac", mac);
+        return cmd.ExecuteNonQuery();
+    }
+
+    public void MergeDeviceRecords(IEnumerable<DeviceRow> devices, Action savePolicies)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            INSERT INTO Devices(DeviceId, MacAddress, DisplayName, DetectedName, IpAddress, FirstSeenUtc, LastSeenUtc, ConnectionCount)
+            VALUES($mac,$mac,$alias,$name,$ip,$first,$last,$count)
+            ON CONFLICT(MacAddress) DO UPDATE SET DisplayName=excluded.DisplayName,
+                DetectedName=excluded.DetectedName, ConnectionCount=MAX(Devices.ConnectionCount,excluded.ConnectionCount);
+            """;
+        foreach (var d in devices)
+        {
+            cmd.Parameters.Clear();
+            cmd.Parameters.AddWithValue("$mac", d.MacAddress);
+            cmd.Parameters.AddWithValue("$alias", d.UserAlias);
+            cmd.Parameters.AddWithValue("$name", d.DetectedName);
+            cmd.Parameters.AddWithValue("$ip", d.IpAddress);
+            cmd.Parameters.AddWithValue("$first", d.FirstSeenUtc);
+            cmd.Parameters.AddWithValue("$last", d.LastSeenUtc);
+            cmd.Parameters.AddWithValue("$count", d.ConnectionCount);
+            cmd.ExecuteNonQuery();
+        }
+        savePolicies();
+        transaction.Commit();
+    }
+
     public void RecordSiteVisit(string mac, string domain, DateTime timestampUtc, string method = "DNS query (best effort)")
     {
         if (string.IsNullOrWhiteSpace(mac) || string.IsNullOrWhiteSpace(domain)) return;
