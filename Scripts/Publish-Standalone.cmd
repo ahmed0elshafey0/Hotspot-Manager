@@ -24,6 +24,10 @@ dotnet publish HotspotManager.csproj -c Release -r win-x64 --self-contained true
 if errorlevel 1 exit /b 1
 
 echo.
+if "%GITHUB_ACTIONS%"=="true" (
+  pwsh -NoProfile -File Scripts\Prepare-Filters.ps1
+  if errorlevel 1 exit /b 1
+)
 echo Standalone publish completed: publish\win-x64\HotspotManager.exe
 echo The published app includes the .NET runtime.
 echo Per-device traffic metering requires Npcap via SharpPcap.
