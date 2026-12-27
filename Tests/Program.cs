@@ -34,3 +34,29 @@ try
     Console.WriteLine("Traffic checks passed");
 }
 finally { folder.Delete(true); }
+
+var bucket = new RateBudget();
+bucket.Configure(100000, 0);
+Check(!bucket.Observe(0, 15000) && bucket.Blocked, "Burst budget");
+bucket.Configure(100000, 25);
+Check(bucket.Observe(50, 1000) && bucket.Blocked, "Refresh must not clear debt");
+Check(!bucket.Observe(125, 0) && !bucket.Blocked, "Idle reopening");
+bucket.Configure(0, 126);
+Check(!bucket.Observe(127, int.MaxValue) && !bucket.Blocked, "Unlimited");
+bucket.Configure(1250, 0);
+Check(!bucket.Observe(0, 1600) && bucket.Blocked && bucket.Observe(200, 0), "Low rates");
+Check(NetworkPolicy.TryRate("1,5", out var mbps) && mbps == 1.5m && !NetworkPolicy.TryRate("1,2.3", out _), "Decimal rates");
+Check(NetworkPolicy.Hosts("www.example.org").SequenceEqual(NetworkPolicy.Hosts("example.org")), "Domain variants");
+if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP") == "1")
+{
+    // Documentation-only destinations on an unused interface. No live client traffic.
+    using var wfp = new WfpMacBlockManager(2147483646);
+    wfp.Start();
+    const string mac = "02:00:00:00:00:99";
+    wfp.SetBlocked(mac, true, false);
+    wfp.SetBlocked(mac, false, true);
+    wfp.SetBlocked(mac, false, false);
+    wfp.SetBlockedWebsiteAddresses([System.Net.IPAddress.Parse("192.0.2.1"), System.Net.IPAddress.Parse("2001:db8::1")]);
+    wfp.SetBlockedWebsiteAddresses([]);
+    Console.WriteLine("Windows filter registration and cleanup passed");
+}

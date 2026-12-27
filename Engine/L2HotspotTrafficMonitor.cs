@@ -64,11 +64,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public long UploadBytes => Interlocked.Read(ref _uploadBytes);
     public long BlockedClientCount => Interlocked.Read(ref _blockedClientCount);
 
-    /// <summary>Updates best-effort IPv4 destination blocks for traffic forwarded from hotspot clients.</summary>
+    /// <summary>Updates best-effort IP destination blocks for traffic forwarded from hotspot clients.</summary>
     public void SetBlockedWebsiteAddresses(IEnumerable<IPAddress> addresses)
     {
         var normalized = addresses
-            .Where(address => address.AddressFamily == AddressFamily.InterNetwork)
+            .Where(NetworkPolicy.Usable)
             .Distinct()
             .ToArray();
         lock (_websiteAddressesGate)
@@ -93,13 +93,15 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         {
             _blocker = new WfpMacBlockManager(_interfaceIndex);
             _blocker.Start();
-            lock (_websiteAddressesGate) _blocker.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
+            // Website policy failures must not tear down capture or the rate limiter.
+            lock (_websiteAddressesGate)
+                if (_blockedWebsiteAddresses.Length > 0) _blocker.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
             _device = pcapDevice;
             _device.OnPacketArrival += Device_OnPacketArrival;
             _device.Open();
             _stopRequested = false;
             _device.StartCapture();
-            _bandwidthTimer = new Timer(BandwidthTimerTick, null, 100, 100);
+            _bandwidthTimer = new Timer(BandwidthTimerTick, null, 25, 25);
             Volatile.Write(ref _running, 1);
             _failureMessage = null;
             _enforcementError = null;
@@ -143,18 +145,15 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes, quotaPeriodUsedBytes);
         var newDownloadLimit = RateToBytesPerSecond(downloadLimitMbps);
         var newUploadLimit = RateToBytesPerSecond(uploadLimitMbps);
-        var oldDownloadLimit = Interlocked.Exchange(ref runtime.DownloadLimitBytesPerSecond, newDownloadLimit);
-        var oldUploadLimit = Interlocked.Exchange(ref runtime.UploadLimitBytesPerSecond, newUploadLimit);
-        if (oldDownloadLimit != newDownloadLimit || oldUploadLimit != newUploadLimit)
+        lock (runtime.BandwidthGate)
         {
-            lock (runtime.BandwidthGate)
-            {
-                runtime.WindowStartMs = Environment.TickCount64;
-                runtime.WindowDownloadBytes = 0;
-                runtime.WindowUploadBytes = 0;
-                Volatile.Write(ref runtime.DownloadRateBlocked, 0);
-                Volatile.Write(ref runtime.UploadRateBlocked, 0);
-            }
+            var now = Environment.TickCount64;
+            runtime.Down.Configure(newDownloadLimit, now);
+            runtime.Up.Configure(newUploadLimit, now);
+            Interlocked.Exchange(ref runtime.DownloadLimitBytesPerSecond, newDownloadLimit);
+            Interlocked.Exchange(ref runtime.UploadLimitBytesPerSecond, newUploadLimit);
+            Volatile.Write(ref runtime.DownloadRateBlocked, runtime.Down.Blocked ? 1 : 0);
+            Volatile.Write(ref runtime.UploadRateBlocked, runtime.Up.Blocked ? 1 : 0);
         }
         Interlocked.Exchange(ref runtime.QuotaNotified, 0);
         Volatile.Write(ref runtime.PolicyAttemptFailed, 0); // retry a previous WFP failure after an explicit policy sync
@@ -272,7 +271,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             // These are packet-drop limits (not queue-based shaping), so some protocols may retransmit.
             var packetBytes = data.Length;
             var isUpload = sourceIsClient;
-            if (TryPassBandwidthWindow(runtime, isUpload, packetBytes)) return;
+            if (IsRateBlocked(runtime, isUpload, packetBytes)) return;
 
             // Best-effort domain reporting: only plaintext DNS queries visible in captured client frames.
             // HTTPS URLs, DoH/DoT and domains cached by the device cannot be reliably observed here.
@@ -343,12 +342,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         var blocker = _blocker;
         if (blocker == null) return;
-        var shouldBlock = ShouldBlock(runtime);
-        // Client upload frames arrive at the hotspot adapter; download frames leave it.
-        var blockInbound = shouldBlock || Volatile.Read(ref runtime.UploadRateBlocked) == 1;
-        var blockOutbound = shouldBlock || Volatile.Read(ref runtime.DownloadRateBlocked) == 1;
         lock (_policyGate)
         {
+            var shouldBlock = ShouldBlock(runtime);
+            var blockInbound = shouldBlock || Volatile.Read(ref runtime.UploadRateBlocked) == 1;
+            var blockOutbound = shouldBlock || Volatile.Read(ref runtime.DownloadRateBlocked) == 1;
             try
             {
                 blocker.SetBlocked(runtime.MacAddress, blockInbound, blockOutbound);
@@ -373,92 +371,47 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         return (long)Math.Clamp(mbps * 1_000_000d / 8d, 1d, long.MaxValue / 4d);
     }
 
-    /// <summary>
-    /// Applies a one-second per-direction byte budget. When the budget is exhausted,
-    /// WFP blocks that direction until the next one-second window. Zero means unlimited.
-    /// This is a best-effort packet policer rather than a queueing shaper.
-    /// </summary>
-    private bool TryPassBandwidthWindow(ClientRuntime runtime, bool isUpload, int packetBytes)
+    private bool IsRateBlocked(ClientRuntime runtime, bool isUpload, int packetBytes)
     {
-        // Avoid locking the per-device window on every packet when no caps are configured.
-        if (Interlocked.Read(ref runtime.DownloadLimitBytesPerSecond) <= 0 &&
-            Interlocked.Read(ref runtime.UploadLimitBytesPerSecond) <= 0 &&
-            Volatile.Read(ref runtime.DownloadRateBlocked) == 0 &&
-            Volatile.Read(ref runtime.UploadRateBlocked) == 0)
-            return false;
-
-        var changed = false;
-        var drop = false;
+        if ((isUpload ? Interlocked.Read(ref runtime.UploadLimitBytesPerSecond)
+                      : Interlocked.Read(ref runtime.DownloadLimitBytesPerSecond)) == 0) return false;
+        bool changed, skip;
         lock (runtime.BandwidthGate)
         {
-            var now = Environment.TickCount64;
-            if (now - runtime.WindowStartMs >= 1000)
-            {
-                runtime.WindowStartMs = now;
-                runtime.WindowDownloadBytes = 0;
-                runtime.WindowUploadBytes = 0;
-                if (runtime.DownloadRateBlocked != 0 || runtime.UploadRateBlocked != 0)
-                {
-                    Volatile.Write(ref runtime.DownloadRateBlocked, 0);
-                    Volatile.Write(ref runtime.UploadRateBlocked, 0);
-                    changed = true;
-                }
-            }
-
-            var limit = isUpload ? Interlocked.Read(ref runtime.UploadLimitBytesPerSecond)
-                                 : Interlocked.Read(ref runtime.DownloadLimitBytesPerSecond);
-            var blocked = isUpload ? runtime.UploadRateBlocked : runtime.DownloadRateBlocked;
-            if (blocked != 0)
-            {
-                drop = true;
-            }
-            else if (limit > 0)
-            {
-                if (isUpload)
-                    runtime.WindowUploadBytes = SaturatingAdd(runtime.WindowUploadBytes, packetBytes);
-                else
-                    runtime.WindowDownloadBytes = SaturatingAdd(runtime.WindowDownloadBytes, packetBytes);
-
-                var used = isUpload ? runtime.WindowUploadBytes : runtime.WindowDownloadBytes;
-                if (used >= limit)
-                {
-                    if (isUpload) Volatile.Write(ref runtime.UploadRateBlocked, 1);
-                    else Volatile.Write(ref runtime.DownloadRateBlocked, 1);
-                    changed = true;
-                }
-            }
+            var budget = isUpload ? runtime.Up : runtime.Down;
+            var previous = budget.Blocked;
+            skip = budget.Observe(Environment.TickCount64, packetBytes);
+            changed = previous != budget.Blocked;
+            if (isUpload) Volatile.Write(ref runtime.UploadRateBlocked, budget.Blocked ? 1 : 0);
+            else Volatile.Write(ref runtime.DownloadRateBlocked, budget.Blocked ? 1 : 0);
         }
         if (changed) ApplyPolicy(runtime);
-        return drop;
+        return skip && Volatile.Read(ref runtime.PolicyAttemptFailed) == 0;
     }
 
     private void BandwidthTimerTick(object? state)
     {
         if (_stopRequested || !IsRunning) return;
-        var now = Environment.TickCount64;
-        foreach (var runtime in _runtimeByMac.Values)
+        foreach (var entry in _runtimeByMac)
         {
-            var changed = false;
+            var runtime = entry.Value;
+            if (Volatile.Read(ref runtime.DownloadRateBlocked) == 0 &&
+                Volatile.Read(ref runtime.UploadRateBlocked) == 0) continue;
+            bool changed;
             lock (runtime.BandwidthGate)
             {
-                if (now - runtime.WindowStartMs >= 1000)
-                {
-                    runtime.WindowStartMs = now;
-                    runtime.WindowDownloadBytes = 0;
-                    runtime.WindowUploadBytes = 0;
-                    if (runtime.DownloadRateBlocked != 0 || runtime.UploadRateBlocked != 0)
-                    {
-                        Volatile.Write(ref runtime.DownloadRateBlocked, 0);
-                        Volatile.Write(ref runtime.UploadRateBlocked, 0);
-                        changed = true;
-                    }
-                }
+                var now = Environment.TickCount64;
+                var down = runtime.Down.Blocked;
+                var up = runtime.Up.Blocked;
+                runtime.Down.Observe(now, 0);
+                runtime.Up.Observe(now, 0);
+                changed = down != runtime.Down.Blocked || up != runtime.Up.Blocked;
+                Volatile.Write(ref runtime.DownloadRateBlocked, runtime.Down.Blocked ? 1 : 0);
+                Volatile.Write(ref runtime.UploadRateBlocked, runtime.Up.Blocked ? 1 : 0);
             }
             if (changed) ApplyPolicy(runtime);
         }
     }
-
-    private static long SaturatingAdd(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;
 
     private void RefreshEnforcementError()
     {
@@ -693,9 +646,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         public long DownloadLimitBytesPerSecond;
         public long UploadLimitBytesPerSecond;
         public readonly object BandwidthGate = new();
-        public long WindowStartMs = Environment.TickCount64;
-        public long WindowDownloadBytes;
-        public long WindowUploadBytes;
+        public readonly RateBudget Down = new();
+        public readonly RateBudget Up = new();
         public int DownloadRateBlocked;
         public int UploadRateBlocked;
         public long SessionReceivedBytes;
@@ -729,11 +681,12 @@ internal sealed class WfpMacBlockManager : IDisposable
     private IntPtr _engine;
     private bool _started;
 
-    private static readonly Guid InboundEthernetLayer = new("effb7edb-0055-4f9a-a231-4ff8131ad191");
+    private static readonly Guid InboundEthernetLayer = new("effb7edb-0055-4f9a-a23a-4ff8131ad191");
     private static readonly Guid OutboundEthernetLayer = new("694673bc-d6db-4870-adee-0acdbdb7f4b2");
     private static readonly Guid MacRemoteAddressCondition = new("408f2ed4-3a70-4b4d-92a6-415ac20e2f12"); // FWPM_CONDITION_MAC_REMOTE_ADDRESS
     private static readonly Guid InterfaceIndexCondition = new("667fd755-d695-434a-8af5-d3835a1259bc");
-    private static readonly Guid IpForwardV4Layer = new("a82acc24-4ee1-4eeb-b465-fd1d7d2bc5e5"); // FWPM_LAYER_IPFORWARD_V4
+    private static readonly Guid IpForwardV6Layer = new("7b964818-19c7-493a-b71f-832c3684d28c");
+    private static readonly Guid IpForwardV4Layer = new("a82acc24-4ee1-4ee1-b465-fd1d25cb10a4"); // FWPM_LAYER_IPFORWARD_V4
     private static readonly Guid DestinationAddressCondition = new("2d79133b-b390-45c6-8699-acaceaafed33"); // FWPM_CONDITION_IP_DESTINATION_ADDRESS
     private static readonly Guid SourceInterfaceIndexCondition = new("2311334d-c92d-45bf-9496-edf447820e2d"); // FWPM_CONDITION_SOURCE_INTERFACE_INDEX
     // WFP sublayer keys must be unique across concurrently running instances.
@@ -791,10 +744,10 @@ internal sealed class WfpMacBlockManager : IDisposable
         }
     }
 
-    /// <summary>Blocks IPv4 destinations only for packets forwarded from the hotspot adapter. The rules are temporary WFP filters.</summary>
+    /// <summary>Blocks IP destinations only for packets forwarded from the hotspot adapter. The rules are temporary WFP filters.</summary>
     public void SetBlockedWebsiteAddresses(IEnumerable<IPAddress> addresses)
     {
-        var desired = addresses.Where(address => address.AddressFamily == AddressFamily.InterNetwork)
+        var desired = addresses.Where(NetworkPolicy.Usable)
             .Select(address => address.ToString())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -810,22 +763,26 @@ internal sealed class WfpMacBlockManager : IDisposable
                 _websiteFilterIds.Remove(existing);
             }
 
+            var errors = new List<string>();
             foreach (var ipText in desired)
             {
                 if (_websiteFilterIds.ContainsKey(ipText)) continue;
-                if (!IPAddress.TryParse(ipText, out var address) || address.AddressFamily != AddressFamily.InterNetwork) continue;
-                _websiteFilterIds[ipText] = AddWebsiteDestinationFilter(address);
+                if (!IPAddress.TryParse(ipText, out var address)) continue;
+                try { _websiteFilterIds[ipText] = AddWebsiteDestinationFilter(address); }
+                catch (Win32Exception ex) { errors.Add($"{ex.Message} (0x{ex.NativeErrorCode:X8})"); }
             }
+            if (errors.Count != 0) throw new InvalidOperationException($"{errors.Count} filter(s) failed. {errors[0]}");
         }
     }
 
     private ulong AddWebsiteDestinationFilter(IPAddress address)
     {
         var bytes = address.GetAddressBytes();
-        var maskPointer = Marshal.AllocHGlobal(Marshal.SizeOf<FwpV4AddressAndMask>());
+        var ipv6 = address.AddressFamily == AddressFamily.InterNetworkV6;
+        var maskPointer = Marshal.AllocHGlobal(ipv6 ? 16 : Marshal.SizeOf<FwpV4AddressAndMask>());
         var conditionArray = IntPtr.Zero;
         var name = Marshal.StringToHGlobalUni($"Hotspot Manager website block {address}");
-        var description = Marshal.StringToHGlobalUni("Block a resolved IPv4 destination for packets forwarded from the hotspot source interface.");
+        var description = Marshal.StringToHGlobalUni("Block a resolved IP destination for packets forwarded from the hotspot source interface.");
         try
         {
             var mask = new FwpV4AddressAndMask
@@ -833,7 +790,8 @@ internal sealed class WfpMacBlockManager : IDisposable
                 Address = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3],
                 Mask = uint.MaxValue
             };
-            Marshal.StructureToPtr(mask, maskPointer, false);
+            if (ipv6) Marshal.Copy(bytes, 0, maskPointer, 16);
+            else Marshal.StructureToPtr(mask, maskPointer, false);
             var conditions = new[]
             {
                 new FwpmFilterCondition0
@@ -846,7 +804,7 @@ internal sealed class WfpMacBlockManager : IDisposable
                 {
                     FieldKey = DestinationAddressCondition,
                     MatchType = 0,
-                    ConditionValue = new FwpConditionValue { Type = 256, Pointer = maskPointer } // FWP_V4_ADDR_MASK
+                    ConditionValue = new FwpConditionValue { Type = ipv6 ? 11u : 256u, Pointer = maskPointer } // FWP_BYTE_ARRAY16_TYPE or FWP_V4_ADDR_MASK
                 }
             };
             var size = Marshal.SizeOf<FwpmFilterCondition0>();
@@ -859,7 +817,7 @@ internal sealed class WfpMacBlockManager : IDisposable
                 FilterKey = Guid.NewGuid(),
                 DisplayData = new FwpmDisplayData0 { Name = name, Description = description },
                 Flags = 0x00000008, // FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT
-                LayerKey = IpForwardV4Layer,
+                LayerKey = ipv6 ? IpForwardV6Layer : IpForwardV4Layer,
                 SubLayerKey = _sublayerKey,
                 Weight = new FwpValue { Type = 0 }, // FWP_EMPTY
                 NumFilterConditions = (uint)conditions.Length,
@@ -1055,6 +1013,7 @@ internal sealed class WfpMacBlockManager : IDisposable
         public IntPtr FilterCondition;
         public FwpmAction0 Action;
         public ulong RawContext;
+        public ulong ContextUnionPadding; // native union also holds a 16-byte GUID
         public IntPtr Reserved;
         public ulong FilterId;
         public FwpValue EffectiveWeight;

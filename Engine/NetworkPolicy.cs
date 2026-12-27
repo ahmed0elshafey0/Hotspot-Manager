@@ -1,0 +1,60 @@
+using System.Globalization;
+using System.Net;
+
+namespace HotspotManager.Engine;
+
+// One bucket per direction. Captured frames cannot be queued: charge the entire
+// crossing frame and repay its debt before asking WFP to reopen that direction.
+internal sealed class RateBudget
+{
+    private long _rate, _last;
+    private double _credit;
+    private double Capacity => Math.Max(1536, _rate * 0.15);
+    public bool Blocked { get; private set; }
+
+    public void Configure(long bytesPerSecond, long now)
+    {
+        if (_rate == bytesPerSecond) return;
+        _rate = bytesPerSecond;
+        _last = now;
+        _credit = Capacity;
+        Blocked = false;
+    }
+
+    public bool Observe(long now, int bytes)
+    {
+        if (_rate == 0) return false;
+        if (now > _last)
+        {
+            _credit = Math.Min(Capacity, _credit + (now - _last) * (_rate / 1000d));
+            _last = now;
+        }
+        if (Blocked && _credit < Capacity * 0.8) return true;
+        _credit -= bytes;
+        Blocked = _credit <= 0;
+        return false;
+    }
+}
+
+internal static class NetworkPolicy
+{
+    public static bool TryRate(string input, out decimal value)
+    {
+        var normalized = input.Trim().Replace(',', '.').Replace('٫', '.');
+        return decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
+            && (value == 0 || value is >= 0.01m and <= 10000m);
+    }
+
+    public static string[] Hosts(string domain)
+    {
+        var root = domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase) && domain[4..].Contains('.')
+            ? domain[4..] : domain;
+        return [root, "www." + root];
+    }
+
+    public static bool Usable(IPAddress address) =>
+        !IPAddress.IsLoopback(address) && !address.Equals(IPAddress.Any) &&
+        !address.Equals(IPAddress.IPv6Any) && !address.IsIPv6Multicast &&
+        !address.IsIPv6LinkLocal && !address.Equals(IPAddress.Broadcast) &&
+        (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || address.GetAddressBytes()[0] < 224);
+}

@@ -98,89 +98,88 @@ public partial class MainWindow : Window
         return host;
     }
 
-    private async Task RefreshWebsiteBlockRulesAsync(bool applyToMonitor = true)
+    private async Task RefreshWebsiteBlockRulesAsync()
     {
-        if (!_databaseReady || _websiteBlockRefreshInProgress) return;
-        _websiteBlockRefreshInProgress = true;
+        if (!_databaseReady || _exitCleanupCompleted) return;
+        _websiteRefresh?.Cancel();
+        using var refresh = new CancellationTokenSource();
+        _websiteRefresh = refresh;
+        var token = refresh.Token;
         try
         {
             var rules = _database.GetWebsiteBlockRules();
-            string? filterApplyError = null;
-            var rows = new List<WebsiteBlockRuleDisplayRow>();
-            var allBlockedAddresses = new HashSet<IPAddress>();
-
-            foreach (var rule in rules)
+            var addresses = rules.ToDictionary(r => r.Id, r => ParseCached(r.ResolvedIpv4Addresses));
+            var partial = new HashSet<long>();
+            void Publish(bool pending)
             {
-                var resolved = ParseCachedIpv4(rule.ResolvedIpv4Addresses);
-                string status;
-                if (rule.IsEnabled)
+                token.ThrowIfCancellationRequested();
+                var targets = rules.Where(r => r.IsEnabled).SelectMany(r => addresses[r.Id]).Distinct().ToArray();
+                var active = _trafficMonitor?.IsRunning == true;
+                string? error = null;
+                if (active)
                 {
-                    try
-                    {
-                        var namesToResolve = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rule.Domain };
-                        if (!rule.Domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) namesToResolve.Add("www." + rule.Domain);
-                        var fresh = new HashSet<IPAddress>();
-                        foreach (var name in namesToResolve)
-                        {
-                            try
-                            {
-                                var addresses = await Dns.GetHostAddressesAsync(name);
-                                foreach (var address in addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork)) fresh.Add(address);
-                            }
-                            catch { /* retain cached addresses for this hostname when DNS temporarily fails */ }
-                        }
-                        if (fresh.Count > 0)
-                        {
-                            resolved = fresh;
-                            _database.UpdateWebsiteBlockRuleResolvedAddresses(rule.Id, resolved.Select(a => a.ToString()));
-                        }
-                        status = resolved.Count > 0 ? $"Enabled · {resolved.Count} IPv4 address(es)" : "Enabled · waiting for DNS";
-                    }
-                    catch
-                    {
-                        status = resolved.Count > 0 ? $"Enabled · cached {resolved.Count} IPv4" : "Enabled · unresolved";
-                    }
-                    foreach (var address in resolved) allBlockedAddresses.Add(address);
+                    try { _trafficMonitor!.SetBlockedWebsiteAddresses(targets); }
+                    catch (Exception ex) { error = ex.Message; }
                 }
-                else status = "Disabled";
-
-                rows.Add(new WebsiteBlockRuleDisplayRow
+                WebsiteBlockRulesGrid.ItemsSource = rules.Select(r => new WebsiteBlockRuleDisplayRow
                 {
-                    Id = rule.Id,
-                    Domain = rule.Domain,
-                    IsEnabled = rule.IsEnabled,
-                    ResolvedAddresses = resolved.Count == 0 ? "—" : string.Join(", ", resolved.Select(a => a.ToString()).OrderBy(a => a, StringComparer.Ordinal)),
-                    Status = status
-                });
+                    Id = r.Id, Domain = r.Domain, IsEnabled = r.IsEnabled,
+                    ResolvedAddresses = addresses[r.Id].Count == 0 ? "—" : string.Join(", ", addresses[r.Id].Select(ip => ip.ToString()).Order()),
+                    Status = !r.IsEnabled ? "Disabled" : pending ? "Resolving…" :
+                        addresses[r.Id].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
+                        error != null ? "Check filter status" : partial.Contains(r.Id) ? "Partial DNS / cached" : "Filters installed"
+                }).ToList();
+                WebsiteBlockStatusText.Text = error ?? $"{rules.Count} rules · {targets.Length} addresses · " +
+                    (pending ? "Refreshing DNS…" : active ? "Monitoring active" : "Waiting for traffic monitor");
             }
 
-            _resolvedBlockedWebsiteAddresses = allBlockedAddresses.ToArray();
-            WebsiteBlockRulesGrid.ItemsSource = rows;
-            if (applyToMonitor && _trafficMonitor != null)
+            // Remove disabled rules immediately, before asynchronous DNS completes.
+            Publish(true);
+            using var slots = new SemaphoreSlim(6);
+            async Task<IPAddress[]?> Resolve(string host)
             {
-                try { _trafficMonitor.SetBlockedWebsiteAddresses(_resolvedBlockedWebsiteAddresses); }
-                catch (Exception ex) { filterApplyError = ex.Message; }
+                await slots.WaitAsync(token);
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(4));
+                    return await Dns.GetHostAddressesAsync(host, timeout.Token);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+                catch (SocketException ex) when (ex.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData) { return []; }
+                catch (SocketException) { return null; }
+                finally { slots.Release(); }
             }
-
+            await Task.WhenAll(rules.Where(r => r.IsEnabled).Select(async rule =>
+            {
+                var results = await Task.WhenAll(NetworkPolicy.Hosts(rule.Domain).Select(Resolve));
+                token.ThrowIfCancellationRequested();
+                var fresh = results.SelectMany(x => x ?? Array.Empty<IPAddress>()).Where(NetworkPolicy.Usable).ToHashSet();
+                if (results.Any(x => x == null))
+                {
+                    partial.Add(rule.Id);
+                    fresh.UnionWith(addresses[rule.Id]);
+                }
+                if (!fresh.SetEquals(addresses[rule.Id]))
+                    _database.UpdateWebsiteBlockRuleResolvedAddresses(rule.Id, fresh.Select(ip => ip.ToString()));
+                addresses[rule.Id] = fresh;
+            }));
+            Publish(false);
             _lastWebsiteBlockRefreshUtc = DateTime.UtcNow;
-            var state = _trafficMonitor?.IsRunning == true ? "Traffic engine is running." : "Start the hotspot and traffic engine to enforce rules.";
-            WebsiteBlockStatusText.Text = rules.Count == 0
-                ? "No website rules yet. Add a domain above."
-                : $"{rules.Count} rule(s) saved · {allBlockedAddresses.Count} IPv4 address(es) resolved · {state} IP-based filtering is best-effort.{(filterApplyError is null ? string.Empty : " Filter update error: " + filterApplyError)}";
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            WebsiteBlockStatusText.Text = "Could not refresh website rules: " + ex.Message;
+            if (!token.IsCancellationRequested) WebsiteBlockStatusText.Text = "Could not refresh rules: " + ex.Message;
         }
-        finally { _websiteBlockRefreshInProgress = false; }
+        finally { if (ReferenceEquals(refresh, _websiteRefresh)) _websiteRefresh = null; }
     }
 
-    private static HashSet<IPAddress> ParseCachedIpv4(string? value)
+    private static HashSet<IPAddress> ParseCached(string? value)
     {
         var result = new HashSet<IPAddress>();
-        if (string.IsNullOrWhiteSpace(value)) return result;
-        foreach (var part in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            if (IPAddress.TryParse(part, out var address) && address.AddressFamily == AddressFamily.InterNetwork) result.Add(address);
+        foreach (var part in (value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (IPAddress.TryParse(part, out var ip) && NetworkPolicy.Usable(ip)) result.Add(ip);
         return result;
     }
 }
