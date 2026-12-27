@@ -2280,7 +2280,7 @@ public partial class MainWindow : Window
 
     private void UpdateMonthlyUsageFooter()
     {
-        LifetimeUsageFooter.Text = $"Monthly total usage (saved): {FormatUsage(_quotaState.MonthlyUsedBytes)}";
+        LifetimeUsageFooter.Text = $"Monthly usage · {FormatUsage(_quotaState.MonthlyUsedBytes)}";
     }
 
     private void SaveQuotaState()

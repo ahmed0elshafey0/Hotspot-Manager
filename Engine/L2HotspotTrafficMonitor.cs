@@ -681,7 +681,7 @@ internal sealed class WfpMacBlockManager : IDisposable
     private IntPtr _engine;
     private bool _started;
 
-    private static readonly Guid InboundEthernetLayer = new("effb7edb-0055-4f9a-a23a-4ff8131ad191");
+    private static readonly Guid InboundEthernetLayer = new("effb7edb-0055-4f9a-a231-4ff8131ad191");
     private static readonly Guid OutboundEthernetLayer = new("694673bc-d6db-4870-adee-0acdbdb7f4b2");
     private static readonly Guid MacRemoteAddressCondition = new("408f2ed4-3a70-4b4d-92a6-415ac20e2f12"); // FWPM_CONDITION_MAC_REMOTE_ADDRESS
     private static readonly Guid InterfaceIndexCondition = new("667fd755-d695-434a-8af5-d3835a1259bc");

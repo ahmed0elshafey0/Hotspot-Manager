@@ -298,12 +298,12 @@ public partial class MainWindow : Window
             var uploadH = plotHeight * row.UploadBytes / maxTotal;
             if (downloadH > 0)
             {
-                var downBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = downloadH, Fill = ThemeService.Brush("DownloadBrush"), ToolTip = $"{row.HourLabel} download: {FormatUsage(row.DownloadBytes)}" };
+                var downBar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = downloadH, Fill = ThemeService.Brush("DownloadBrush"), ToolTip = $"{row.HourLabel} download: {FormatUsage(row.DownloadBytes)}" };
                 Canvas.SetLeft(downBar, x); Canvas.SetTop(downBar, top + plotHeight - downloadH); UsageChartCanvas.Children.Add(downBar);
             }
             if (uploadH > 0)
             {
-                var upBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = uploadH, Fill = ThemeService.Brush("UploadBrush"), ToolTip = $"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}" };
+                var upBar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = uploadH, Fill = ThemeService.Brush("UploadBrush"), ToolTip = $"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}" };
                 Canvas.SetLeft(upBar, x); Canvas.SetTop(upBar, top + plotHeight - downloadH - uploadH); UsageChartCanvas.Children.Add(upBar);
             }
             if (i % 3 == 0 || i == rows.Count - 1)

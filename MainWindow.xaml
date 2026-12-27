@@ -110,6 +110,18 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="8,5"/>
             <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Input" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Input" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Background" Value="{DynamicResource PageBrush}"/>
@@ -203,7 +215,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="13" Padding="{TemplateBinding Padding}">
                             <ContentPresenter x:Name="ButtonContent" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -272,16 +284,29 @@
             <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
         </Style>
 
-        <Style x:Key="HeaderOnlyTabsStyle" TargetType="TabControl">
-            <Setter Property="Background" Value="{DynamicResource PageBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
+        <Style x:Key="NavItem" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="TabControl">
-                        <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Pill" Margin="0,3" CornerRadius="14" Background="Transparent" Padding="12,13">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" Width="22" FontSize="17" VerticalAlignment="Center"/>
+                                <ContentPresenter Margin="11,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pill" Property="Background" Value="{DynamicResource PageBrush}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource NavActiveBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NavInkBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Setter Property="Foreground" Value="{DynamicResource BodyBrush}"/>
         </Style>
         <Style x:Key="HeaderTabItemStyle" TargetType="TabItem">
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
@@ -292,7 +317,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="TabBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="{TemplateBinding Padding}" Margin="0,0,8,0">
+                        <Border x:Name="TabBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="{TemplateBinding Padding}" Margin="0,0,8,0">
                             <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -321,7 +346,8 @@
             <Setter Property="Background" Value="{DynamicResource PageBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
-            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="RowHeight" Value="36"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="RowBackground" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="AlternatingRowBackground" Value="{DynamicResource AlternateBrush}"/>
@@ -331,7 +357,7 @@
                         <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                         <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
-                        <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                        <Setter Property="BorderThickness" Value="0"/>
                         <Setter Property="FontWeight" Value="SemiBold"/>
                         <Setter Property="Padding" Value="8,7"/>
                     </Style>
@@ -354,86 +380,121 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Grid Margin="20">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <DockPanel Grid.Row="0" Margin="0,0,0,14" LastChildFill="False">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="42" Height="42" CornerRadius="13" Background="{DynamicResource IconSurfaceBrush}">
-                    <Image Source="Assets/mobile-hotspot.ico" Width="32" Height="32" Stretch="Uniform"
-                           RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Hotspot Manager"/>
-                </Border>
-                <TextBlock Text="Hotspot Manager" FontSize="21" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
-            <Button x:Name="ThemeButton" DockPanel.Dock="Right" Margin="10,0,0,0" Width="112" Height="36" Click="ToggleTheme_Click"
-                    ToolTip="Switch between light and dark mode">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="ThemeGlyph" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                    <TextBlock x:Name="ThemeLabel" FontWeight="SemiBold"/>
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Width="204" Background="{DynamicResource RailBrush}" CornerRadius="0,24,24,0" Padding="14,24,14,18">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" Margin="5,0,0,32">
+                    <Border Width="46" Height="46" CornerRadius="16" Background="{DynamicResource IconSurfaceBrush}">
+                        <Viewbox Margin="6" AutomationProperties.Name="Hotspot Manager">
+                            <Canvas Width="32" Height="32">
+                                <Path Stroke="{DynamicResource OnFillBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="M6.3,23.6 A13.5,13.5 0 1 1 25.7,23.6 M10,20 A8.4,8.4 0 1 1 22,20"/>
+                                <Path Fill="{DynamicResource OnFillBrush}" Data="M14.7,16 H17.3 V27 H21 A1.2,1.2 0 0 1 21,29.4 H11 A1.2,1.2 0 0 1 11,27 H14.7 Z"/>
+                                <Ellipse Canvas.Left="12.5" Canvas.Top="10.5" Width="7" Height="7" Fill="{DynamicResource OnFillBrush}"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+                    <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Hotspot" FontWeight="SemiBold" FontSize="19"/>
+                        <TextBlock Text="Manager" FontSize="15" Foreground="{DynamicResource BodyBrush}"/>
+                    </StackPanel>
                 </StackPanel>
-            </Button>
-            <TabControl x:Name="MainTabControl" DockPanel.Dock="Right" Height="40" Width="480" VerticalAlignment="Center"
-                        SelectedIndex="0" SelectionChanged="MainTabControl_SelectionChanged"
-                        Style="{StaticResource HeaderOnlyTabsStyle}">
-                <TabItem Header="Home" Style="{StaticResource HeaderTabItemStyle}"/>
-                <TabItem Header="Routing" Style="{StaticResource HeaderTabItemStyle}"/>
-                <TabItem Header="Devices" Style="{StaticResource HeaderTabItemStyle}"/>
-                <TabItem Header="Reports" Style="{StaticResource HeaderTabItemStyle}"/>
-                <TabItem Header="Website Blocking" Style="{StaticResource HeaderTabItemStyle}"/>
-            </TabControl>
-        </DockPanel>
+                <ListBox x:Name="MainTabControl" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                         ItemContainerStyle="{StaticResource NavItem}" FontSize="14" SelectedIndex="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="MainTabControl_SelectionChanged">
+                    <ListBoxItem Content="Overview" Tag="&#xE80F;"/>
+                    <ListBoxItem Content="Routing" Tag="&#xE701;"/>
+                    <ListBoxItem Content="Devices" Tag="&#xE772;"/>
+                    <ListBoxItem Content="Reports" Tag="&#xE9D2;"/>
+                    <ListBoxItem Content="Website rules" Tag="&#xEA18;"/>
+                </ListBox>
+                <Button x:Name="ThemeButton" Grid.Row="2" Click="ToggleTheme_Click" Padding="12,12" BorderThickness="0"
+                        Background="{DynamicResource PageBrush}" HorizontalContentAlignment="Left">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="ThemeGlyph" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="ThemeLabel" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+        <Grid Grid.Column="1" Margin="22,16,22,12">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,16" LastChildFill="False">
+                <TextBlock Text="{Binding SelectedItem.Content, ElementName=MainTabControl}" FontWeight="SemiBold" FontSize="27"/>
+                <Border DockPanel.Dock="Right" Background="{DynamicResource PanelBrush}" Padding="14,8" CornerRadius="16" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE839;" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="LifetimeUsageFooter" Text="Monthly usage" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+            </DockPanel>
         <Grid x:Name="HomeContentGrid" Grid.Row="1" Visibility="Visible">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
-                    <TextBlock Text="Network overview" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,16"/>
-                    <UniformGrid Columns="4" Rows="1" Margin="0,0,0,14">
-                        <Button Click="GoToDevices_Click" Margin="0,0,10,0" Padding="16" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" HorizontalContentAlignment="Stretch">
-                            <StackPanel><TextBlock Text="Connected devices" Foreground="{DynamicResource MutedBrush}" FontSize="12"/><TextBlock x:Name="HomeConnectedCountText" Text="0" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource LinkBrush}"/><TextBlock Text="Open device manager →" Foreground="{DynamicResource LinkBrush}"/></StackPanel>
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button Background="{DynamicResource HeroBrush}" Foreground="{DynamicResource HeroInkBrush}" Click="GoToRouting_Click" HorizontalContentAlignment="Stretch" BorderThickness="0" Padding="20,18" Margin="0,0,14,0">
+                            <Grid>
+                                <TextBlock Text="&#xE701;" FontSize="52" Opacity="0.18" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets"/>
+                                <StackPanel>
+                                    <TextBlock Text="Internet sharing" FontSize="13"/>
+                                    <TextBlock x:Name="HomeRoutingStatusText" FontWeight="SemiBold" FontSize="20" Margin="0,6,0,10" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Configure route  →"/>
+                                </StackPanel>
+                            </Grid>
                         </Button>
-                        <Button Click="GoToRouting_Click" Margin="0,0,10,0" Padding="16" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" HorizontalContentAlignment="Stretch">
-                            <StackPanel><TextBlock Text="Routing" Foreground="{DynamicResource MutedBrush}" FontSize="12"/><TextBlock x:Name="HomeRoutingStatusText" Text="Not configured" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" Margin="0,7,0,5"/><TextBlock Text="Configure source and output →" Foreground="{DynamicResource LinkBrush}"/></StackPanel>
+                        <Button Grid.Column="1" Click="GoToDevices_Click" Background="{DynamicResource PanelBrush}" HorizontalContentAlignment="Stretch" BorderThickness="0" Padding="18" Margin="0,0,14,0">
+                            <StackPanel>
+                                <TextBlock Text="Connected devices" Foreground="{DynamicResource BodyBrush}"/>
+                                <TextBlock x:Name="HomeConnectedCountText" FontWeight="SemiBold" FontSize="26" Margin="0,3,0,6"/>
+                                <TextBlock Text="Manage devices  →" Foreground="{DynamicResource LinkBrush}"/>
+                            </StackPanel>
                         </Button>
-                        <Button Click="GoToReports_Click" Margin="0,0,10,0" Padding="16" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" HorizontalContentAlignment="Stretch">
-                            <StackPanel><TextBlock Text="Reports &amp; analytics" Foreground="{DynamicResource MutedBrush}" FontSize="12"/><TextBlock Text="Usage &amp; events" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource VioletBrush}" Margin="0,7,0,5"/><TextBlock Text="Open reports and charts →" Foreground="{DynamicResource LinkBrush}"/></StackPanel>
+                        <Button Grid.Column="2" Click="GoToReports_Click" Background="{DynamicResource PanelBrush}" HorizontalContentAlignment="Stretch" BorderThickness="0" Padding="18">
+                            <StackPanel>
+                                <TextBlock Text="This month" Foreground="{DynamicResource BodyBrush}"/>
+                                <TextBlock x:Name="HomeMonthlyUsageText" FontSize="26" FontWeight="SemiBold" Margin="0,3,0,6"/>
+                                <TextBlock Text="View reports  →" Foreground="{DynamicResource LinkBrush}"/>
+                            </StackPanel>
                         </Button>
-                        <Button Click="GoToReports_Click" Padding="16" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" HorizontalContentAlignment="Stretch">
-                            <StackPanel><TextBlock Text="Monthly usage" Foreground="{DynamicResource MutedBrush}" FontSize="12"/><TextBlock x:Name="HomeMonthlyUsageText" Text="0 MB" FontSize="27" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}"/><TextBlock Text="View usage history →" Foreground="{DynamicResource LinkBrush}"/></StackPanel>
-                        </Button>
-                    </UniformGrid>
+                    </Grid>
                     <Grid Margin="0,0,0,14">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                        <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="19" Padding="16">
                             <Grid>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="220"/></Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="Daily usage (last 7 days)" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="168"/></Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="Usage · Last 7 days" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Rectangle Width="9" Height="9" Fill="{DynamicResource FocusBrush}" Margin="0,0,5,0"/><TextBlock Text="Download" Foreground="{DynamicResource BodyBrush}" FontSize="10"/></StackPanel>
-                                    <StackPanel Orientation="Horizontal"><Rectangle Width="9" Height="9" Fill="{DynamicResource SuccessBrush}" Margin="0,0,5,0"/><TextBlock Text="Upload" Foreground="{DynamicResource BodyBrush}" FontSize="10"/></StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Rectangle Width="9" Height="9" Fill="{DynamicResource DownloadBrush}" Margin="0,0,5,0"/><TextBlock Text="Download" Foreground="{DynamicResource BodyBrush}" FontSize="10"/></StackPanel>
+                                    <StackPanel Orientation="Horizontal"><Rectangle Width="9" Height="9" Fill="{DynamicResource UploadBrush}" Margin="0,0,5,0"/><TextBlock Text="Upload" Foreground="{DynamicResource BodyBrush}" FontSize="10"/></StackPanel>
                                 </StackPanel>
                                 <Grid Grid.Row="2">
-                                    <Canvas x:Name="HomeDailyUsageCanvas" Background="{DynamicResource PageBrush}" SizeChanged="HomeChartsCanvas_SizeChanged"/>
+                                    <Canvas x:Name="HomeDailyUsageCanvas" Background="{DynamicResource ChartSurfaceBrush}" SizeChanged="HomeChartsCanvas_SizeChanged"/>
                                     <TextBlock x:Name="HomeDailyUsageEmptyText" Text="Daily usage samples will appear after traffic is recorded." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
                                 </Grid>
                             </Grid>
                         </Border>
-                        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="19" Padding="16">
                             <Grid>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="220"/></Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="Traffic by device (last 24 hours)" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="168"/></Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="Device activity · Last 24 hours" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <WrapPanel x:Name="HomeDeviceTrafficLegend" Grid.Row="1" Margin="0,0,0,6"/>
                                 <Grid Grid.Row="2">
-                                    <Canvas x:Name="HomeDeviceTrafficCanvas" Background="{DynamicResource PageBrush}" SizeChanged="HomeChartsCanvas_SizeChanged"/>
+                                    <Canvas x:Name="HomeDeviceTrafficCanvas" Background="{DynamicResource ChartSurfaceBrush}" SizeChanged="HomeChartsCanvas_SizeChanged"/>
                                     <TextBlock x:Name="HomeDeviceTrafficEmptyText" Text="Per-device traffic samples will appear after the meter records usage." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
                                 </Grid>
                             </Grid>
                         </Border>
                     </Grid>
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.65*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="19" Padding="16">
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="150"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                 <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                                    <TextBlock Text="Connected devices" FontSize="18" FontWeight="Bold"/>
+                                    <TextBlock Text="Connected devices" FontSize="18" FontWeight="SemiBold"/>
                                     <Button DockPanel.Dock="Right" Content="Manage all →" Click="GoToDevices_Click" Padding="10,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                 </DockPanel>
                                 <Grid Grid.Row="1">
@@ -471,7 +532,7 @@
                         </Border>
                         <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="18">
                             <StackPanel>
-                                <TextBlock Text="Routing details" FontSize="18" FontWeight="Bold" Margin="0,0,0,12"/>
+                                <TextBlock Text="Routing details" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
                                 <TextBlock Text="Source adapter" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="HomeSourceText" Text="Not selected" FontSize="14" Margin="0,3,0,8" TextWrapping="Wrap"/>
                                 <TextBlock Text="Target adapter" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="HomeTargetText" Text="Not selected" FontSize="14" Margin="0,3,0,8" TextWrapping="Wrap"/>
                                 <TextBlock Text="Selected routing mode" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="HomeOutputModeText" Text="Not configured" FontSize="14" Margin="0,3,0,8" TextWrapping="Wrap"/>
@@ -502,11 +563,11 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="12">
+                        <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="14">
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="Source adapter" FontSize="17" FontWeight="Bold"/>
+                                    <TextBlock Text="Source adapter" FontSize="17" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="AdapterStatusText" Grid.Column="1" Text="UNSELECTED"
                                                Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 </Grid>
@@ -532,9 +593,9 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="12">
+                        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="Target adapter / output" FontSize="17" FontWeight="Bold"/>
+                                <TextBlock Text="Target adapter / output" FontSize="17" FontWeight="SemiBold"/>
                                 <TextBlock Text="Choose how to share the source." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
                                 <TextBlock Text="Output mode" Foreground="{DynamicResource MutedBrush}"/>
                                 <ComboBox x:Name="OutputModeCombo" SelectedIndex="0" Height="39" Margin="0,4,0,8" Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}" SelectionChanged="OutputModeCombo_SelectionChanged">
@@ -558,11 +619,11 @@
                     </Grid>
 
                     <!-- Wi-Fi hotspot settings use both columns, so SSID/password can sit side-by-side. -->
-                    <Border Grid.Row="1" x:Name="WifiHotspotOutputPanel" Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="12">
+                    <Border Grid.Row="1" x:Name="WifiHotspotOutputPanel" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="14">
                         <StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Wi-Fi hotspot output" FontSize="17" FontWeight="Bold"/>
+                                <TextBlock Text="Wi-Fi hotspot output" FontSize="17" FontWeight="SemiBold"/>
                                 <TextBlock Grid.Column="1" x:Name="HotspotStatusText" Text="Status unknown" Foreground="{DynamicResource WarningBrush}"
                                            FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
                             </Grid>
@@ -588,9 +649,9 @@
             <!-- RIGHT COLUMN: global quota first, then DNS, route overview, and output controls. -->
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
                 <StackPanel>
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,10">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock Text="Total hotspot quota" FontSize="18" FontWeight="Bold"/>
+                            <TextBlock Text="Total hotspot quota" FontSize="18" FontWeight="SemiBold"/>
                             <TextBlock Text="Set the global limit for all traffic routed through this session." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" TextWrapping="Wrap"/>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="78"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -605,9 +666,9 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,10">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock Text="DNS settings" FontSize="18" FontWeight="Bold"/>
+                            <TextBlock Text="DNS settings" FontSize="18" FontWeight="SemiBold"/>
                             <TextBlock Text="Apply DNS servers to the selected source adapter. Windows sharing clients may use the Windows ICS DNS proxy." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" TextWrapping="Wrap"/>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -627,9 +688,9 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="16" Margin="0,0,0,10">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock Text="Routing overview" FontSize="18" FontWeight="Bold" Margin="0,0,0,12"/>
+                            <TextBlock Text="Routing overview" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0"><TextBlock Text="SOURCE" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="RoutingSourceSummaryText" Text="Not selected" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,10,0"/></StackPanel>
                                 <StackPanel Grid.Column="1"><TextBlock Text="TARGET" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="RoutingTargetSummaryText" Text="Not selected" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel>
@@ -637,9 +698,9 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Output controls" FontSize="18" FontWeight="Bold"/>
+                            <TextBlock Text="Output controls" FontSize="18" FontWeight="SemiBold"/>
                             <TextBlock Text="Wi-Fi output uses the hotspot controls on the left. For cable output, select Ethernet Sharing (ICS), choose source and target, then start sharing here." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,12"/>
                             <StackPanel x:Name="EthernetSharingControlsPanel" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal">
@@ -660,7 +721,7 @@
                 <TextBlock x:Name="DeviceCountText" Text="0 devices"/>
                 <TextBlock x:Name="TrafficEngineStatusText" Text="Packet meter: OFF"/>
                 <DataGrid x:Name="DevicesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False"
-                                  Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="Horizontal"
+                                  Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="None" RowHeight="38"
                                   HeadersVisibility="Column" RowBackground="{DynamicResource PanelBrush}" AlternatingRowBackground="{DynamicResource AlternateBrush}"
                                   SelectionUnit="FullRow">
                             <DataGrid.CellStyle>
@@ -689,7 +750,7 @@
                             </DataGrid.RowStyle>
                             <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
                                 <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                                <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/><Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/><Setter Property="BorderThickness" Value="0"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="8,7"/>
                             </Style></DataGrid.ColumnHeaderStyle>
                             <DataGrid.Columns>
@@ -773,22 +834,22 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="14" Margin="0,0,0,12">
+            <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" CornerRadius="19" Padding="16" Margin="0,0,0,12">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Device Management" FontSize="19" FontWeight="Bold"/>
+                        <TextBlock Text="Clients" FontSize="16" FontWeight="SemiBold"/>
                         <TextBlock x:Name="ManagementDeviceCountText" Text="0 devices" Foreground="{DynamicResource WarningBrush}" Margin="12,3,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="Refresh devices" Click="RefreshManagementDevices_Click" Padding="12,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                        <Button Content="Refresh" Click="RefreshManagementDevices_Click" Padding="12,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
                         <Button Content="Delete selected" Click="DeleteSelectedDevice_Click" Padding="12,7" Background="{DynamicResource CautionBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource CautionBrush}" Margin="0,0,8,0" ToolTip="Delete the selected device record and its saved per-device quota/usage history"/>
-                        <Button Content="Clear all devices" Click="DeleteAllDevices_Click" Padding="12,7" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource NegativeBrush}" ToolTip="Delete all saved device records and per-device policies"/>
+                        <Button Content="Clear all" Click="DeleteAllDevices_Click" Padding="12,7" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource NegativeBrush}" ToolTip="Delete all saved device records and per-device policies"/>
                     </StackPanel>
                     <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-                        <TextBox x:Name="DeviceSearchBox" Grid.Column="0" Height="36" Padding="9,6" VerticalContentAlignment="Center"
+                        <TextBox x:Name="DeviceSearchBox" Style="{StaticResource ThemedTextBoxStyle}" Grid.Column="0" Height="36" Padding="9,6" VerticalContentAlignment="Center"
                                  TextChanged="DeviceSearchBox_TextChanged" ToolTip="Search by device name, IP address, or MAC address"
                                  Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
                         <ComboBox x:Name="DeviceFilterComboBox" Grid.Column="2" SelectedIndex="0" Height="36" VerticalContentAlignment="Center"
@@ -807,7 +868,7 @@
             <DataGrid x:Name="AllDevicesGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
                       SelectionMode="Single" SelectionUnit="FullRow" CanUserAddRows="False"
                       SelectionChanged="AllDevicesGrid_SelectionChanged"
-                      Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="Horizontal"
+                      Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="None" RowHeight="38"
                       HeadersVisibility="Column" RowBackground="{DynamicResource PanelBrush}" AlternatingRowBackground="{DynamicResource AlternateBrush}"
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <DataGrid.CellStyle>
@@ -819,7 +880,7 @@
                 </DataGrid.CellStyle>
                 <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader">
                     <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/><Setter Property="BorderThickness" Value="0,0,1,1"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/><Setter Property="BorderThickness" Value="0"/>
                     <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="8,7"/>
                 </Style></DataGrid.ColumnHeaderStyle>
                 <DataGrid.Columns>
@@ -862,7 +923,7 @@
                                             <Setter Property="Template"><Setter.Value>
                                                 <ControlTemplate TargetType="ToggleButton">
                                                     <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="13" Padding="{TemplateBinding Padding}">
                                                         <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
@@ -919,8 +980,8 @@
                         <TextBox x:Name="ManagementDownloadLimitBox" Grid.Column="1" Text="0" Margin="0,0,12,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="0 means unlimited download speed"/>
                         <TextBlock Grid.Column="2" Text="Upload Mbps" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="ManagementUploadLimitBox" Grid.Column="3" Text="0" Margin="0,0,12,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="0 means unlimited upload speed"/>
-                        <Button Grid.Column="4" Content="Apply bandwidth" Click="ApplyDeviceBandwidth_Click" Padding="10,6" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
-                        <TextBlock Grid.Column="5" Text="0 = unlimited. Speed limits are enforced by the traffic monitor and may vary with network conditions."
+                        <Button Grid.Column="4" Content="Apply limits" Click="ApplyDeviceBandwidth_Click" Padding="10,6" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                        <TextBlock Grid.Column="5" Text="0 = unlimited. Limits are approximate."
                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0,0,0"/>
                     </Grid>
                 </Grid>
@@ -928,14 +989,13 @@
         </Grid>
         <Grid x:Name="ReportsContentGrid" Grid.Row="1" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="14" Margin="0,0,0,10">
+            <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" CornerRadius="19" Padding="16" Margin="0,0,0,10">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Reports &amp; Analytics" FontSize="20" FontWeight="Bold"/>
-                        <TextBlock Text="Connection history • Events • DNS domain observations • Usage and quota alerts • Filtered CSV export" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0"/>
+                        <TextBlock Text="Activity history" FontSize="17" FontWeight="SemiBold"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="Refresh reports" Click="RefreshReports_Click" Padding="12,7" Margin="8,0,0,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
+                    <Button Grid.Column="1" Content="Refresh" Click="RefreshReports_Click" Padding="12,7" Margin="8,0,0,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
                     <ComboBox x:Name="ReportExportTypeCombo" Grid.Column="2" Width="150" Height="34" SelectedIndex="0" Margin="8,0,0,0"
                               Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
                         <ComboBoxItem Content="Connection sessions"/><ComboBoxItem Content="Event log"/><ComboBoxItem Content="Site visits (DNS)"/><ComboBoxItem Content="Quota alerts"/><ComboBoxItem Content="Usage by device"/><ComboBoxItem Content="Hourly usage"/><ComboBoxItem Content="Most visited domains"/>
@@ -945,18 +1005,18 @@
             </Border>
             <Grid Grid.Row="1" Margin="0,0,0,10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.18*"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="SESSIONS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportSessionsCountText" Text="0" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource LinkBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="EVENTS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportEventsCountText" Text="0" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource VioletBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="DNS QUERIES TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportSiteVisitsCountText" Text="0" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                <Border Grid.Column="6" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="QUOTA ALERTS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportQuotaAlertsCountText" Text="0" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                <Border Grid.Column="8" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="DAILY USAGE" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportDailyUsageText" Text="0 MB" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource LinkBrush}" Margin="0,3,0,0"/><TextBlock x:Name="ReportDailyUsageBreakdownText" Text="↓ 0 MB  •  ↑ 0 MB" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
-                <Border Grid.Column="10" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="TOP DOMAIN TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportTopDomainText" Text="No data yet" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" ToolTip="Most queried domain seen today"/><TextBlock x:Name="ReportTopDomainCountText" Text="No DNS observations today" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
+                <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="SESSIONS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportSessionsCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" Margin="0,4,0,0"/></StackPanel></Border>
+                <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="EVENTS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportEventsCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource VioletBrush}" Margin="0,4,0,0"/></StackPanel></Border>
+                <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="DNS QUERIES TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportSiteVisitsCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0"/></StackPanel></Border>
+                <Border Grid.Column="6" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="QUOTA ALERTS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportQuotaAlertsCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,4,0,0"/></StackPanel></Border>
+                <Border Grid.Column="8" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="DAILY USAGE" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportDailyUsageText" Text="0 MB" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" Margin="0,3,0,0"/><TextBlock x:Name="ReportDailyUsageBreakdownText" Text="↓ 0 MB  •  ↑ 0 MB" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
+                <Border Grid.Column="10" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="TOP DOMAIN TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportTopDomainText" Text="No data yet" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" ToolTip="Most queried domain seen today"/><TextBlock x:Name="ReportTopDomainCountText" Text="No DNS observations today" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
             </Grid>
             <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,10">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Search (domain, device, MAC, IP, event, details)" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="2,0,0,4"/>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Search reports" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="2,0,0,4"/>
                     <TextBlock Grid.Row="0" Grid.Column="1" Text="Device" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="8,0,0,4"/>
                     <TextBlock Grid.Row="0" Grid.Column="2" Text="From date" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="8,0,0,4"/>
                     <TextBlock Grid.Row="0" Grid.Column="3" Text="To date" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="8,0,0,4"/>
@@ -1019,12 +1079,11 @@
             </Grid.RowDefinitions>
             <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Text="Website Blocking" FontSize="22" FontWeight="Bold"/>
-                    <TextBlock Text="Manage website domains blocked for traffic forwarded from hotspot clients." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0"/>
-                    <TextBlock Text="IP-based best effort: shared hosting can affect other sites; IPv6, VPNs, encrypted DNS, or cached connections may bypass a rule." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <TextBlock Text="Blocked domains" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="Includes the domain and its www address. Shared IPs can affect other sites. VPNs and alternate addresses can bypass filtering." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
             </Border>
-            <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
+            <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="19" Padding="16" Margin="0,0,0,12">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1036,9 +1095,9 @@
             </Border>
             <DataGrid x:Name="WebsiteBlockRulesGrid" Grid.Row="2" Style="{StaticResource ReportDataGridStyle}" Margin="0,0,0,0">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Website domain" Binding="{Binding Domain}" Width="240" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="Resolved IPv4 addresses" Binding="{Binding ResolvedAddresses}" Width="*" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="Rule status" Binding="{Binding Status}" Width="190" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
+                    <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="165" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
+                    <DataGridTextColumn Header="IPv4 / IPv6" Binding="{Binding ResolvedAddresses}" Width="*" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
+                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
                     <DataGridTemplateColumn Header="Actions" Width="180">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
@@ -1056,11 +1115,9 @@
         <DataGrid x:Name="AdaptersGrid" Visibility="Collapsed"/>
         <TextBlock x:Name="AdapterCountText" Visibility="Collapsed"/>
         <TextBlock x:Name="SelectedAdapterText" Visibility="Collapsed"/>
-        <Grid Grid.Row="2" Margin="0,28,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" x:Name="LifetimeUsageFooter" Text="Monthly total usage (saved): 0 MB" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-            <Button Grid.Column="1" Content="Reset monthly usage" Click="ResetMonthlyUsage_Click" Padding="10,5" Margin="12,0,18,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource WarningBrush}" BorderBrush="{DynamicResource EdgeBrush}" ToolTip="Reset this month's saved hotspot usage counter"/>
-            <TextBlock Grid.Column="2" Text="VERSION 1.0" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">
+                <Button DockPanel.Dock="Right" Content="Reset monthly usage" Click="ResetMonthlyUsage_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource BodyBrush}" Padding="9,4"/>
+            </DockPanel>
         </Grid>
     </Grid>
 </Window>
