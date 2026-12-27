@@ -259,6 +259,13 @@ internal static class ViewChecks
         window.UpdateLayout();
         var master = (ToggleButton)window.FindName("WebsiteFiltersToggle");
         if (master is CheckBox) throw new InvalidOperationException("Website filter master must be a switch");
+        foreach (var option in new[] { "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "NdpiToggle" })
+        {
+            var setting = (ToggleButton)window.FindName(option);
+            setting.ApplyTemplate();
+            if (setting.Template.FindName("Track", setting) is not Border)
+                throw new InvalidOperationException("Missing switch " + option);
+        }
         master.ApplyTemplate();
         if (master.Template.FindName("Track", master) is not Border)
             throw new InvalidOperationException("Missing website filter switch track");

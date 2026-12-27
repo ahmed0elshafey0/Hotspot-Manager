@@ -15,9 +15,7 @@ Npcap is not bundled. Interactive Setup downloads the installer directly from th
 
 The project references Microsoft.Data.Sqlite 8.0.11 from NuGet. Its license and notices are available in the upstream package.
 
-## Optional port controls
-
-Windows release builds include the unmodified x64 WinDivert 2.2.2 DLL and signed driver with their upstream license in PortFilter. Source and build instructions: https://github.com/basil00/WinDivert/tree/v2.2.2 . This component is reserved for optional reply filtering on the client-facing adapter.
+The app does not use or ship WinDivert.
 
 ## nDPI classifier
 

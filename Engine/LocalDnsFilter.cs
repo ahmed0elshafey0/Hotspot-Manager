@@ -1,0 +1,230 @@
+using System.Buffers.Binary;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+namespace HotspotManager.Engine;
+
+// Optional DNS endpoint for approved clients. Never stop SharedAccess, steal
+// an occupied socket, change DHCP, or listen on the Internet-facing adapter.
+internal sealed class LocalDnsFilter : IDisposable
+{
+    private readonly CancellationTokenSource _stop = new();
+    private readonly SemaphoreSlim _slots = new(32);
+    private readonly UdpClient _udp = new(AddressFamily.InterNetwork);
+    private readonly TcpListener? _tcp;
+    private readonly Func<IPAddress, bool> _allowed;
+    private readonly IPEndPoint _upstream;
+    private sealed record Policy(string[] Rules, bool ReduceQuic, bool LimitEncrypted);
+    private volatile Policy _policy = new([], false, false);
+    private static readonly string[] SecureDnsHosts = [
+        "dns.google", "dns.google.com", "cloudflare-dns.com", "one.one.one.one", "dns.quad9.net",
+        "dns.adguard-dns.com", "dns.nextdns.io", "doh.opendns.com", "doh.cleanbrowsing.org",
+        "_dns.resolver.arpa"
+    ];
+    private long _hints, _encrypted;
+    private long _denied, _allowedCount, _failed;
+    public IPAddress Address { get; }
+    internal int Port => ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
+    public IPAddress Upstream => _upstream.Address;
+    public string Status => $"DNS {Address} · refused {Interlocked.Read(ref _denied)} · relayed {Interlocked.Read(ref _allowedCount)} · HTTPS hints suppressed {Interlocked.Read(ref _hints)} · secure DNS names denied {Interlocked.Read(ref _encrypted)} · errors {Interlocked.Read(ref _failed)}";
+    public void SetRules(string[] rules, bool reduceQuic = false, bool limitEncrypted = false) =>
+        _policy = new(rules, reduceQuic, limitEncrypted);
+
+    internal LocalDnsFilter(IPAddress address, IPEndPoint upstream, Func<IPAddress, bool> allowed,
+        string[] rules, int port = 53, bool reduceQuic = false, bool limitEncrypted = false)
+    {
+        if (address.Equals(IPAddress.Any) || address.Equals(upstream.Address))
+            throw new ArgumentException("DNS needs a separate upstream server.");
+        Address = address;
+        _upstream = upstream;
+        _allowed = allowed;
+        SetRules(rules, reduceQuic, limitEncrypted);
+        try
+        {
+            _udp.ExclusiveAddressUse = true;
+            _udp.Client.Bind(new IPEndPoint(address, port));
+            _tcp = new TcpListener(address, Port);
+            _tcp.ExclusiveAddressUse = true;
+            _tcp.Start(16);
+            _ = ReceiveUdp(_stop.Token);
+            _ = ReceiveTcp(_stop.Token);
+        }
+        catch { Dispose(); throw; }
+    }
+
+    internal static string? Question(byte[] packet, bool response = false)
+    {
+        if (packet.Length < 17 || packet.Length > 4096 ||
+            (packet[2] & 0xf8) != (response ? 128 : 0) || packet[4] != 0 || packet[5] != 1) return null;
+        int pos = 12;
+        var host = new StringBuilder();
+        while (pos < packet.Length)
+        {
+            int size = packet[pos++];
+            if (size == 0)
+                return pos + 4 <= packet.Length && host.Length is > 0 and <= 253 &&
+                    packet[pos+2] == 0 && packet[pos+3] == 1 ? host.ToString().ToLowerInvariant() : null;
+            if (size > 63 || pos + size > packet.Length || pos + size > 266) return null;
+            if (host.Length > 0) host.Append('.');
+            for (int i = 0; i < size; i++)
+            {
+                char c = (char)packet[pos++];
+                if (!char.IsAsciiLetterOrDigit(c) && c != '-' && c != '_') return null;
+                host.Append(c);
+            }
+        }
+        return null;
+    }
+
+    internal static bool Deny(string host, string[] rules) => rules.Any(r =>
+        host.Equals(r, StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith("." + r, StringComparison.OrdinalIgnoreCase) || NetworkPolicy.MatchesAppHost(r, host));
+
+    internal static byte[] ErrorReply(byte[] query, int nameLength, byte code)
+    {
+        var reply = query[..(18 + nameLength)];
+        reply[2] = (byte)(0x80 | (query[2] & 1));
+        reply[3] = (byte)(0x80 | code);
+        Array.Clear(reply, 6, 6);
+        return reply;
+    }
+
+    private async Task<byte[]?> Answer(byte[] query, bool stream, CancellationToken token)
+    {
+        var host = Question(query);
+        if (host == null || query[6] != 0 || query[7] != 0 || query[8] != 0 || query[9] != 0) return null;
+        var policy = _policy;
+        if (policy.LimitEncrypted && SecureDnsHosts.Any(h => host == h || host.EndsWith("." + h, StringComparison.Ordinal)))
+        {
+            Interlocked.Increment(ref _encrypted);
+            return ErrorReply(query, host.Length, 3);
+        }
+        if (Deny(host, policy.Rules))
+        {
+            Interlocked.Increment(ref _denied);
+            return ErrorReply(query, host.Length, 3); // NXDOMAIN
+        }
+        // Remove HTTPS RR discovery for opt-in clients. This does not prevent
+        // cached Alt-Svc, direct-IP access or QUIC with another resolver.
+        if (policy.ReduceQuic && BinaryPrimitives.ReadUInt16BigEndian(query.AsSpan(14 + host.Length)) == 65)
+        {
+            Interlocked.Increment(ref _hints);
+            return ErrorReply(query, host.Length, 0); // NODATA, leave A/AAAA usable
+        }
+        try
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+            wait.CancelAfter(3000);
+            byte[] reply;
+            if (stream)
+            {
+                using var client = new TcpClient(_upstream.AddressFamily);
+                await client.ConnectAsync(_upstream.Address, _upstream.Port, wait.Token);
+                var network = client.GetStream();
+                await WriteMessage(network, query, wait.Token);
+                reply = await ReadMessage(network, wait.Token);
+            }
+            else
+            {
+                using var socket = new UdpClient(_upstream.AddressFamily);
+                socket.Connect(_upstream);
+                await socket.SendAsync(query.AsMemory(), wait.Token);
+                reply = (await socket.ReceiveAsync(wait.Token)).Buffer;
+            }
+            if (Question(reply, true) != host || reply[0] != query[0] || reply[1] != query[1] ||
+                !reply.AsSpan(12, host.Length + 6).SequenceEqual(query.AsSpan(12, host.Length + 6)))
+                throw new InvalidDataException();
+            Interlocked.Increment(ref _allowedCount);
+            return reply;
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            Interlocked.Increment(ref _failed);
+            return ErrorReply(query, host.Length, 2); // SERVFAIL
+        }
+    }
+
+    private static async Task<byte[]> ReadMessage(NetworkStream network, CancellationToken token)
+    {
+        var header = new byte[2];
+        await network.ReadExactlyAsync(header, token);
+        int length = BinaryPrimitives.ReadUInt16BigEndian(header);
+        if (length is < 17 or > 4096) throw new InvalidDataException();
+        var message = new byte[length];
+        await network.ReadExactlyAsync(message, token);
+        return message;
+    }
+
+    private static async Task WriteMessage(NetworkStream network, byte[] message, CancellationToken token)
+    {
+        var header = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(header, checked((ushort)message.Length));
+        await network.WriteAsync(header, token);
+        await network.WriteAsync(message, token);
+    }
+
+    private async Task ReceiveUdp(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var request = await _udp.ReceiveAsync(token).ConfigureAwait(false);
+                if (_allowed(request.RemoteEndPoint.Address) && _slots.Wait(0)) _ = HandleUdp(request, token);
+            }
+            catch when (token.IsCancellationRequested) { return; }
+            catch { Interlocked.Increment(ref _failed); await Task.Delay(100); }
+        }
+    }
+
+    private async Task HandleUdp(UdpReceiveResult request, CancellationToken token)
+    {
+        try
+        {
+            var reply = await Answer(request.Buffer, false, token);
+            if (reply != null) await _udp.SendAsync(reply.AsMemory(), request.RemoteEndPoint, token);
+        }
+        catch { Interlocked.Increment(ref _failed); }
+        finally { _slots.Release(); }
+    }
+
+    private async Task ReceiveTcp(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var client = await _tcp!.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                if (client.Client.RemoteEndPoint is IPEndPoint remote && _allowed(remote.Address) && _slots.Wait(0))
+                    _ = HandleTcp(client, token);
+                else client.Dispose();
+            }
+            catch when (token.IsCancellationRequested) { return; }
+            catch { Interlocked.Increment(ref _failed); await Task.Delay(100); }
+        }
+    }
+
+    private async Task HandleTcp(TcpClient client, CancellationToken token)
+    {
+        using (client)
+        using (var wait = CancellationTokenSource.CreateLinkedTokenSource(token))
+        try
+        {
+            wait.CancelAfter(5000);
+            var network = client.GetStream();
+            var reply = await Answer(await ReadMessage(network, wait.Token), true, wait.Token);
+            if (reply != null) await WriteMessage(network, reply, wait.Token);
+        }
+        catch { Interlocked.Increment(ref _failed); }
+        finally { _slots.Release(); }
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _udp.Dispose();
+        _tcp?.Stop();
+    }
+}

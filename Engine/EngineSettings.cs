@@ -17,6 +17,10 @@ public sealed class EngineSettings
     public bool EthernetMode { get; set; }
     public bool ResumeSharing { get; set; }
     public bool WebsiteFiltersEnabled { get; set; } = true;
+    public bool ReduceQuicDiscovery { get; set; }
+    public bool LimitEncryptedDns { get; set; }
+    public bool LocalDnsEnabled { get; set; }
+    public bool UseNdpi { get; set; } = true;
     public bool NotificationsEnabled { get; set; } = true;
     public bool QuotaNotificationsEnabled { get; set; } = true;
     public bool ConnectionNotificationsEnabled { get; set; } = true;

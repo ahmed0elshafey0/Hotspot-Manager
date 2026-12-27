@@ -37,6 +37,14 @@ public partial class MainWindow : Window
     private async void WebsiteFiltersToggle_Click(object sender, RoutedEventArgs e)
     {
         _engineSettings.WebsiteFiltersEnabled = WebsiteFiltersToggle.IsChecked == true;
+        if (sender == LocalDnsToggle && LocalDnsToggle.IsChecked != true)
+            QuicToggle.IsChecked = SecureDnsToggle.IsChecked = false;
+        if (QuicToggle.IsChecked == true || SecureDnsToggle.IsChecked == true)
+            LocalDnsToggle.IsChecked = true;
+        _engineSettings.ReduceQuicDiscovery = QuicToggle.IsChecked == true;
+        _engineSettings.LimitEncryptedDns = SecureDnsToggle.IsChecked == true;
+        _engineSettings.LocalDnsEnabled = LocalDnsToggle.IsChecked == true;
+        _engineSettings.UseNdpi = NdpiToggle.IsChecked == true;
         SaveEngineSettings();
         await RefreshWebsiteBlockRulesAsync();
     }
@@ -119,7 +127,8 @@ public partial class MainWindow : Window
 
     private void UpdateTikTokStatus()
     {
-        var status = _trafficMonitor?.TikTokStatus ?? "";
+        var status = string.Join("   •   ", new[] { _trafficMonitor?.TikTokStatus, _trafficMonitor?.AdvancedStatus }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
         TikTokStatusText.Text = status;
         TikTokStatusText.Visibility = status.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
     }
@@ -164,6 +173,9 @@ public partial class MainWindow : Window
             var rules = _database.GetWebsiteBlockRules();
             var now = DateTime.UtcNow;
             var tikTokEnabled = enabled && rules.Any(r => r.IsEnabled && NetworkPolicy.MatchesAppHost(r.Domain, "tiktok.com"));
+            _trafficMonitor?.ConfigureFilters(_engineSettings, rules.Where(r => enabled && r.IsEnabled)
+                .Select(r => r.Domain).ToArray(), _icsSourceAdapterId ?? _selectedAdapter?.Id ??
+                (AdapterSelector.SelectedItem as AdapterRow)?.Id, tikTokEnabled);
             var activeIds = rules.Where(r => enabled && r.IsEnabled).Select(r => r.Id).ToHashSet();
             foreach (var id in _websiteCaches.Keys.Where(id => !activeIds.Contains(id)).ToArray())
                 _websiteCaches.Remove(id);

@@ -196,6 +196,10 @@ public partial class MainWindow : Window
         PasswordBox.Password = "20012001";
         LoadEngineSettings();
         WebsiteFiltersToggle.IsChecked = _engineSettings.WebsiteFiltersEnabled;
+        QuicToggle.IsChecked = _engineSettings.ReduceQuicDiscovery;
+        SecureDnsToggle.IsChecked = _engineSettings.LimitEncryptedDns;
+        LocalDnsToggle.IsChecked = _engineSettings.LocalDnsEnabled;
+        NdpiToggle.IsChecked = _engineSettings.UseNdpi;
         Loaded += RestoreSession;
         Loaded += MainWindow_UpdateLoaded;
         TotalQuotaBox.Text = (_quotaState.TotalQuotaGb * 1024m).ToString("0.##");

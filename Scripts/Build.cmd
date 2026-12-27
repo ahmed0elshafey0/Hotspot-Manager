@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0.."
-echo === Hotspot Manager - Version 1.0.21 Release Build ===
+echo === Hotspot Manager - Version 1.0.22 Release Build ===
 where dotnet >nul 2>nul
 if errorlevel 1 (
   echo ERROR: .NET 8 SDK was not found. Install the .NET 8 SDK and reopen CMD.

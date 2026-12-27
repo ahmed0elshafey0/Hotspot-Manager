@@ -2,6 +2,12 @@ using System.Net;
 using HotspotManager.Services;
 using HotspotManager.Engine;
 
+if (args is ["--native", var nativeRoot])
+{
+    await NativeChecks.Run(Path.GetFullPath(nativeRoot));
+    return;
+}
+
 static void Check(bool ok, string message)
 {
     if (!ok) throw new InvalidOperationException(message);
@@ -271,6 +277,50 @@ Check(!AppDnsTracker.PublicDestination(IPAddress.Parse("192.168.1.160")), "Exclu
 for (int size = 0; size < replyPacket.Length; size++)
     Check(tracker.Observe(replyPacket[..size], 0, "client", false) == null, "Ignore truncated UDP DNS");
 Console.WriteLine("Client DNS correlation passed");
+var legacyFilterSettings = System.Text.Json.JsonSerializer.Deserialize<EngineSettings>("{}")!;
+Check(!legacyFilterSettings.ReduceQuicDiscovery && !legacyFilterSettings.LocalDnsEnabled && !legacyFilterSettings.LimitEncryptedDns,
+    "No DNS policy or listener on upgrade");
+Check(!LocalDnsFilter.Deny("unrelatedtiktok.com", ["tiktok.com"]) &&
+    LocalDnsFilter.Deny("api.tiktokv.com", ["tiktok.com"]), "Local DNS profile boundaries");
+var queryBytes = DnsPacket(false)[28..];
+Check(LocalDnsFilter.Question(queryBytes) == "api.tiktokv.com", "Parse a DNS query");
+for (int i = 0; i < queryBytes.Length; i++)
+    Check(LocalDnsFilter.Question(queryBytes[..i]) == null, "Ignore incomplete question");
+using (var dnsDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(6)))
+using (var fakeDns = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0)))
+using (var local = new LocalDnsFilter(IPAddress.Loopback, (IPEndPoint)fakeDns.Client.LocalEndPoint!,
+    IPAddress.IsLoopback, ["tiktok.com"], 0))
+using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork))
+{
+    var ct = dnsDeadline.Token;
+    udpClient.Connect(IPAddress.Loopback, local.Port);
+    await udpClient.SendAsync(queryBytes.AsMemory(), ct);
+    var negative = (await udpClient.ReceiveAsync(ct)).Buffer;
+    Check(negative[3] == 131 && negative[0] == queryBytes[0] && negative.Length == queryBytes.Length &&
+        fakeDns.Available == 0, "Blocked queries stay local, NXDOMAIN preserves transaction");
+    using var tcpClient = new System.Net.Sockets.TcpClient();
+    await tcpClient.ConnectAsync(IPAddress.Loopback, local.Port, ct);
+    var stream = tcpClient.GetStream();
+    byte[] framed = [0, (byte)queryBytes.Length, .. queryBytes];
+    await stream.WriteAsync(framed, ct);
+    await stream.ReadExactlyAsync(framed, ct);
+    Check(framed[2..].SequenceEqual(negative), "TCP and UDP DNS policy agree");
+    local.SetRules([], reduceQuic: true, limitEncrypted: true);
+    var httpsQuery = queryBytes.ToArray();
+    httpsQuery[^3] = 65;
+    await udpClient.SendAsync(httpsQuery.AsMemory(), ct);
+    var noHints = (await udpClient.ReceiveAsync(ct)).Buffer;
+    Check(noHints[3] == 128 && noHints[7] == 0 && fakeDns.Available == 0, "Suppress HTTPS discovery only");
+    byte[] encryptedQuestion = [.. queryBytes[..12], 3, 100, 110, 115, 6, 103, 111, 111, 103, 108, 101, 0, 0, 1, 0, 1];
+    await udpClient.SendAsync(encryptedQuestion.AsMemory(), ct);
+    Check((await udpClient.ReceiveAsync(ct)).Buffer[3] == 131 && fakeDns.Available == 0, "Known encrypted resolver DNS name");
+    local.SetRules([]);
+    await udpClient.SendAsync(queryBytes.AsMemory(), ct);
+    var incoming = await fakeDns.ReceiveAsync(ct);
+    await fakeDns.SendAsync(replyPacket.AsMemory(28), incoming.RemoteEndPoint, ct);
+    Check((await udpClient.ReceiveAsync(ct)).Buffer.SequenceEqual(replyPacket[28..]), "Relay allowed DNS unchanged");
+}
+Console.WriteLine("Loopback DNS and discovery policy checks passed");
 var supplemented = NetworkPolicy.SupplementIPv4(["fe80::1"], ["192.168.137.20"]);
 Check(supplemented.SequenceEqual(new[] { "192.168.137.20", "fe80::1" }), "Supplement display IP");
 Check(NetworkPolicy.SupplementIPv4(["192.168.137.11"], ["192.168.137.20"]).Single() == "192.168.137.11",
@@ -312,6 +362,25 @@ static byte[] MakeHello(string host, bool v6 = false)
     return packet;
 }
 var helloPacket = MakeHello("api16-normal-c-alisg.TIKTOKV.com");
+static byte[] HelloSegment(byte[] packet, int start, int length)
+{
+    byte[] part = [.. packet[..40], .. packet[(40+start)..(40+start+length)]];
+    part[3] = (byte)part.Length;
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(part.AsSpan(24), (uint)start);
+    return part;
+}
+var fragments = new TikTokHello();
+for (int split = 1; split < helloPacket.Length - 40; ++split)
+{
+    var firstPart = HelloSegment(helloPacket, 0, split);
+    var lastPart = HelloSegment(helloPacket, split, helloPacket.Length - 40 - split);
+    Check(fragments.Observe(firstPart, "one", 1) == null &&
+        fragments.Observe(lastPart, "two", 2) == null &&
+        fragments.Observe(lastPart, "one", 3)?.Host == "api16-normal-c-alisg.tiktokv.com", "Reassemble for original device only");
+}
+fragments.Observe(HelloSegment(helloPacket, 0, 55), "one", 0);
+fragments.Expire(4000);
+Check(fragments.Observe(HelloSegment(helloPacket, 55, helloPacket.Length - 95), "one", 4001) == null, "Expire old fragments");
 var tlsMatch = TikTokHello.Match(helloPacket);
 Check(tlsMatch?.Client.ToString() == "192.168.1.50" && tlsMatch?.Server.ToString() == "192.0.2.1", "TikTok client/server binding");
 Check(TikTokHello.Match(MakeHello("v16.ttlivecdn.com", true))?.Server.ToString() == "2001:db8::1", "IPv6 TikTok");

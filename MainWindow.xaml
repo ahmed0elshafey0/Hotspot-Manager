@@ -1239,8 +1239,14 @@
                                       Click="WebsiteFiltersToggle_Click"/>
                         <TextBlock Text="Domain filters" FontSize="18" FontWeight="SemiBold"/>
                     </DockPanel>
-                    <TextBlock Text="Use tiktok.com, facebook.com or linkedin.com for app coverage. Shared IPs may affect other sites. Encrypted DNS and VPNs can limit filtering." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                    <TextBlock x:Name="TikTokStatusText" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" ToolTip="Extra temporary blocks from visible server names on TCP 443. DNS blocks are separate. QUIC, VPNs and hidden names may not be detected."/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <ToggleButton x:Name="QuicToggle" Content="Reduce QUIC (DNS)" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" Click="WebsiteFiltersToggle_Click" ToolTip="Suppress HTTPS DNS records, including HTTP/3 hints. Other HTTPS record settings may be affected. Direct UDP 443 is not blocked."/>
+                        <ToggleButton x:Name="SecureDnsToggle" Content="Limit encrypted DNS" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" Click="WebsiteFiltersToggle_Click" ToolTip="Refuse known DoH and DoT provider names and DDR discovery on Local DNS. Direct resolver IPs can still work."/>
+                        <ToggleButton x:Name="LocalDnsToggle" Content="Local DNS" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" Click="WebsiteFiltersToggle_Click" ToolTip="Use the displayed DNS address on approved clients. Does not change DHCP or Windows ICS."/>
+                        <ToggleButton x:Name="NdpiToggle" Content="nDPI for TikTok" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,0,4" Click="WebsiteFiltersToggle_Click" ToolTip="Classify visible TLS names locally when the tiktok.com rule is active."/>
+                    </WrapPanel>
+                    <TextBlock Text="Use tiktok.com for app filtering. For DNS options, use the displayed Local DNS address on each client. Direct UDP 443 and fixed resolver IPs can still work." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="TikTokStatusText" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" ToolTip="Counts are session observations, not confirmed drops. UDP 443 covers all apps. Hidden names and VPNs may not be detected."/>
                 </StackPanel>
             </Border>
             <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="19" Padding="16" Margin="0,0,0,12">

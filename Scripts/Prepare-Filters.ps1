@@ -3,16 +3,6 @@ Set-Location (Split-Path $PSScriptRoot)
 $work = Join-Path ([IO.Path]::GetTempPath()) ("hm-native-" + [Guid]::NewGuid())
 New-Item -ItemType Directory $work | Out-Null
 try {
-    $zip = Join-Path $work 'divert.zip'
-    Invoke-WebRequest 'https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip' -OutFile $zip
-    if ((Get-FileHash $zip).Hash -ne '63cb41763bb4b20f600b6de04e991a9c2be73279e317d4d82f237b150c5f3f15') { throw 'Unexpected WinDivert package' }
-    Expand-Archive $zip $work
-    $driver = Get-ChildItem $work -Recurse -Filter WinDivert64.sys | Where-Object { $_.Directory.Name -eq 'x64' } | Select-Object -First 1
-    if ((Get-AuthenticodeSignature $driver.FullName).Status -ne 'Valid') { throw 'Driver signature check failed' }
-    $out = New-Item -ItemType Directory -Force 'publish/win-x64/PortFilter'
-    Copy-Item $driver.FullName, (Join-Path $driver.DirectoryName 'WinDivert.dll') $out.FullName
-    Copy-Item (Join-Path $driver.Directory.Parent.FullName 'LICENSE') $out.FullName
-    Get-ChildItem $out.FullName | Get-FileHash | Format-List
     $rev = '375f99ef9fb4999d778b57bbeece171b3fa9fba6'
     $ndpi = Join-Path $work 'ndpi'
     git init -q $ndpi

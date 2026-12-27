@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0.."
 echo ============================================================
-echo Hotspot Manager - Version 1.0.21 Standalone Publish
+echo Hotspot Manager - Version 1.0.22 Standalone Publish
 echo ============================================================
 where dotnet >nul 2>nul
 if errorlevel 1 (
@@ -26,6 +26,8 @@ if errorlevel 1 exit /b 1
 echo.
 if "%GITHUB_ACTIONS%"=="true" (
   pwsh -NoProfile -File Scripts\Prepare-Filters.ps1
+  if errorlevel 1 exit /b 1
+  dotnet run --project Tests/TrafficChecks.csproj -c Release -- --native publish\win-x64
   if errorlevel 1 exit /b 1
 )
 echo Standalone publish completed: publish\win-x64\HotspotManager.exe

@@ -43,11 +43,87 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private Timer? _bandwidthTimer;
     private readonly ConcurrentDictionary<string, long> _lastDomainReportedAtMs = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _websiteAddressesGate = new();
+    private readonly TikTokHello _hello = new();
+    private NativeClassifier? _classifier;
+    private LocalDnsFilter? _localDns;
+    private string? _dnsError;
+    private long _helloMatches, _udp443Seen, _dnsMatches;
+    private volatile bool _inspectPorts;
     private volatile bool _tikTokEnabled;
     private volatile string? _tikTokError;
     private long _nextTikTokCleanup;
     public string TikTokStatus => !IsRunning ? "" : _tikTokError ?? (!_tikTokEnabled ? "" :
         $"TikTok · Active TLS blocks: {_blocker?.TikTokBlockCount ?? 0} (client/server pairs, up to 2 minutes)");
+    public string AdvancedStatus => !IsRunning ? "" : string.Join("   •   ", new[] {
+        _dnsError ?? _localDns?.Status, _classifier?.Status,
+        _inspectPorts ? $"Session observations: UDP 443 {Interlocked.Read(ref _udp443Seen)} · TikTok SNI {Interlocked.Read(ref _helloMatches)} · TikTok DNS replies {Interlocked.Read(ref _dnsMatches)}" : null
+    }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private bool AllowedDnsClient(IPAddress address) =>
+        Volatile.Read(ref _activeByMac).Any(p => p.Value.ClientIps.Contains(address) && !ShouldBlock(p.Value));
+
+    public void ConfigureFilters(EngineSettings settings, string[] rules, string? sourceId, bool tikTok)
+    {
+        if (!IsRunning || _stopRequested) return;
+        bool enabled = settings.WebsiteFiltersEnabled;
+        _inspectPorts = enabled && (tikTok || settings.ReduceQuicDiscovery || settings.LimitEncryptedDns);
+        lock (_websiteAddressesGate)
+        {
+            if (enabled && tikTok && settings.UseNdpi)
+                _classifier ??= new NativeClassifier(ApplyNativeMatch);
+            else
+            {
+                _classifier?.Dispose();
+                _classifier = null;
+            }
+            if (!enabled || !tikTok) _hello.Clear();
+        }
+        _dnsError = null;
+        if (!settings.LocalDnsEnabled)
+        {
+            _localDns?.Dispose();
+            _localDns = null;
+            return;
+        }
+        try
+        {
+            var nics = NetworkInterface.GetAllNetworkInterfaces();
+            var address = nics.First(n => n.Id.Equals(CaptureAdapterId, StringComparison.OrdinalIgnoreCase))
+                .GetIPProperties().UnicastAddresses.Select(a => a.Address)
+                .First(ip => ip.AddressFamily == AddressFamily.InterNetwork && NetworkPolicy.Usable(ip));
+            var upstream = nics.FirstOrDefault(n => n.Id.Equals(sourceId, StringComparison.OrdinalIgnoreCase))
+                ?.GetIPProperties().DnsAddresses.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork &&
+                    !ip.Equals(address) && !IPAddress.IsLoopback(ip));
+            if (upstream == null) throw new InvalidOperationException("Choose a source adapter with an IPv4 DNS server.");
+            if (_localDns?.Address.Equals(address) == true && _localDns.Upstream.Equals(upstream))
+                _localDns.SetRules(rules, enabled && settings.ReduceQuicDiscovery, enabled && settings.LimitEncryptedDns);
+            else
+            {
+                _localDns?.Dispose();
+                _localDns = new LocalDnsFilter(address, new IPEndPoint(upstream, 53), AllowedDnsClient, rules,
+                    reduceQuic: enabled && settings.ReduceQuicDiscovery, limitEncrypted: enabled && settings.LimitEncryptedDns);
+            }
+        }
+        catch (Exception ex)
+        {
+            _localDns?.Dispose();
+            _localDns = null;
+            _dnsError = "Local DNS unavailable. " + ex.Message;
+        }
+    }
+
+    private void ApplyNativeMatch(NativeClassifier classifier, string mac, IPAddress client, IPAddress server)
+    {
+        lock (_websiteAddressesGate)
+        {
+            if (_stopRequested || !_tikTokEnabled || _classifier != classifier ||
+                !Volatile.Read(ref _activeByMac).TryGetValue(mac, out var runtime) ||
+                !runtime.ClientIps.Contains(client) || ShouldBlock(runtime)) return;
+            try { _blocker?.BlockTikTok(mac, client, server, Environment.TickCount64); }
+            catch (Exception ex) { _tikTokError = "nDPI filter failed. " + ex.Message; }
+        }
+    }
+
     private IPAddress[] _blockedWebsiteAddresses = Array.Empty<IPAddress>();
 
     public event EventHandler<DeviceQuotaExceededEventArgs>? DeviceQuotaReached;
@@ -343,6 +419,16 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
     }
 
+    internal static bool IsUdp443(ReadOnlySpan<byte> ip)
+    {
+        if (ip.Length < 28) return false;
+        bool v6 = ip[0] >> 4 == 6;
+        int offset = v6 ? 40 : (ip[0] & 15) * 4;
+        if (v6 ? ip[6] != 17 : (ip[0] >> 4 != 4 || ip[9] != 17 || offset < 20 ||
+            (ip[6] & 31) != 0 || ip[7] != 0)) return false;
+        return ip.Length >= offset + 8 && ip[offset + 2] == 1 && ip[offset + 3] == 187;
+    }
+
     private void Device_OnPacketArrival(object sender, PacketCapture capture)
     {
         if (_stopRequested) return;
@@ -384,25 +470,38 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 return;
             }
 
+            if (sourceIsClient && _inspectPorts && IsUdp443(data.AsSpan(offset + 2)))
+                Interlocked.Increment(ref _udp443Seen);
+
             if (sourceIsClient && _tikTokEnabled &&
-                TikTokHello.Match(data.AsSpan(offset + 2)) is { } pair && runtime.ClientIps.Contains(pair.Client))
+                _hello.Observe(data.AsSpan(offset + 2), sourceMac, Environment.TickCount64) is { } pair &&
+                runtime.ClientIps.Contains(pair.Client))
             {
-                lock (_websiteAddressesGate)
+                _classifier?.Submit(pair.Host, sourceMac, pair.Client, pair.Server);
+                if (NetworkPolicy.MatchesAppHost("tiktok.com", pair.Host))
                 {
-                    if (_tikTokEnabled && !_stopRequested && _blocker is { } blocker)
+                    Interlocked.Increment(ref _helloMatches);
+                    lock (_websiteAddressesGate)
                     {
-                        try
+                        if (_tikTokEnabled && !_stopRequested && _blocker is { } blocker)
                         {
-                            blocker.BlockTikTok(sourceMac, pair.Client, pair.Server, Environment.TickCount64);
-                            _tikTokError = null;
+                            try
+                            {
+                                blocker.BlockTikTok(sourceMac, pair.Client, pair.Server, Environment.TickCount64);
+                                _tikTokError = null;
+                            }
+                            catch (Exception ex) { _tikTokError = "Could not apply TikTok filter. " + ex.Message; }
                         }
-                        catch (Exception ex) { _tikTokError = "Could not apply TikTok filter. " + ex.Message; }
                     }
                 }
             }
 
             if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient) is { } answer)
+            {
+                if (_tikTokEnabled && NetworkPolicy.MatchesAppHost("tiktok.com", answer.Host))
+                    Interlocked.Increment(ref _dnsMatches);
                 AppResolved?.Invoke(answer.Host, answer.Addresses);
+            }
 
             // Per-client bandwidth is enforced with short directional WFP policer windows.
             // These are packet-drop limits (not queue-based shaping), so some protocols may retransmit.
@@ -539,6 +638,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         if (tick >= Interlocked.Read(ref _nextTikTokCleanup))
         {
             Interlocked.Exchange(ref _nextTikTokCleanup, tick + 1000);
+            _hello.Expire(tick);
             if (_blocker?.TikTokBlockCount > 0) CleanupTikTok();
         }
         foreach (var entry in _runtimeByMac)
@@ -805,6 +905,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public void Stop()
     {
         _stopRequested = true;
+        _localDns?.Dispose();
+        _localDns = null;
+        _classifier?.Dispose();
+        _classifier = null;
+        _hello.Clear();
         try { _bandwidthTimer?.Dispose(); } catch { }
         _bandwidthTimer = null;
         if (_device != null)
