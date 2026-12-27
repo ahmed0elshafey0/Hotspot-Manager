@@ -1141,6 +1141,7 @@ public partial class MainWindow : Window
         TargetAdapterSelector.IsEnabled = !outputActive;
         ApplyRoutingSelectionButton.IsEnabled = !outputActive;
 
+        WifiHotspotOutputPanel.Visibility = showEthernetControls ? Visibility.Collapsed : Visibility.Visible;
         WifiHotspotOutputPanel.IsEnabled = hotspotControlsAvailable;
         StartHotspotButton.IsEnabled = hotspotControlsAvailable && !wifiHotspotActive && IsUsableInternetSource(selectedSourceForRoute);
         StopHotspotButton.IsEnabled = !targetIsEthernet && !_ethernetSharingActive && wifiHotspotActive;

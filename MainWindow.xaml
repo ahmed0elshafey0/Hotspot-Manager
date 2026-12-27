@@ -545,33 +545,19 @@
             </ScrollViewer>
         </Grid>
         <Grid x:Name="HotspotContentGrid" Grid.Row="1" Visibility="Collapsed">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="1.12*"/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
-
-            <!-- LEFT COLUMN: compact source/target selectors side-by-side, Wi-Fi output beneath. -->
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <!-- Source and target are side-by-side to reduce the overall height of the routing page. -->
-                    <Grid Grid.Row="0" Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="0,0,6,0">
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="14">
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="Source adapter" FontSize="17" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Internet source" FontSize="17" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="AdapterStatusText" Grid.Column="1" Text="UNSELECTED"
                                                Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 </Grid>
-                                <TextBlock Text="Internet input adapter." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
+                                <TextBlock Text="Choose the connection to share." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
                                 <ComboBox x:Name="AdapterSelector" SelectionChanged="AdapterSelector_SelectionChanged"
                                           Height="40" MinHeight="40" VerticalContentAlignment="Center"
                                           Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"
@@ -595,7 +581,7 @@
 
                         <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="Target adapter / output" FontSize="17" FontWeight="SemiBold"/>
+                                <TextBlock Text="Share connection" FontSize="17" FontWeight="SemiBold"/>
                                 <TextBlock Text="Choose how to share the source." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
                                 <TextBlock Text="Output mode" Foreground="{DynamicResource MutedBrush}"/>
                                 <ComboBox x:Name="OutputModeCombo" SelectedIndex="0" Height="39" Margin="0,4,0,8" Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}" SelectionChanged="OutputModeCombo_SelectionChanged">
@@ -613,13 +599,14 @@
                                     <Button x:Name="ApplyRoutingSelectionButton" Content="Apply selection" Click="ApplyRoutingSelection_Click" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                     <Button x:Name="ResetRoutingButton" Content="Reset routing" Click="ResetRouting_Click" Padding="10,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}" ToolTip="Stops sharing if active and resets routing selections to Wi-Fi Hotspot defaults; does not change Windows DNS settings."/>
                                 </WrapPanel>
-                                <TextBlock x:Name="RoutingStatusText" Text="Choose a sharing mode and select the required network adapters." Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" FontSize="10.5"/>
+                                <TextBlock x:Name="RoutingStatusText" Text="Choose a sharing mode." Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" FontSize="10.5"/>
                             </StackPanel>
                         </Border>
                     </Grid>
-
-                    <!-- Wi-Fi hotspot settings use both columns, so SSID/password can sit side-by-side. -->
-                    <Border Grid.Row="1" x:Name="WifiHotspotOutputPanel" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="14">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                    <Border x:Name="WifiHotspotOutputPanel" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="14">
                         <StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -643,12 +630,30 @@
                             <TextBlock Text="Enabled only when Wi-Fi Hotspot is the selected output mode." Foreground="{DynamicResource MutedBrush}" FontSize="10.5" Margin="0,7,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
-                </Grid>
-            </ScrollViewer>
+                    <Border Visibility="{Binding Visibility, ElementName=EthernetSharingControlsPanel}" Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16">
+                        <StackPanel>
+                            <TextBlock Text="Ethernet sharing" FontSize="18" FontWeight="SemiBold"/>
+                            <StackPanel x:Name="EthernetSharingControlsPanel" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="StartEthernetSharingButton" Content="Start sharing" Click="StartEthernetSharing_Click" Padding="12,8" Background="{DynamicResource PositiveBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource PositiveBrush}" Style="{StaticResource ThemedButtonStyle}"/>
+                                    <Button x:Name="StopEthernetSharingButton" Content="Stop sharing" Click="StopEthernetSharing_Click" Padding="12,8" Margin="8,0,0,0" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource NegativeBrush}" Style="{StaticResource ThemedButtonStyle}" IsEnabled="False"/>
+                                </StackPanel>
+                                <TextBlock x:Name="EthernetSharingStatusText" Text="ICS is not active." Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,9,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Routing overview" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0"><TextBlock Text="SOURCE" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="RoutingSourceSummaryText" Text="Not selected" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,10,0"/></StackPanel>
+                                <StackPanel Grid.Column="1"><TextBlock Text="TARGET" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="RoutingTargetSummaryText" Text="Not selected" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-            <!-- RIGHT COLUMN: global quota first, then DNS, route overview, and output controls. -->
-            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,0">
-                <StackPanel>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
                     <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="Total hotspot quota" FontSize="18" FontWeight="SemiBold"/>
@@ -669,7 +674,7 @@
                     <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="DNS settings" FontSize="18" FontWeight="SemiBold"/>
-                            <TextBlock Text="Apply DNS servers to the selected source adapter. Windows sharing clients may use the Windows ICS DNS proxy." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" TextWrapping="Wrap"/>
+                            <TextBlock Text="Set DNS on the source adapter." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" TextWrapping="Wrap"/>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
@@ -688,29 +693,8 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" Margin="0,0,0,10">
-                        <StackPanel>
-                            <TextBlock Text="Routing overview" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0"><TextBlock Text="SOURCE" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="RoutingSourceSummaryText" Text="Not selected" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,10,0"/></StackPanel>
-                                <StackPanel Grid.Column="1"><TextBlock Text="TARGET" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="RoutingTargetSummaryText" Text="Not selected" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel>
-                            </Grid>
                         </StackPanel>
-                    </Border>
-
-                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16">
-                        <StackPanel>
-                            <TextBlock Text="Output controls" FontSize="18" FontWeight="SemiBold"/>
-                            <TextBlock Text="Wi-Fi output uses the hotspot controls on the left. For cable output, select Ethernet Sharing (ICS), choose source and target, then start sharing here." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,12"/>
-                            <StackPanel x:Name="EthernetSharingControlsPanel" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal">
-                                    <Button x:Name="StartEthernetSharingButton" Content="Start Ethernet sharing" Click="StartEthernetSharing_Click" Padding="12,8" Background="{DynamicResource PositiveBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource PositiveBrush}" Style="{StaticResource ThemedButtonStyle}"/>
-                                    <Button x:Name="StopEthernetSharingButton" Content="Stop Ethernet sharing" Click="StopEthernetSharing_Click" Padding="12,8" Margin="8,0,0,0" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource NegativeBrush}" Style="{StaticResource ThemedButtonStyle}" IsEnabled="False"/>
-                                </StackPanel>
-                                <TextBlock x:Name="EthernetSharingStatusText" Text="ICS is not active." Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,9,0,0"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
@@ -943,12 +927,22 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
-            <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="12" Margin="0,12,0,0">
-                <Grid>
+            <Border Grid.Row="2" MaxHeight="230" Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="12" Margin="0,12,0,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock x:Name="ManagementDetailsText" Grid.Row="0" Text="Select a device to view its first/last seen dates, connection count, and usage details."
                                Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Download Mbps" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox x:Name="ManagementDownloadLimitBox" Grid.Column="1" Text="0" Margin="0,0,12,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="0 means unlimited download speed"/>
+                        <TextBlock Grid.Column="2" Text="Upload Mbps" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox x:Name="ManagementUploadLimitBox" Grid.Column="3" Text="0" Margin="0,0,12,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="0 means unlimited upload speed"/>
+                        <Button Grid.Column="4" Content="Apply limits" Click="ApplyDeviceBandwidth_Click" Padding="10,6" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                        <TextBlock Grid.Column="5" Text="0 = unlimited. Limits are approximate."
+                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0,0,0"/>
+                    </Grid>
+                    <Grid Grid.Row="2" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="72"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="108"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="Device quota" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="ManagementDeviceQuotaBox" Grid.Column="1" Text="50" Margin="0,0,8,0" Style="{StaticResource ThemedTextBoxStyle}"/>
@@ -966,25 +960,16 @@
                         <TextBlock Grid.Column="7" Grid.ColumnSpan="2" x:Name="ManagementStatusText" Text="Select a device to manage its quota, bandwidth, session, or internet policy."
                                    Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="8,0,0,0"/>
                     </Grid>
-                    <Grid Grid.Row="2" Margin="0,0,0,8">
+                    <Grid Grid.Row="3" Margin="0,0,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Button Grid.Column="0" x:Name="ResetDeviceSessionButton" Content="Reset device session" Click="ResetDeviceSession_Click" IsEnabled="False" Style="{StaticResource ThemedButtonStyle}"
                                 Padding="10,6"
                                 ToolTip="Reset the selected device's session counter and restore its current quota allowance." Margin="0,0,10,0"/>
-                        <TextBlock Grid.Column="1" Text="Quota alerts are shown at 80% and 90%. Daily, weekly, and monthly quotas reset automatically. Reset session also restores this device's current-cycle allowance."
+                        <TextBlock Grid.Column="1" Text="Alerts at 80% and 90%. Resetting the session restores the allowance."
                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </Grid>
-                    <Grid Grid.Row="3">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Download Mbps" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBox x:Name="ManagementDownloadLimitBox" Grid.Column="1" Text="0" Margin="0,0,12,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="0 means unlimited download speed"/>
-                        <TextBlock Grid.Column="2" Text="Upload Mbps" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBox x:Name="ManagementUploadLimitBox" Grid.Column="3" Text="0" Margin="0,0,12,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="0 means unlimited upload speed"/>
-                        <Button Grid.Column="4" Content="Apply limits" Click="ApplyDeviceBandwidth_Click" Padding="10,6" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
-                        <TextBlock Grid.Column="5" Text="0 = unlimited. Limits are approximate."
-                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0,0,0"/>
-                    </Grid>
-                </Grid>
+
+                </Grid></ScrollViewer>
             </Border>
         </Grid>
         <Grid x:Name="ReportsContentGrid" Grid.Row="1" Visibility="Collapsed">
@@ -1003,15 +988,17 @@
                     <Button Grid.Column="3" Content="Export CSV" Click="ExportReportsCsv_Click" Padding="12,7" Margin="8,0,0,0" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}"/>
                 </Grid>
             </Border>
-            <Grid Grid.Row="1" Margin="0,0,0,10">
+            <Border Grid.Row="1" CornerRadius="16" Background="{DynamicResource PanelBrush}" Margin="0,0,0,12">
+            <Grid Margin="14,10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.18*"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="SESSIONS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportSessionsCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="EVENTS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportEventsCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource VioletBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="DNS QUERIES TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportSiteVisitsCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                <Border Grid.Column="6" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="QUOTA ALERTS TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportQuotaAlertsCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                <Border Grid.Column="8" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="DAILY USAGE" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportDailyUsageText" Text="0 MB" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" Margin="0,3,0,0"/><TextBlock x:Name="ReportDailyUsageBreakdownText" Text="↓ 0 MB  •  ↑ 0 MB" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
-                <Border Grid.Column="10" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10"><StackPanel><TextBlock Text="TOP DOMAIN TODAY" Foreground="{DynamicResource MutedBrush}" FontSize="11"/><TextBlock x:Name="ReportTopDomainText" Text="No data yet" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" ToolTip="Most queried domain seen today"/><TextBlock x:Name="ReportTopDomainCountText" Text="No DNS observations today" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
+                <Border Grid.Column="0" Padding="3,0"><StackPanel><TextBlock Text="Sessions today" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap"/><TextBlock x:Name="ReportSessionsCountText" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" Margin="0,4,0,0"/></StackPanel></Border>
+                <Border Grid.Column="2" Padding="3,0"><StackPanel><TextBlock Text="Events today" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap"/><TextBlock x:Name="ReportEventsCountText" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource VioletBrush}" Margin="0,4,0,0"/></StackPanel></Border>
+                <Border Grid.Column="4" Padding="3,0"><StackPanel><TextBlock Text="DNS queries today" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap"/><TextBlock x:Name="ReportSiteVisitsCountText" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0"/></StackPanel></Border>
+                <Border Grid.Column="6" Padding="3,0"><StackPanel><TextBlock Text="Quota alerts today" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap"/><TextBlock x:Name="ReportQuotaAlertsCountText" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,4,0,0"/></StackPanel></Border>
+                <Border Grid.Column="8" Padding="3,0"><StackPanel><TextBlock Text="Daily usage" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap"/><TextBlock x:Name="ReportDailyUsageText" Text="0 MB" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" Margin="0,3,0,0"/><TextBlock x:Name="ReportDailyUsageBreakdownText" Text="↓ 0 MB  •  ↑ 0 MB" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
+                <Border Grid.Column="10" Padding="3,0"><StackPanel><TextBlock Text="Top domain today" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap"/><TextBlock x:Name="ReportTopDomainText" Text="No data yet" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" ToolTip="Most queried domain seen today"/><TextBlock x:Name="ReportTopDomainCountText" Text="No DNS observations today" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
             </Grid>
+            </Border>
             <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,10">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -1079,7 +1066,7 @@
             </Grid.RowDefinitions>
             <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Text="Blocked domains" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="Domain filters" FontSize="18" FontWeight="SemiBold"/>
                     <TextBlock Text="Includes the domain and its www address. Shared IPs can affect other sites. VPNs and alternate addresses can bypass filtering." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
             </Border>
@@ -1087,16 +1074,20 @@
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBox x:Name="WebsiteDomainBox" Grid.Row="0" Grid.Column="0" Height="38" VerticalContentAlignment="Center" Margin="0,0,10,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="Enter a domain, for example example.com, or a full URL."/>
+                    <TextBox x:Name="WebsiteDomainBox" KeyDown="WebsiteDomain_KeyDown" Grid.Row="0" Grid.Column="0" Height="38" VerticalContentAlignment="Center" Margin="0,0,10,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="Enter a domain, for example example.com, or a full URL."/>
                     <Button Grid.Row="0" Grid.Column="1" Content="Block website" Click="AddWebsiteBlockRule_Click" Padding="16,8" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0" Style="{StaticResource ThemedButtonStyle}"/>
                     <Button Grid.Row="0" Grid.Column="2" Content="Refresh IPs" Click="RefreshWebsiteBlockRules_Click" Padding="14,8" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                     <TextBlock x:Name="WebsiteBlockStatusText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Website rules are saved in this app. Start the hotspot to apply blocking." Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0"/>
                 </Grid>
             </Border>
-            <DataGrid x:Name="WebsiteBlockRulesGrid" Grid.Row="2" Style="{StaticResource ReportDataGridStyle}" Margin="0,0,0,0">
+            <DataGrid x:Name="WebsiteBlockRulesGrid" RowHeight="48" Grid.Row="2" Style="{StaticResource ReportDataGridStyle}" Margin="0,0,0,0">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="165" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
-                    <DataGridTextColumn Header="IPv4 / IPv6" Binding="{Binding ResolvedAddresses}" Width="*" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
+                    <DataGridTemplateColumn Header="IPv4 / IPv6" Width="*" MinWidth="130">
+                        <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                            <TextBlock Text="{Binding ResolvedAddresses}" ToolTip="{Binding ResolvedAddresses}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
+                        </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150" ElementStyle="{StaticResource CenteredDeviceCellTextStyle}"/>
                     <DataGridTemplateColumn Header="Actions" Width="180">
                         <DataGridTemplateColumn.CellTemplate>

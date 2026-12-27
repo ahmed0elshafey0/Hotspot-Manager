@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Views/**/*.cs" />
     <PackageReference Include="SharpPcap" Version="6.3.1" />
     <Compile Include="../Engine/TrafficEngine.cs;../Engine/DeviceTrafficSnapshot.cs;../Engine/TrafficSample.cs;../Engine/NetworkPolicy.cs;../Engine/L2HotspotTrafficMonitor.cs" />
   </ItemGroup>

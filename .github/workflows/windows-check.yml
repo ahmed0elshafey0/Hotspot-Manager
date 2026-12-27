@@ -20,6 +20,8 @@ jobs:
         env:
           CHECK_WFP: "1"
       - run: dotnet build HotspotManager.csproj -c Release
+      - name: Render both themes at two window sizes
+        run: dotnet run --project Tests/Views/Views.csproj -c Release
       - name: Publish standalone Windows application
         run: .\Scripts\Publish-Standalone.cmd
       - name: Compile installer
