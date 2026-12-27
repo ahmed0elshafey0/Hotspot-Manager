@@ -12,7 +12,7 @@ public partial class App : System.Windows.Application
     {
         try
         {
-            _instance = new SingleInstanceCoordinator("HotspotManager.8D0B7AA0");
+            _instance = new SingleInstanceCoordinator(SingleInstanceCoordinator.ApplicationKey);
             if (!_instance.TryAcquire())
             {
                 // A second launch requests activation without loading settings or starting network services.

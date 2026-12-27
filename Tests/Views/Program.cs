@@ -75,6 +75,23 @@ internal static class ViewChecks
         }
     }
 
+    private static void RunInstanceProbe(string key, string mode = "--activation-probe")
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+        if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(typeof(ViewChecks).Assembly.Location);
+        start.ArgumentList.Add(mode);
+        start.ArgumentList.Add(key);
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start instance probe");
+        if (!child.WaitForExit(10000))
+        {
+            child.Kill();
+            throw new InvalidOperationException("Instance probe did not exit");
+        }
+        if (child.ExitCode != 0)
+            throw new InvalidOperationException("Instance probe failed: " + mode + " " + child.ExitCode);
+    }
+
     private static void CheckSingleInstance()
     {
         var key = "HotspotManager.CI." + Guid.NewGuid().ToString("N");
@@ -86,23 +103,12 @@ internal static class ViewChecks
             // Exercise the real Windows mutex and activation pipe across process boundaries.
             for (var i = 0; i < 3; i++)
             {
-                var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
-                if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-                    start.ArgumentList.Add(typeof(ViewChecks).Assembly.Location);
-                start.ArgumentList.Add("--activation-probe");
-                start.ArgumentList.Add(key);
-                using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start activation probe");
-                if (!child.WaitForExit(10000))
-                {
-                    child.Kill();
-                    throw new InvalidOperationException("Second launch did not exit");
-                }
-                if (child.ExitCode != 0 || !received.WaitOne(2000))
-                    throw new InvalidOperationException("Repeated launch did not activate the original instance: " + child.ExitCode);
+                RunInstanceProbe(key);
+                if (!received.WaitOne(2000))
+                    throw new InvalidOperationException("Repeated launch did not activate the original instance");
             }
         }
-        using var successor = new SingleInstanceCoordinator(key);
-        if (!successor.TryAcquire()) throw new InvalidOperationException("Exit must release ownership for the next launch");
+        RunInstanceProbe(key, "--owner-probe");
         Console.WriteLine("Single-instance lock, repeated activation and restart passed");
     }
 
@@ -117,12 +123,21 @@ internal static class ViewChecks
             Environment.ExitCode = secondary.TryAcquire() ? 2 : secondary.RequestActivation() ? 0 : 3;
             return;
         }
+        if (args is ["--owner-probe", var ownerKey])
+        {
+            using var successor = new SingleInstanceCoordinator(ownerKey);
+            Environment.ExitCode = successor.TryAcquire() ? 0 : 4;
+            return;
+        }
         CheckSingleInstance();
-        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var app = new App();
+        app.InitializeComponent();
+        // WPF schedules Startup on its dispatcher. Let the production App create the only window.
+        app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         var assembly = typeof(MainWindow).Assembly;
-        var theme = assembly.GetType("HotspotManager.Services.ThemeService", true);
-        theme.GetMethod("Initialize").Invoke(null, null);
-        var window = new MainWindow();
+        var window = app.MainWindow as MainWindow ?? throw new InvalidOperationException("Application startup did not create a main window");
+        if (app.Windows.OfType<MainWindow>().Count() != 1)
+            throw new InvalidOperationException("Application startup must create exactly one main window");
         var nav = (ListBox)window.FindName("MainTabControl");
         var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking", "About" };
         if (window.WindowState != WindowState.Maximized || window.FindName("ThemeButton") != null)
@@ -134,12 +149,12 @@ internal static class ViewChecks
             var hex = ((SolidColorBrush)app.Resources[key]).Color.ToString();
             if (!allowed.Contains(hex)) throw new InvalidOperationException($"Unexpected light brush {key} {hex}");
         }
-        window.Show();
         window.WindowState = WindowState.Maximized;
         window.WindowState = WindowState.Minimized;
         window.ShowInTaskbar = false;
         window.Hide();
-        window.ShowFromTray();
+        RunInstanceProbe(SingleInstanceCoordinator.ApplicationKey);
+        app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if (!window.IsVisible || !window.ShowInTaskbar || window.WindowState != WindowState.Maximized ||
             app.Windows.OfType<MainWindow>().Count() != 1)
             throw new InvalidOperationException("Activation must restore the same hidden/maximized window");
@@ -412,18 +427,20 @@ internal static class ViewChecks
         for (int i = 0; i < initialWidths.Length; i++) devices.Columns[i].Width = initialWidths[i];
         Console.WriteLine($"{rendered} WPF view checks passed");
         bool closed = false;
+        bool exited = false;
         window.Closed += (_, _) => closed = true;
+        app.Exit += (_, _) => exited = true;
         ((Button)window.FindName("ExitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         // Exit is an async command; let the dispatcher finish any pending shutdown and window messages.
         var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!closed && DateTime.UtcNow < deadline && !window.Dispatcher.HasShutdownStarted)
+        while ((!closed || !exited) && DateTime.UtcNow < deadline && !window.Dispatcher.HasShutdownFinished)
         {
-            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            try { window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
+            catch (OperationCanceledException) when (window.Dispatcher.HasShutdownStarted) { }
             Thread.Sleep(20);
         }
-        if (!closed || window.IsVisible)
-            throw new InvalidOperationException($"Exit should close the window completely: Closed={closed}, Visible={window.IsVisible}");
-        if (!window.Dispatcher.HasShutdownStarted && app.Windows.OfType<MainWindow>().Any(w => w.IsVisible))
-            throw new InvalidOperationException("Exit must not leave another visible main window");
+        if (!closed || !exited || window.IsVisible)
+            throw new InvalidOperationException($"Exit should close the window completely: Closed={closed}, Exited={exited}, Visible={window.IsVisible}");
+        RunInstanceProbe(SingleInstanceCoordinator.ApplicationKey, "--owner-probe");
     }
 }

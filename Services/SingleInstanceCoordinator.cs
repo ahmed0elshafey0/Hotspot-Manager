@@ -10,6 +10,7 @@ namespace HotspotManager.Services;
 // The named pipe accepts a single activation request from the same Windows user.
 internal sealed class SingleInstanceCoordinator : IDisposable
 {
+    internal const string ApplicationKey = "HotspotManager.8D0B7AA0";
     private const byte ActivateRequest = 1;
     private readonly Mutex _mutex;
     private readonly string _pipeName;
