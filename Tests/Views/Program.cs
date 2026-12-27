@@ -411,8 +411,19 @@ internal static class ViewChecks
             throw new InvalidOperationException($"Resized column must allow horizontal scrolling: width={devices.ActualWidth} columns={devices.Columns.Sum(c => c.ActualWidth)} extent={scroller?.ExtentWidth} viewport={scroller?.ViewportWidth}");
         for (int i = 0; i < initialWidths.Length; i++) devices.Columns[i].Width = initialWidths[i];
         Console.WriteLine($"{rendered} WPF view checks passed");
+        bool closed = false;
+        window.Closed += (_, _) => closed = true;
         ((Button)window.FindName("ExitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if (window.IsVisible || app.Windows.OfType<MainWindow>().Any())
-            throw new InvalidOperationException("Exit should close the window completely");
+        // Exit is an async command; let the dispatcher finish any pending shutdown and window messages.
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!closed && DateTime.UtcNow < deadline && !window.Dispatcher.HasShutdownStarted)
+        {
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Thread.Sleep(20);
+        }
+        if (!closed || window.IsVisible)
+            throw new InvalidOperationException($"Exit should close the window completely: Closed={closed}, Visible={window.IsVisible}");
+        if (!window.Dispatcher.HasShutdownStarted && app.Windows.OfType<MainWindow>().Any(w => w.IsVisible))
+            throw new InvalidOperationException("Exit must not leave another visible main window");
     }
 }
