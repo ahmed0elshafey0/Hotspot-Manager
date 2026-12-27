@@ -185,9 +185,9 @@ public sealed class InternetConnectionSharingService
     private static ConnectionInfo? FindAdapter(IEnumerable<ConnectionInfo> connections, AdapterRow adapter)
     {
         var targetGuid = NormalizeGuid(adapter.Id);
-        return connections.FirstOrDefault(c => targetGuid.Length > 0 && NormalizeGuid(c.Guid) == targetGuid)
-            ?? connections.FirstOrDefault(c => c.Name.Equals(adapter.Name, StringComparison.OrdinalIgnoreCase))
-            ?? connections.FirstOrDefault(c => c.DeviceName.Equals(adapter.Name, StringComparison.OrdinalIgnoreCase));
+        // Never attach ICS to a replacement adapter by name. WFP and Npcap
+        // protect the selected interface GUID only.
+        return connections.FirstOrDefault(c => targetGuid.Length > 0 && NormalizeGuid(c.Guid) == targetGuid);
     }
 
     private static bool SameConnection(ConnectionInfo a, ConnectionInfo b) =>

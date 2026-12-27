@@ -8,6 +8,43 @@ static void Check(bool ok, string message)
 static TrafficSample Sample(string key, long down, long up) =>
     new(key, "", key, down, up, DateTimeOffset.UtcNow);
 
+// SharpPcap exposes the exception type but keeps its constructors internal.
+static SharpPcap.PcapException CaptureError(string message) =>
+    (SharpPcap.PcapException)Activator.CreateInstance(typeof(SharpPcap.PcapException),
+        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+        null, [message], null)!;
+
+var attempts = 0;
+var delays = 0;
+Task CountDelay(int ms)
+{
+    Check(ms == 1000, "Wait one second between capture attempts");
+    delays++;
+    return Task.CompletedTask;
+}
+await L2HotspotTrafficMonitor.RetryAdapterAsync(() =>
+{
+    attempts++;
+    if (attempts == 1) throw new L2HotspotTrafficMonitor.AdapterPendingException("Waiting for IPv4");
+    if (attempts == 2) throw CaptureError("Network interface was not found. (2150891563)");
+}, CountDelay);
+Check(attempts == 3 && delays == 2, "Retry missing Ethernet interface and stop after recovery");
+delays = 0;
+try
+{
+    await L2HotspotTrafficMonitor.RetryAdapterAsync(() => throw CaptureError("2150891563"), CountDelay);
+    throw new InvalidOperationException("Persistent capture failure must propagate");
+}
+catch (SharpPcap.PcapException) { Check(delays == 10, "Limit retries during ICS startup"); }
+delays = 0;
+try
+{
+    await L2HotspotTrafficMonitor.RetryAdapterAsync(() => throw CaptureError("Access denied"), CountDelay);
+    throw new InvalidOperationException("Permission failure must propagate");
+}
+catch (SharpPcap.PcapException) { Check(delays == 0, "Permission errors do not retry"); }
+Console.WriteLine("Ethernet startup checks passed");
+
 var folder = Directory.CreateTempSubdirectory();
 try
 {

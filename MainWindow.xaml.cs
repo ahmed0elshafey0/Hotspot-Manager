@@ -1271,6 +1271,9 @@ public partial class MainWindow : Window
         RoutingStatusText.Text = $"Enabling ICS: {source.Name} → {target.Name}…";
         try
         {
+            _trafficMonitor?.Dispose();
+            _trafficMonitor = new L2HotspotTrafficMonitor();
+            _trafficMonitor.PrepareEthernet(target.Id);
             var result = _icsSharingService.Start(source, target);
             _icsSourceAdapterId = source.Id;
             _icsTargetAdapterId = target.Id;
@@ -1281,12 +1284,7 @@ public partial class MainWindow : Window
             if (_databaseReady)
                 _database.RecordEvent(null, result.WasAlreadyActive ? "ETHERNET_SHARING_ATTACHED" : "ETHERNET_SHARING_STARTED", result.Message);
 
-            // ICS can change the private adapter's IP configuration, so refresh first and
-            // then capture the selected target interface explicitly instead of guessing the hotspot NIC.
-            RefreshAdapters();
-            await Task.Delay(1200);
-            RefreshAdapters();
-
+            RoutingStatusText.Text = $"Waiting for Windows and Npcap on {target.Name}…";
             _quotaState.HotspotSessionKey = Guid.NewGuid().ToString("N");
             EnsureDeviceQuotaPeriods(saveWhenChanged: true);
             _quotaState.TotalUsedBytes = 0;
@@ -1296,16 +1294,15 @@ public partial class MainWindow : Window
 
             try
             {
-                _trafficMonitor?.Dispose();
-                _trafficMonitor = new L2HotspotTrafficMonitor();
                 _trafficMonitor.DeviceQuotaReached += TrafficMonitor_DeviceQuotaReached;
                 _trafficMonitor.TotalQuotaReached += TrafficMonitor_TotalQuotaReached;
                 _trafficMonitor.SiteVisitDetected += TrafficMonitor_SiteVisitDetected;
                 _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
                 _trafficMonitor.ResetSession();
-                var liveTarget = TargetAdapterSelector.SelectedItem as AdapterRow
-                    ?? FindAdapterById(_icsTargetAdapterId) ?? target;
-                _trafficMonitor.Start(liveTarget.Id);
+                // Give a newly enabled ICS route time to drop its previous IPv4 lease.
+                if (!result.WasAlreadyActive) await Task.Delay(1000);
+                await _trafficMonitor.StartEthernetAsync();
+                RefreshAdapters();
                 _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
                 TrafficEngineStatusText.Text = _trafficMonitor.Status;
@@ -1318,13 +1315,11 @@ public partial class MainWindow : Window
             }
             catch (Exception meterError)
             {
-                _trafficMonitor?.Dispose();
-                _trafficMonitor = null;
-                TrafficEngineStatusText.Text = "Packet meter: OFF";
-                TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
                 await StopEthernetSharingInternalAsync("Stopped because device approval could not be enforced.");
-                ThemedMessageDialog.Show(
-                    "The device approval engine could not start. Hotspot Manager requested that the selected ICS route stop to prevent unmanaged access. Verify that sharing is off in Windows.\n\n" + meterError.Message,
+                var status = _ethernetSharingActive
+                    ? "Could not confirm shutdown. Check sharing in Windows."
+                    : "Ethernet sharing stopped.";
+                ThemedMessageDialog.Show(status + "\n\n" + meterError.Message,
                     "Ethernet traffic engine unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -1338,6 +1333,13 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (_ethernetSharingActive)
+                await StopEthernetSharingInternalAsync("Ethernet startup failed.");
+            else
+            {
+                _trafficMonitor?.Dispose();
+                _trafficMonitor = null;
+            }
             RoutingStatusText.Text = "Ethernet sharing failed: " + ex.Message;
             EthernetSharingStatusText.Text = RoutingStatusText.Text;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");

@@ -79,25 +79,93 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
     }
 
-    public void Start(string? preferredNetworkInterfaceId = null)
+    public void Start()
     {
         if (IsRunning) return;
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The L2 monitor requires Windows.");
-        if (!Environment.Is64BitProcess) throw new InvalidOperationException("Build and run Hotspot Manager as x64.");
-
-        var (networkInterface, pcapDevice) = ResolveHotspotCaptureDevice(preferredNetworkInterfaceId);
-        CaptureAdapterId = networkInterface.Id;
-        _interfaceIndex = networkInterface.GetIPProperties().GetIPv4Properties()?.Index
-            ?? throw new InvalidOperationException($"Windows did not provide an IPv4 interface index for '{networkInterface.Name}'.");
-        _adapterName = $"{networkInterface.Name} (ifIndex {_interfaceIndex})";
-
+        var (adapter, device) = ResolveHotspotCaptureDevice();
         try
         {
-            _blocker = new WfpMacBlockManager(_interfaceIndex);
-            _blocker.Start();
+            ProtectAdapter(adapter);
+            StartCapture(device);
+        }
+        catch
+        {
+            Stop();
+            throw;
+        }
+    }
+
+    // Install default-deny before ICS can forward packets. Keep the same WFP
+    // session while Windows rebinds Npcap, including during rollback.
+    public void PrepareEthernet(string id)
+    {
+        if (!Guid.TryParse(id, out var requested)) throw new ArgumentException("Invalid Ethernet adapter ID.");
+        var adapter = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n =>
+            Guid.TryParse(n.Id, out var actual) && actual == requested)
+            ?? throw new InvalidOperationException("Ethernet adapter unavailable. Refresh adapters and retry.");
+        if (adapter.OperationalStatus != OperationalStatus.Up)
+            throw new InvalidOperationException($"Connect the cable and enable '{adapter.Name}' before starting sharing.");
+        ProtectAdapter(adapter);
+    }
+
+    private void ProtectAdapter(NetworkInterface adapter)
+    {
+        if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess)
+            throw new PlatformNotSupportedException("The L2 monitor requires Windows x64.");
+        CaptureAdapterId = adapter.Id;
+        _interfaceIndex = adapter.GetIPProperties().GetIPv4Properties()?.Index
+            ?? throw new InvalidOperationException($"Enable IPv4 on '{adapter.Name}' before starting sharing.");
+        _adapterName = $"{adapter.Name} (ifIndex {_interfaceIndex})";
+        _blocker = new WfpMacBlockManager(_interfaceIndex);
+        _blocker.Start();
+    }
+
+    public async Task StartEthernetAsync()
+    {
+        var id = CaptureAdapterId ?? throw new InvalidOperationException("Prepare the Ethernet adapter first.");
+        try
+        {
+            await RetryAdapterAsync(() =>
+            {
+                var (adapter, device) = ResolveHotspotCaptureDevice(id);
+                if (adapter.GetIPProperties().GetIPv4Properties()?.Index != _interfaceIndex)
+                    throw new InvalidOperationException("Ethernet interface index changed. Refresh adapters and retry.");
+                StartCapture(device);
+            }, Task.Delay);
+        }
+        catch (Exception ex) when (IsAdapterUnavailable(ex))
+        {
+            throw new InvalidOperationException($"Npcap could not open {_adapterName}. Check the cable and the Npcap Packet Driver binding in this Ethernet adapter's properties (ncpa.cpl). If missing, repair Npcap and restart Windows.\n\n{ex.Message}", ex);
+        }
+    }
+
+    internal sealed class AdapterPendingException(string message) : Exception(message);
+
+    private static bool IsAdapterUnavailable(Exception ex) =>
+        ex is AdapterPendingException or NetworkInformationException ||
+        ex is PcapException && (ex.Message.Contains("2150891563") ||
+            ex.Message.Contains("8034002b", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("interface was not found", StringComparison.OrdinalIgnoreCase));
+
+    internal static async Task RetryAdapterAsync(Action open, Func<int, Task> delay)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { open(); return; }
+            catch (Exception ex) when (attempt < 10 && IsAdapterUnavailable(ex))
+            {
+                await delay(1000);
+            }
+        }
+    }
+
+    private void StartCapture(ICaptureDevice pcapDevice)
+    {
+        try
+        {
             // Website policy failures must not tear down capture or the rate limiter.
             lock (_websiteAddressesGate)
-                if (_blockedWebsiteAddresses.Length > 0) _blocker.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
+                if (_blockedWebsiteAddresses.Length > 0) _blocker!.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
             _device = pcapDevice;
             _device.OnPacketArrival += Device_OnPacketArrival;
             _device.Open();
@@ -113,8 +181,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         {
             try { if (_device != null) { _device.OnPacketArrival -= Device_OnPacketArrival; _device.Dispose(); } } catch { }
             _device = null;
-            try { _blocker?.Dispose(); } catch { }
-            _blocker = null;
+            _bandwidthTimer?.Dispose();
+            _bandwidthTimer = null;
             Volatile.Write(ref _running, 0);
             throw;
         }
@@ -431,8 +499,9 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         // This matters when Npcap and older WinPcap-compatible DLLs coexist.
         PrepareNpcapDllSearchPath();
 
-        CaptureDeviceList devices;
-        try { devices = CaptureDeviceList.Instance; }
+        // The singleton retains old handles after ICS reconfigures a NIC.
+        SharpPcap.LibPcap.LibPcapLiveDeviceList devices;
+        try { devices = SharpPcap.LibPcap.LibPcapLiveDeviceList.New(); }
         catch (Exception ex)
         {
             var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -446,7 +515,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 "Check that the official Npcap installation completed and that its packet-capture service is installed/running.";
             throw new InvalidOperationException("SharpPcap could not load or initialize the Npcap runtime.\n" + diagnostics, ex);
         }
-        if (devices.Count == 0)
+        if (devices.Count == 0 && preferredNetworkInterfaceId == null)
             throw new InvalidOperationException("Npcap loaded, but it enumerated zero capture adapters. Verify the Npcap service and run Hotspot Manager as Administrator.");
 
         // Ethernet ICS mode supplies an explicit private/output adapter ID. In that mode
@@ -457,15 +526,15 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             var requestedAdapter = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n =>
                 string.Equals(ExtractGuid(n.Id), requestedGuid, StringComparison.OrdinalIgnoreCase));
             if (requestedAdapter == null)
-                throw new InvalidOperationException($"The selected ICS target adapter '{preferredNetworkInterfaceId}' is no longer available.");
+                throw new AdapterPendingException($"The selected ICS target adapter '{preferredNetworkInterfaceId}' is no longer available.");
             if (requestedAdapter.OperationalStatus != OperationalStatus.Up)
-                throw new InvalidOperationException($"The selected ICS target adapter '{requestedAdapter.Name}' is not Up. Connect the Ethernet cable and enable the adapter, then retry.");
-            if (!requestedAdapter.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))
-                throw new InvalidOperationException($"The selected ICS target adapter '{requestedAdapter.Name}' has no IPv4 address yet. Wait for Windows ICS to configure it, refresh adapters, and retry.");
+                throw new AdapterPendingException($"The selected ICS target adapter '{requestedAdapter.Name}' is not Up. Connect the Ethernet cable and enable the adapter, then retry.");
+            if (!requestedAdapter.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !a.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal)))
+                throw new AdapterPendingException($"The selected ICS target adapter '{requestedAdapter.Name}' has no IPv4 address yet. Wait for Windows ICS to configure it, refresh adapters, and retry.");
             var requestedDevice = devices.FirstOrDefault(d => !string.IsNullOrWhiteSpace(requestedGuid) &&
                 string.Equals(ExtractGuid(d.Name), requestedGuid, StringComparison.OrdinalIgnoreCase));
             if (requestedDevice == null)
-                throw new InvalidOperationException($"Npcap did not expose a capture device for target adapter '{requestedAdapter.Name}'. Verify Npcap is installed and restart the app as Administrator.");
+                throw new AdapterPendingException($"Npcap did not expose a capture device for target adapter '{requestedAdapter.Name}'. Verify Npcap is installed and restart the app as Administrator.");
             return (requestedAdapter, requestedDevice);
         }
 
