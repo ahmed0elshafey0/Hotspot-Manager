@@ -32,11 +32,21 @@ jobs:
           $tag = "v$version"
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
-          $releases = gh release list --json tagName --limit 100 | ConvertFrom-Json
-          if ($releases.tagName -contains $tag) {
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          try {
+            $existing = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/ahmed0elshafey0/Hotspot-Manager/releases/tags/$tag"
             "exists=true" >> $env:GITHUB_OUTPUT
             Write-Host "Release $tag already exists; no duplicate release will be published."
-          } else { "exists=false" >> $env:GITHUB_OUTPUT }
+          } catch {
+            $status = [int]$_.Exception.Response.StatusCode
+            if ($status -eq 404) {
+              "exists=false" >> $env:GITHUB_OUTPUT
+            } else { throw }
+          }
         env:
           GH_TOKEN: ${{ github.token }}
 
