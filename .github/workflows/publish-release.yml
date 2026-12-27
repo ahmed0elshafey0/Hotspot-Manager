@@ -14,10 +14,13 @@ concurrency:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
@@ -90,6 +93,8 @@ jobs:
             "- SHA-256 checksum is included in SHA256SUMS.txt.",
             "- The installer updates the existing installation and preserves per-user settings and device history."
           ) | Set-Content artifacts/RELEASE_NOTES.md
+          $notes = "ReleaseNotes/${{ steps.release.outputs.version }}.md"
+          if (Test-Path $notes) { Get-Content $notes | Add-Content artifacts/RELEASE_NOTES.md }
 
       - name: Publish release and installer
         if: steps.release.outputs.exists != 'true'

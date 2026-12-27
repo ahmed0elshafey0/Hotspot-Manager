@@ -54,7 +54,7 @@ public partial class MainWindow
         settings.StaticGatewayMode = settings.EthernetMode &&
             (_ethernetSharingActive ? _staticGateway.Active : StaticGatewaySelected);
         settings.GatewayAddress = settings.StaticGatewayMode
-            ? _staticGateway.Gateway ?? (TargetAdapterSelector.SelectedItem as AdapterRow)?.IPv4
+            ? _staticGateway.Gateway ?? GatewayIpBox.Text.Trim()
             : null;
         settings.InternetAdapterId = _icsSourceAdapterId ?? (AdapterSelector.SelectedItem as AdapterRow)?.Id;
         settings.TargetAdapterId = _icsTargetAdapterId ?? (TargetAdapterSelector.SelectedItem as AdapterRow)?.Id;
@@ -117,7 +117,7 @@ public partial class MainWindow
         var wired = settings.EthernetMode;
         // An old ICS session must never authorize replacing a user's LAN address.
         var preferStatic = wired && (settings.StaticGatewayMode ||
-            (target != null && StaticGatewayService.IsCandidate(target)));
+            (target != null && WiredModeFor(target) == 2));
         _suppressTargetModeSync = true;
         try
         {
@@ -136,7 +136,7 @@ public partial class MainWindow
         if (!wired) return true;
         if (!settings.StaticGatewayMode)
         {
-            RoutingStatusText.Text = "ICS requires manual start. To keep a fixed LAN IP, set it on Ethernet, refresh and select Static Gateway (NAT).";
+            RoutingStatusText.Text = "Check Gateway IPv4 and click Start sharing. A fixed address uses NAT. Blank uses Windows ICS.";
             return false;
         }
         if (!StaticGatewaySelected || target == null || !StaticGatewayService.IsCandidate(target) ||
@@ -158,7 +158,9 @@ public partial class MainWindow
 
     private void Exit_Click(object sender, RoutedEventArgs e) => ExitFromTray();
 
-    private async void ExitFromTray()
+    private async void ExitFromTray() => await ExitCoreAsync(null);
+
+    private async Task ExitCoreAsync(Action? launchInstaller)
     {
         if (_exiting) return;
         _exiting = true;
@@ -191,6 +193,17 @@ public partial class MainWindow
         }
         finally { _routeGate.Release(); }
 
+        try { launchInstaller?.Invoke(); }
+        catch (Exception ex)
+        {
+            IsEnabled = true;
+            _exiting = false;
+            ShowFromTray();
+            UpdateRoutingModeControls();
+            ThemedMessageDialog.Show("Sharing stopped. Could not start Setup. Please retry.\n" + ex.Message,
+                "Install update", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
         _reallyClosing = true;
         Close();
         System.Windows.Application.Current?.Shutdown();

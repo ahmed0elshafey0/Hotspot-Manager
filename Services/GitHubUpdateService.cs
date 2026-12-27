@@ -33,8 +33,9 @@ public sealed class GitHubUpdateService
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
         var root = document.RootElement;
         var tag = root.GetProperty("tag_name").GetString() ?? throw new InvalidDataException("GitHub release has no tag.");
-        var versionText = tag.TrimStart('v', 'V');
-        if (!Version.TryParse(versionText, out var version))
+        if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean()) return null;
+        if (!tag.StartsWith('v') || !Version.TryParse(tag[1..], out var version) ||
+            version.Build < 0 || version.Revision >= 0 || tag != $"v{version}")
             throw new InvalidDataException($"Release tag '{tag}' is not a supported semantic version.");
         var asset = root.GetProperty("assets").EnumerateArray().FirstOrDefault(item =>
             string.Equals(item.GetProperty("name").GetString(), $"Setup_{version}.exe", StringComparison.OrdinalIgnoreCase));
@@ -44,7 +45,9 @@ public sealed class GitHubUpdateService
         if (string.IsNullOrWhiteSpace(digest) || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("GitHub did not publish a SHA-256 digest for the installer.");
         var download = new Uri(asset.GetProperty("browser_download_url").GetString()!);
-        if (download.Scheme != Uri.UriSchemeHttps || !download.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+        if (digest.Length != 71 || !digest[7..].All(Uri.IsHexDigit))
+            throw new InvalidDataException("Invalid GitHub SHA-256 digest.");
+        if (download.OriginalString != $"https://github.com/{Repository}/releases/download/{tag}/Setup_{version}.exe")
             throw new InvalidDataException("The release installer URL is not a trusted GitHub HTTPS URL.");
         var page = new Uri(root.GetProperty("html_url").GetString()!);
         return new ReleaseInfo(version, tag,
@@ -55,7 +58,13 @@ public sealed class GitHubUpdateService
 
     public async Task<string> DownloadAndVerifyAsync(ReleaseInfo release, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HotspotManager", "Updates");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        cancellationToken = timeout.Token;
+        // Setup runs elevated. Stage it outside user-writable download and temp folders.
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        if (!Path.IsPathFullyQualified(root)) throw new IOException("Program Files is unavailable.");
+        var folder = Path.Combine(root, "HotspotManager-Update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         var destination = Path.Combine(folder, $"Setup_{release.Version}.exe");
         var temporary = destination + ".download";
@@ -65,28 +74,39 @@ public sealed class GitHubUpdateService
             response.EnsureSuccessStatusCode();
             var total = response.Content.Headers.ContentLength;
             await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
             {
                 var buffer = new byte[81920];
                 long received = 0;
                 int read;
                 while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
                 {
+                    if (received + read > 512L * 1024 * 1024) throw new InvalidDataException("Installer exceeds 512 MB.");
                     await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                     received += read;
                     if (total is > 0) progress?.Report((int)Math.Clamp(received * 100 / total.Value, 0, 100));
                 }
                 await output.FlushAsync(cancellationToken);
             }
-            await using var verifyStream = File.OpenRead(temporary);
-            var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(verifyStream, cancellationToken)).ToLowerInvariant();
-            if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actualHash), Convert.FromHexString(release.Sha256)))
-                throw new InvalidDataException("Installer SHA-256 does not match the digest published by GitHub. The file was rejected.");
-            File.Move(temporary, destination, true);
+            await VerifyAndMoveAsync(temporary, destination, release.Sha256, cancellationToken);
             progress?.Report(100);
             return destination;
         }
-        finally { try { if (File.Exists(temporary)) File.Delete(temporary); } catch { } }
+        finally
+        {
+            try { File.Delete(temporary); if (!File.Exists(destination)) Directory.Delete(folder); } catch (IOException) { }
+        }
+    }
+
+    internal static async Task VerifyAndMoveAsync(string temporary, string destination, string digest, CancellationToken token)
+    {
+        await using (var stream = File.OpenRead(temporary))
+        {
+            var hash = await SHA256.HashDataAsync(stream, token);
+            if (!CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(digest)))
+                throw new InvalidDataException("Installer SHA-256 mismatch. The download was rejected.");
+        }
+        File.Move(temporary, destination);
     }
 
     public static bool IsNewerVersion(string candidate, string current)

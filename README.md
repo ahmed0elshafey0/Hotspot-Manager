@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.12
+# Hotspot Manager 1.0.14
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -8,7 +8,7 @@ Per-device packet metering requires Npcap via SharpPcap. Setup checks the Npcap 
 
 ## Exit and resume
 
-The title bar shows the installed version. Closing with X keeps the tray app running. **Exit** in the window or the tray stops the managed hotspot or selected ICS pair and closes monitoring. If Windows reports a shutdown failure, the app stays open for retry. Exit saves the selected route, network name and password (protected for the current Windows user). Active Wi-Fi and Static Gateway sessions resume on the saved adapters. Static Gateway requires the same fixed LAN address. ICS always requires a manual start because Windows can overwrite the Ethernet IP. If ICS already replaced your IP, stop ICS and restore the intended static IPv4 address and mask in Windows before refreshing. Stop sharing before Exit to start idle. Windows DNS changes persist independently.
+The title bar shows the installed version. Closing with X keeps the tray app running. **Exit** in the window or the tray stops the managed hotspot or selected ICS pair and closes monitoring. If Windows reports a shutdown failure, the app stays open for retry. Exit saves the selected route, network name and password (protected for the current Windows user). Active Wi-Fi and Static Gateway sessions resume on the saved adapters. Static Gateway requires the same fixed LAN address. ICS always requires a manual start because Windows can overwrite the Ethernet IP. If ICS replaced your IP, stop sharing, enter the intended Gateway IPv4 and click Start sharing to confirm the change. Stop sharing before Exit to start idle. Windows DNS changes persist independently.
 
 In Website rules, **Enable website filters** pauses or resumes the enabled rules together. Individual switches keep their settings across restarts and output changes.
 
@@ -22,7 +22,7 @@ Website rules resolve a hostname and its www counterpart to IPv4 and IPv6 destin
 
 ## Static Gateway (NAT)
 
-Select Ethernet and enter a free client gateway beside Target adapter. Editing selects Static Gateway. Apply selection stores the preferred IP per adapter. Start sharing also saves it and asks before permanently configuring the target with no IPv4 default gateway and DHCP off. It retains the current prefix or uses /24 for missing or link-local addresses. The address remains after Stop or a NAT failure. Explicit ICS uses Windows addressing. Windows must support WinNAT and have no conflicting NAT or active ICS.
+Select Ethernet and enter a free client gateway beside Target adapter. Editing selects Static Gateway. Apply selection stores the preferred IP per adapter. Start sharing also saves it and asks before permanently configuring the target with no IPv4 default gateway and DHCP off. It retains the current prefix or uses /24 for missing or link-local addresses. The address remains after Stop or a NAT failure. A filled Gateway IPv4 field takes priority over ICS at Apply and Start, including saved addresses. Clear it to use automatic ICS for this session. Static Gateway does not provide DHCP. Configure client addresses, gateway and DNS manually or through a separate DHCP server. Windows must support WinNAT and have no conflicting NAT or active ICS.
 
 Keep the clients on their existing Ethernet subnet. Set their default gateway to the displayed Ethernet address, choose a reachable DNS resolver and approve their MAC addresses under Devices. This mode supplies IPv4 routing only. Use existing LAN DHCP settings or manual addresses. Stop or Exit removes the session NAT and restores Ethernet forwarding if the app enabled it.
 

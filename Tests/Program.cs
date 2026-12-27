@@ -78,6 +78,23 @@ foreach (var conflict in new[] { ("192.168.1.30", 24), ("192.168.2.30", 16), ("1
     catch (InvalidOperationException ex) when (ex.Message.Contains("overlaps")) { }
 }
 Console.WriteLine("Static gateway subnet checks passed");
+var staging = Directory.CreateTempSubdirectory();
+try
+{
+    var downloadPath = Path.Combine(staging.FullName, "package.download");
+    var verifiedPath = Path.Combine(staging.FullName, "verified.exe");
+    File.WriteAllText(downloadPath, "test installer");
+    var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(downloadPath)));
+    await GitHubUpdateService.VerifyAndMoveAsync(downloadPath, verifiedPath, digest, default);
+    Check(File.Exists(verifiedPath) && !File.Exists(downloadPath), "Windows can rename the verified installer");
+    File.Delete(verifiedPath);
+    File.WriteAllText(downloadPath, "changed");
+    try { await GitHubUpdateService.VerifyAndMoveAsync(downloadPath, verifiedPath, digest, default); }
+    catch (InvalidDataException) { }
+    Check(!File.Exists(verifiedPath), "Reject changed installer");
+}
+finally { staging.Delete(true); }
+
 Check(GitHubUpdateService.IsNewerVersion("v1.0.13", "1.0.12"), "Updater detects a newer GitHub release");
 Check(!GitHubUpdateService.IsNewerVersion("v1.0.12", "1.0.12"), "Updater ignores the installed version");
 Check(!GitHubUpdateService.IsNewerVersion("not-a-version", "1.0.12"), "Updater rejects malformed release tags");

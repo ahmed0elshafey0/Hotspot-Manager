@@ -150,6 +150,15 @@ internal static class ViewChecks
         lan.IPv4 = editor.Text = "192.168.1.160";
         CallRoute("SaveGateway", lan, editor.Text);
         outputMode.SelectedIndex = 1;
+        lan.IPv4 = "192.168.137.1";
+        if (!(bool)CallRoute("ResolveWiredMode", lan) || outputMode.SelectedIndex != 2 ||
+            editor.Text != "192.168.1.160" || targets.SelectedItem != lan)
+            throw new InvalidOperationException("Saved .1.160 must override ICS on .137.1 without retyping");
+        editor.Clear();
+        if ((bool)CallRoute("ResolveWiredMode", lan) || outputMode.SelectedIndex != 1)
+            throw new InvalidOperationException("Clearing the gateway must allow automatic ICS");
+        lan.IPv4 = editor.Text = "192.168.1.160";
+        outputMode.SelectedIndex = 1;
         var inputs = (ComboBox)window.FindName("AdapterSelector");
         var upstreams = (ObservableCollection<AdapterRow>)inputs.ItemsSource;
         var originalSource = inputs.SelectedItem;

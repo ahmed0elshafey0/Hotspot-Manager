@@ -1125,7 +1125,7 @@
                             <TextBlock FontSize="18" FontWeight="SemiBold" Text="Software Update"/>
                             <TextBlock x:Name="UpdateCurrentVersionText" Text="Current version" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8"/>
                             <TextBlock x:Name="UpdateStatusText" Text="Check GitHub for the latest version." Foreground="{DynamicResource BodyBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                            <CheckBox x:Name="AutoUpdateCheckBox" Content="Check for updates when the app starts" IsChecked="True" Foreground="{DynamicResource TextBrush}" Checked="AutoUpdateCheckBox_Changed" Unchecked="AutoUpdateCheckBox_Changed" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="AutoUpdateCheckBox" Content="Check for updates when the app starts" Foreground="{DynamicResource TextBrush}" Click="AutoUpdateCheckBox_Changed" Margin="0,0,0,10"/>
                             <WrapPanel>
                                 <Button x:Name="CheckForUpdatesButton" Content="Check for updates" Click="CheckForUpdates_Click" Padding="12,7" Margin="0,0,8,0" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                 <Button x:Name="DownloadUpdateButton" Content="Download update" Click="DownloadUpdate_Click" Padding="12,7" Margin="0,0,8,0" Background="{DynamicResource PositiveBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource PositiveBrush}" Style="{StaticResource ThemedButtonStyle}" Visibility="Collapsed"/>
