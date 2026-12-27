@@ -57,7 +57,14 @@ Check(!StaticGatewayService.IsCandidate(wired), "Link-local address cannot be ad
 wired.IPv4 = "192.168.1.160";
 wired.DhcpEnabled = true;
 Check(!StaticGatewayService.IsCandidate(wired), "DHCP lease is not a static gateway");
-var gateway = IPAddress.Parse("192.168.1.160");
+var gateway = StaticGatewayService.ParseGateway(" 192.168.1.160 ");
+foreach (var invalid in new[] { "", "127.0.0.1", "1.1", "192.168.1.256", "0.0.0.0", "224.0.0.1", "169.254.1.4", "::1" })
+{
+    bool rejected = false;
+    try { StaticGatewayService.ParseGateway(invalid); }
+    catch (InvalidOperationException) { rejected = true; }
+    Check(rejected, "Invalid gateway accepted: " + invalid);
+}
 Check(StaticGatewayService.NetworkPrefix(gateway, 24, [(IPAddress.Parse("192.168.2.30"), 24)]) == "192.168.1.0/24",
     "Ethernet gateway retains the client subnet");
 Check(StaticGatewayService.NetworkPrefix(gateway, 25, []) == "192.168.1.128/25", "Respect the Ethernet prefix length");

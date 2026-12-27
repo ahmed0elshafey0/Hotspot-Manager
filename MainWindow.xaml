@@ -558,6 +558,9 @@
                             <StackPanel>
                                 <TextBlock Text="Routing details" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
                                 <TextBlock Text="Source adapter" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="HomeSourceText" Text="Not selected" FontSize="14" Margin="0,3,0,8" TextWrapping="Wrap"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
                                 <TextBlock Text="Target adapter" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="HomeTargetText" Text="Not selected" FontSize="14" Margin="0,3,0,8" TextWrapping="Wrap"/>
                                 <TextBlock Text="Selected routing mode" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="HomeOutputModeText" Text="Not configured" FontSize="14" Margin="0,3,0,8" TextWrapping="Wrap"/>
                                 <TextBlock Text="Hotspot status" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="HomeHotspotStatusText" Text="Status unknown" FontSize="14" Margin="0,3,0,8" TextWrapping="Wrap"/>
@@ -618,6 +621,12 @@
                                     <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding TargetLabel}" TextTrimming="CharacterEllipsis" ToolTip="{Binding TargetLabel}" Foreground="{DynamicResource TextBrush}"/></DataTemplate></ComboBox.ItemTemplate>
                                     <ComboBox.Resources><SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="{DynamicResource PanelBrushColor}"/><SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="{DynamicResource TextBrushColor}"/></ComboBox.Resources>
                                 </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" x:Name="GatewayEditor" Visibility="Collapsed">
+                                        <TextBlock Text="Gateway IPv4" Foreground="{DynamicResource MutedBrush}"/>
+                                        <TextBox x:Name="GatewayIpBox" Width="154" Height="39" Margin="0,4,0,7" MaxLength="15" Padding="8" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" TextChanged="GatewayIpBox_TextChanged" ToolTip="Editing selects Static Gateway. Apply selection saves this address for this adapter."/>
+                                    </StackPanel>
+                                </Grid>
                                 <TextBlock x:Name="TargetModeHintText" Text="Choose Wi-Fi Hotspot for wireless sharing or Ethernet Sharing for a wired connection." Foreground="{DynamicResource MutedBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                 <WrapPanel Margin="0,0,0,8">
                                     <Button Content="Refresh" Click="RefreshAdapters_Click" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>

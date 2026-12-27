@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.11
+# Hotspot Manager 1.0.12
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -22,7 +22,7 @@ Website rules resolve a hostname and its www counterpart to IPv4 and IPv6 destin
 
 ## Static Gateway (NAT)
 
-Selecting an active Ethernet target with a static IPv4 address and no default gateway automatically selects Static Gateway (NAT). Explicitly choosing ICS can replace that address. Stop ICS first. On this PC set one static Ethernet address (for example `192.168.1.160/24`) with a blank default gateway. Use a different subnet for Wi-Fi (for example `192.168.2.0/24`) and make it the Windows default Internet route. Select **Routing → Static Gateway (NAT)**, choose the Ethernet target and start sharing. Windows must support WinNAT and have no conflicting NAT or active ICS.
+Select Ethernet and enter a free client gateway beside Target adapter. Editing selects Static Gateway. Apply selection stores the preferred IP per adapter. Start sharing also saves it and asks before permanently configuring the target with no IPv4 default gateway and DHCP off. It retains the current prefix or uses /24 for missing or link-local addresses. The address remains after Stop or a NAT failure. Explicit ICS uses Windows addressing. Windows must support WinNAT and have no conflicting NAT or active ICS.
 
 Keep the clients on their existing Ethernet subnet. Set their default gateway to the displayed Ethernet address, choose a reachable DNS resolver and approve their MAC addresses under Devices. This mode supplies IPv4 routing only. Use existing LAN DHCP settings or manual addresses. Stop or Exit removes the session NAT and restores Ethernet forwarding if the app enabled it.
 

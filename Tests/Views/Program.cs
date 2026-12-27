@@ -133,6 +133,23 @@ internal static class ViewChecks
         const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
         object CallRoute(string method, params object[] args) =>
             typeof(MainWindow).GetMethod(method, hidden).Invoke(window, args);
+        var editor = (TextBox)window.FindName("GatewayIpBox");
+        editor.Text = "192.168.1.161";
+        if (outputMode.SelectedIndex != 2 || targets.SelectedItem != lan)
+            throw new InvalidOperationException("Editing a gateway must select NAT on the same target");
+        CallRoute("SaveGateway", lan, editor.Text);
+        var otherLan = new AdapterRow { Id = Guid.NewGuid().ToString(), Name = "Other Ethernet",
+            NetworkType = "Ethernet", IPv4 = "192.168.8.1", Status = "Up" };
+        choices.Add(otherLan);
+        targets.SelectedItem = otherLan;
+        if (editor.Text != otherLan.IPv4) throw new InvalidOperationException("Gateway leaked between adapters");
+        lan.IPv4 = "192.168.137.1";
+        targets.SelectedItem = lan;
+        if (editor.Text != "192.168.1.161") throw new InvalidOperationException("Saved gateway lost after ICS");
+        choices.Remove(otherLan);
+        lan.IPv4 = editor.Text = "192.168.1.160";
+        CallRoute("SaveGateway", lan, editor.Text);
+        outputMode.SelectedIndex = 1;
         var inputs = (ComboBox)window.FindName("AdapterSelector");
         var upstreams = (ObservableCollection<AdapterRow>)inputs.ItemsSource;
         var originalSource = inputs.SelectedItem;
