@@ -49,6 +49,17 @@ internal static class NetworkPolicy
     {
         var root = domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase) && domain[4..].Contains('.')
             ? domain[4..] : domain;
+        // Saved web rules also cover the native client's API and fallback hosts.
+        // Keep explicit subdomain rules narrow and avoid provider-wide IP ranges.
+        if (root.ToLowerInvariant() is "facebook.com" or "m.facebook.com" or "mobile.facebook.com" or "web.facebook.com")
+        {
+            return [
+                "facebook.com", "www.facebook.com", "m.facebook.com", "mobile.facebook.com", "web.facebook.com",
+                "graph.facebook.com", "b-graph.facebook.com", "b-graph-fallback.facebook.com",
+                "api.facebook.com", "b-api.facebook.com", "gateway.facebook.com",
+                "edge-mqtt.facebook.com", "mqtt-mini.facebook.com", "star.fallback.c10r.facebook.com"
+            ];
+        }
         return [root, "www." + root];
     }
 

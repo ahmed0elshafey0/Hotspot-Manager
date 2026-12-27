@@ -47,6 +47,16 @@ bucket.Configure(1250, 0);
 Check(!bucket.Observe(0, 1600) && bucket.Blocked && bucket.Observe(200, 0), "Low rates");
 Check(NetworkPolicy.TryRate("1,5", out var mbps) && mbps == 1.5m && !NetworkPolicy.TryRate("1,2.3", out _), "Decimal rates");
 Check(NetworkPolicy.Hosts("www.example.org").SequenceEqual(NetworkPolicy.Hosts("example.org")), "Domain variants");
+var facebook = NetworkPolicy.Hosts("facebook.com");
+foreach (var alias in new[] { "WWW.Facebook.com", "m.facebook.com", "mobile.facebook.com", "web.facebook.com" })
+    Check(NetworkPolicy.Hosts(alias).SequenceEqual(facebook), $"Facebook alias {alias}");
+foreach (var endpoint in new[] { "facebook.com", "www.facebook.com", "graph.facebook.com", "b-graph.facebook.com",
+    "b-graph-fallback.facebook.com", "b-api.facebook.com", "gateway.facebook.com", "edge-mqtt.facebook.com" })
+    Check(facebook.Contains(endpoint), $"Missing Facebook endpoint {endpoint}");
+Check(facebook.Distinct().Count() == facebook.Length && facebook.All(host =>
+    host == "facebook.com" || host.EndsWith(".facebook.com", StringComparison.Ordinal)), "Facebook scope");
+foreach (var other in new[] { "notfacebook.com", "facebook.com.example.org", "graph.facebook.com", "instagram.com" })
+    Check(NetworkPolicy.Hosts(other).SequenceEqual(new[] { other, "www." + other }), $"Rule scope {other}");
 if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP") == "1")
 {
     // Documentation-only destinations on an unused interface. No live client traffic.
