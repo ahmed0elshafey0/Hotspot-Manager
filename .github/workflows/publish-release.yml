@@ -1,0 +1,90 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hotspot-manager-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Read version and skip an existing release
+        id: release
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content HotspotManager.csproj -Raw
+          $version = $project.Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid project version: $version" }
+          $tag = "v$version"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          gh release view $tag --json url 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            "exists=true" >> $env:GITHUB_OUTPUT
+            Write-Host "Release $tag already exists; no duplicate release will be published."
+          } else { "exists=false" >> $env:GITHUB_OUTPUT }
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run traffic and policy checks
+        if: steps.release.outputs.exists != 'true'
+        run: dotnet run --project Tests/TrafficChecks.csproj -c Release
+        env:
+          CHECK_WFP: "1"
+
+      - name: Build application
+        if: steps.release.outputs.exists != 'true'
+        run: dotnet build HotspotManager.csproj -c Release
+
+      - name: Verify WPF layout and controls
+        if: steps.release.outputs.exists != 'true'
+        run: dotnet run --project Tests/Views/Views.csproj -c Release
+
+      - name: Publish standalone application
+        if: steps.release.outputs.exists != 'true'
+        run: .\Scripts\Publish-Standalone.cmd
+
+      - name: Compile versioned installer
+        if: steps.release.outputs.exists != 'true'
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $compiler "/DMyAppVersion=${{ steps.release.outputs.version }}" Installer\HotspotManager.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $asset = "artifacts/Setup_${{ steps.release.outputs.version }}.exe"
+          if (!(Test-Path $asset)) { throw "Installer not found: $asset" }
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          "SHA256: $hash  Setup_${{ steps.release.outputs.version }}.exe" | Set-Content artifacts/SHA256SUMS.txt
+          @(
+            "Hotspot Manager ${{ steps.release.outputs.version }}",
+            "",
+            "- Windows x64 installer: Setup_${{ steps.release.outputs.version }}.exe",
+            "- SHA-256 checksum is included in SHA256SUMS.txt.",
+            "- The installer updates the existing installation and preserves per-user settings and device history."
+          ) | Set-Content artifacts/RELEASE_NOTES.md
+
+      - name: Publish release and installer
+        if: steps.release.outputs.exists != 'true'
+        shell: pwsh
+        run: |
+          gh release create "${{ steps.release.outputs.tag }}" "artifacts/Setup_${{ steps.release.outputs.version }}.exe#Setup_${{ steps.release.outputs.version }}.exe" "artifacts/SHA256SUMS.txt" --title "Hotspot Manager ${{ steps.release.outputs.version }}" --notes-file artifacts/RELEASE_NOTES.md --target "${{ github.sha }}"
+        env:
+          GH_TOKEN: ${{ github.token }}

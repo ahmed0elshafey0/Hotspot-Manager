@@ -8,6 +8,6 @@
   <ItemGroup>
     <Compile Remove="Views/**/*.cs" />
     <PackageReference Include="SharpPcap" Version="6.3.1" />
-    <Compile Include="../Services/StaticGatewayService.cs;../Models/AdapterRow.cs;../Engine/DeviceCalendarUsage.cs;../Engine/TrafficEngine.cs;../Engine/DeviceTrafficSnapshot.cs;../Engine/TrafficSample.cs;../Engine/NetworkPolicy.cs;../Engine/L2HotspotTrafficMonitor.cs" />
+    <Compile Include="../Services/StaticGatewayService.cs;../Services/GitHubUpdateService.cs;../Models/AdapterRow.cs;../Engine/DeviceCalendarUsage.cs;../Engine/TrafficEngine.cs;../Engine/DeviceTrafficSnapshot.cs;../Engine/TrafficSample.cs;../Engine/NetworkPolicy.cs;../Engine/L2HotspotTrafficMonitor.cs" />
   </ItemGroup>
 </Project>

@@ -78,6 +78,10 @@ foreach (var conflict in new[] { ("192.168.1.30", 24), ("192.168.2.30", 16), ("1
     catch (InvalidOperationException ex) when (ex.Message.Contains("overlaps")) { }
 }
 Console.WriteLine("Static gateway subnet checks passed");
+Check(GitHubUpdateService.IsNewerVersion("v1.0.13", "1.0.12"), "Updater detects a newer GitHub release");
+Check(!GitHubUpdateService.IsNewerVersion("v1.0.12", "1.0.12"), "Updater ignores the installed version");
+Check(!GitHubUpdateService.IsNewerVersion("not-a-version", "1.0.12"), "Updater rejects malformed release tags");
+Console.WriteLine("GitHub updater version checks passed");
 
 var folder = Directory.CreateTempSubdirectory();
 try

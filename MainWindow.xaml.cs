@@ -90,6 +90,15 @@ public partial class MainWindow : Window
     private bool _initializingReportFilters;
     private DateTime _lastWebsiteBlockRefreshUtc = DateTime.MinValue;
     private CancellationTokenSource? _websiteRefresh;
+    private readonly GitHubUpdateService _updateService = new();
+    private readonly string _updatePreferencesPath = IOPath.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "HotspotManager", "update-preferences.json");
+    private bool _autoCheckUpdates = true;
+    private GitHubUpdateService.ReleaseInfo? _availableUpdate;
+    private string? _downloadedUpdatePath;
+    private string? _pendingUpdateInstallerPath;
+    private bool _updateCheckInProgress;
 
     private sealed class WebsiteBlockRuleDisplayRow
     {
@@ -148,7 +157,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        LoadUpdatePreferences();
         Title = $"Hotspot Manager v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
+        UpdateCurrentVersionText.Text = $"Installed version: {CurrentAppVersion()}";
         InitializeTrayIcon();
         Closing += MainWindow_Closing;
         SourceInitialized += (_, _) => WindowTitleBarTheme.Apply(this);
@@ -188,6 +199,7 @@ public partial class MainWindow : Window
         LoadEngineSettings();
         WebsiteFiltersToggle.IsChecked = _engineSettings.WebsiteFiltersEnabled;
         Loaded += RestoreSession;
+        Loaded += MainWindow_UpdateLoaded;
         TotalQuotaBox.Text = (_quotaState.TotalQuotaGb * 1024m).ToString("0.##");
         TotalQuotaUnitCombo.SelectedIndex = 0;
         DeviceQuotaUnitCombo.SelectedIndex = 0;
@@ -202,6 +214,136 @@ public partial class MainWindow : Window
         UpdateHomeDashboard();
         TrafficEngineStatusText.Text = "Packet meter: OFF";
         _ = RefreshWebsiteBlockRulesAsync();
+    }
+
+    private static Version CurrentAppVersion() =>
+        typeof(MainWindow).Assembly.GetName().Version is { } version
+            ? new Version(version.Major, version.Minor, Math.Max(0, version.Build))
+            : new Version(0, 0, 0);
+
+    private void LoadUpdatePreferences()
+    {
+        try
+        {
+            if (File.Exists(_updatePreferencesPath))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(_updatePreferencesPath));
+                if (document.RootElement.TryGetProperty("autoCheck", out var value) &&
+                    value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    _autoCheckUpdates = value.GetBoolean();
+            }
+        }
+        catch { _autoCheckUpdates = true; }
+        if (AutoUpdateCheckBox != null) AutoUpdateCheckBox.IsChecked = _autoCheckUpdates;
+    }
+
+    private void SaveUpdatePreferences()
+    {
+        try
+        {
+            Directory.CreateDirectory(IOPath.GetDirectoryName(_updatePreferencesPath)!);
+            var temp = _updatePreferencesPath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(new { autoCheck = _autoCheckUpdates }));
+            File.Move(temp, _updatePreferencesPath, true);
+        }
+        catch (Exception ex) { Trace.TraceWarning("Could not save update preferences: " + ex.Message); }
+    }
+
+    private void AutoUpdateCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (AutoUpdateCheckBox == null) return;
+        _autoCheckUpdates = AutoUpdateCheckBox.IsChecked == true;
+        SaveUpdatePreferences();
+    }
+
+    private async void MainWindow_UpdateLoaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= MainWindow_UpdateLoaded;
+        if (_autoCheckUpdates) await CheckForUpdatesAsync(silent: true);
+    }
+
+    private async void CheckForUpdates_Click(object sender, RoutedEventArgs e) =>
+        await CheckForUpdatesAsync(silent: false);
+
+    private async Task CheckForUpdatesAsync(bool silent)
+    {
+        if (_updateCheckInProgress) return;
+        _updateCheckInProgress = true;
+        CheckForUpdatesButton.IsEnabled = false;
+        UpdateStatusText.Text = "Checking GitHub Releases…";
+        UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
+        try
+        {
+            var release = await _updateService.GetLatestReleaseAsync();
+            if (release == null || release.Version <= CurrentAppVersion())
+            {
+                _availableUpdate = null;
+                DownloadUpdateButton.Visibility = Visibility.Collapsed;
+                InstallUpdateButton.Visibility = Visibility.Collapsed;
+                UpdateStatusText.Text = "You are using the latest available version.";
+                UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
+            }
+            else
+            {
+                _availableUpdate = release;
+                DownloadUpdateButton.Visibility = Visibility.Visible;
+                InstallUpdateButton.Visibility = Visibility.Collapsed;
+                UpdateStatusText.Text = $"Version {release.Version} is available.\n{release.Name}\n{release.Notes}";
+                UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = "Could not check GitHub Releases: " + ex.Message;
+            UpdateStatusText.Foreground = ThemeService.Brush("DangerBrush");
+            if (!silent) ThemedMessageDialog.Show(UpdateStatusText.Text, "Update check failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _updateCheckInProgress = false;
+            CheckForUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_availableUpdate == null) return;
+        DownloadUpdateButton.IsEnabled = false;
+        CheckForUpdatesButton.IsEnabled = false;
+        UpdateStatusText.Text = $"Downloading Hotspot Manager {_availableUpdate.Version}…";
+        UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
+        var progress = new Progress<int>(percent =>
+            UpdateStatusText.Text = $"Downloading Hotspot Manager {_availableUpdate.Version}… {percent}%");
+        try
+        {
+            _downloadedUpdatePath = await _updateService.DownloadAndVerifyAsync(_availableUpdate, progress);
+            DownloadUpdateButton.Visibility = Visibility.Collapsed;
+            InstallUpdateButton.Visibility = Visibility.Visible;
+            UpdateStatusText.Text = $"Download verified successfully (SHA-256). Ready to install version {_availableUpdate.Version}.";
+            UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = "Update download failed: " + ex.Message;
+            UpdateStatusText.Foreground = ThemeService.Brush("DangerBrush");
+            ThemedMessageDialog.Show(UpdateStatusText.Text, "Update download failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            DownloadUpdateButton.IsEnabled = true;
+            CheckForUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private void InstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_downloadedUpdatePath) || !File.Exists(_downloadedUpdatePath)) return;
+        var answer = ThemedMessageDialog.Show(
+            "Install the verified update now? Hotspot Manager will stop its active sharing session, close, and launch Setup. Windows may ask for administrator approval.",
+            "Install update", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+        _pendingUpdateInstallerPath = _downloadedUpdatePath;
+        ExitFromTray();
     }
 
     private void CenterAdapterColumn(object sender, DataGridAutoGeneratingColumnEventArgs e)
