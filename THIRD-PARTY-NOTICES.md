@@ -9,7 +9,7 @@ Hotspot Manager uses SharpPcap from NuGet to capture packets through the install
 
 ## Npcap
 
-Npcap is not bundled. Install it from its official publisher: https://npcap.com/#download. Refer to its license and redistribution terms before redistributing installers or runtime files.
+Npcap is not bundled. Interactive Setup downloads the installer directly from the publisher when needed. The publisher’s license and installation limits apply. See https://npcap.com/#download. Refer to its license and redistribution terms before redistributing installers or runtime files.
 
 ## Microsoft.Data.Sqlite
 
