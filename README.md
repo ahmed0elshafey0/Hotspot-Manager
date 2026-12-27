@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.7
+# Hotspot Manager 1.0.8
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 

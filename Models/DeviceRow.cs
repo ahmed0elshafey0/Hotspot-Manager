@@ -61,6 +61,7 @@ public sealed class DeviceRow : INotifyPropertyChanged
         ? "Unlimited"
         : $"↓ {(DownloadLimitMbps <= 0 ? "∞" : DownloadLimitMbps.ToString("0.##", CultureInfo.CurrentCulture) + " Mbps")} / ↑ {(UploadLimitMbps <= 0 ? "∞" : UploadLimitMbps.ToString("0.##", CultureInfo.CurrentCulture) + " Mbps")}";
 
+    public bool CanToggleInternet => CanControlInternet && !QuotaExceeded;
     public bool IsUnknown => string.IsNullOrWhiteSpace(DeviceType) || DeviceType.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -71,6 +72,7 @@ public sealed class DeviceRow : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new(name));
         var dependent = name switch
         {
+            nameof(CanControlInternet) or nameof(QuotaExceeded) => nameof(CanToggleInternet),
             nameof(DeviceType) => nameof(IsUnknown),
             nameof(IsOnline) => nameof(StatusText),
             nameof(FirstSeenUtc) => nameof(FirstSeenText),

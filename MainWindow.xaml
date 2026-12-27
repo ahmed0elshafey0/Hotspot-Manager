@@ -774,9 +774,9 @@
                                 <DataGridTemplateColumn Header="Internet ON/OFF" MinWidth="70" Width="0.92*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <ToggleButton VerticalAlignment="Center" IsChecked="{Binding InternetEnabled, Mode=TwoWay}"
+                                            <ToggleButton VerticalAlignment="Center" IsChecked="{Binding InternetEnabled, Mode=OneWay}"
                                                           Click="ToggleDeviceInternet_Click"
-                                                          IsEnabled="{Binding CanControlInternet}"
+                                                          IsEnabled="{Binding CanToggleInternet}"
                                                           HorizontalAlignment="Center"
                                                           HorizontalContentAlignment="Center"
                                                           VerticalContentAlignment="Center"
@@ -924,8 +924,8 @@
                     <DataGridTemplateColumn Header="Internet ON/OFF" MinWidth="70" Width="1.05*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <ToggleButton VerticalAlignment="Center" IsChecked="{Binding InternetEnabled, Mode=TwoWay}" Click="ToggleDeviceInternet_Click"
-                                              IsEnabled="{Binding CanControlInternet}" HorizontalAlignment="Center"
+                                <ToggleButton VerticalAlignment="Center" IsChecked="{Binding InternetEnabled, Mode=OneWay}" Click="ToggleDeviceInternet_Click"
+                                              IsEnabled="{Binding CanToggleInternet}" HorizontalAlignment="Center"
                                               HorizontalContentAlignment="Center" VerticalContentAlignment="Center" MinWidth="60" Padding="5,3" BorderThickness="1">
                                     <ToggleButton.Style>
                                         <Style TargetType="ToggleButton">
@@ -1167,7 +1167,10 @@
         <TextBlock x:Name="AdapterCountText" Visibility="Collapsed"/>
         <TextBlock x:Name="SelectedAdapterText" Visibility="Collapsed"/>
             <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">
-                <Button Style="{StaticResource ResetButtonStyle}" DockPanel.Dock="Right" Content="Reset monthly usage" Click="ResetMonthlyUsage_Click" Padding="9,4"/>
+                <Button Style="{StaticResource ResetButtonStyle}" DockPanel.Dock="Right" Content="Reset monthly usage" Click="ResetMonthlyUsage_Click" Padding="9,4"
+                        ToolTip="Reset Monthly and renew monthly allowances for all devices."/>
+                <Button Style="{StaticResource ResetButtonStyle}" DockPanel.Dock="Right" Content="Reset device totals" Click="ResetDeviceTotals_Click" Padding="9,4" Margin="0,0,10,0"
+                        ToolTip="Reset Total, download and upload counters for all devices. Quotas are unchanged."/>
             </DockPanel>
         </Grid>
     </Grid>

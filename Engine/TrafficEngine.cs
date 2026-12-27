@@ -126,6 +126,34 @@ public sealed class TrafficEngine
     }
 
     /// <summary>Starts a fresh app/hotspot session; lifetime counters are preserved.</summary>
+    public void ResetQuotaUsage(IEnumerable<string> deviceKeys)
+    {
+        lock (_gate)
+        {
+            foreach (var key in deviceKeys)
+            {
+                if (!_devices.TryGetValue(key, out var device)) continue;
+                device.QuotaUsedBytes = 0;
+                device.QuotaUsageInitialized = true;
+            }
+            SavePersistentState();
+        }
+    }
+
+    public void ResetLifetimeTotals()
+    {
+        lock (_gate)
+        {
+            _lifetimeTotalBytes = 0;
+            foreach (var device in _devices.Values)
+            {
+                device.LifetimeReceivedBytes = 0;
+                device.LifetimeSentBytes = 0;
+            }
+            SavePersistentState();
+        }
+    }
+
     public void ResetSession()
     {
         lock (_gate)

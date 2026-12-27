@@ -2401,6 +2401,7 @@ public partial class MainWindow : Window
         if (toggle.IsChecked == true && snapshot?.QuotaExceeded == true)
         {
             device.InternetEnabled = false;
+            toggle.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateTarget();
             UpdateDeviceRowsFromEngine();
             var quotaMessage = $"{device.MacAddress} has reached its quota. Increase the quota before enabling its internet.";
             QuotaStatusText.Text = quotaMessage;
@@ -2483,17 +2484,56 @@ public partial class MainWindow : Window
     {
         EnsureCurrentMonthUsage(saveWhenChanged: true);
         var answer = ThemedMessageDialog.Show(
-            $"Reset this month's saved total usage ({FormatUsage(_quotaState.MonthlyUsedBytes)}) to zero?\n\nThis only resets the monthly summary counter. It does not reset per-device lifetime totals or the active hotspot-session quota.",
+            "Reset monthly usage for all devices, including offline devices?\n\n" +
+            "The monthly summary and Monthly column will start at zero. Approved devices blocked by a monthly quota can regain access. " +
+            "Session, daily, weekly and Total counters and report history are preserved.",
             "Reset monthly usage", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
+        if (answer == MessageBoxResult.Yes) ResetMonthlyUsage();
+    }
 
+    private void ResetMonthlyUsage()
+    {
+        // Account for pending traffic in the other cycles before renewing the month.
+        CollectTrafficSamples();
+        EnsureDeviceQuotaPeriods();
+        var now = DateTime.Now;
+        var month = GetQuotaPeriodKey("Monthly", now);
         _quotaState.MonthlyUsedBytes = 0;
-        _quotaState.UsageMonthKey = DateTime.Now.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        _quotaState.UsageMonthKey = month;
+        _quotaState.Calendar.Monthly.Clear();
+        _quotaState.CalendarMigrated = true; // Never import pre-reset report history again.
+        var monthlyDevices = _quotaState.DeviceQuotaPeriods.Keys
+            .Where(mac => GetDeviceQuotaPeriod(mac) == "Monthly").ToArray();
+        foreach (var mac in monthlyDevices)
+        {
+            _quotaState.DeviceQuotaPeriodUsedBytes[mac] = 0;
+            _quotaState.DeviceQuotaPeriodKeys[mac] = month;
+            _quotaState.DeviceQuotaWarningsShown.Remove(mac);
+        }
+        _trafficEngine.ResetQuotaUsage(monthlyDevices);
+        SyncMonitorClientsAndPolicies();
         SaveQuotaState();
-        if (_databaseReady) _database.RecordEvent(null, "MONTHLY_USAGE_RESET", "Monthly global usage counter was manually reset.");
         UpdateMonthlyUsageFooter();
-        ManagementStatusText.Text = "Monthly total usage counter reset to zero.";
-        QuotaStatusText.Text = "Monthly summary reset. Per-device totals and session quotas were not changed.";
+        UpdateDeviceRowsFromEngine();
+        UpdateHomeDashboard();
+        ManagementStatusText.Text = QuotaStatusText.Text = _trafficMonitor?.EnforcementError is string error
+            ? $"Monthly usage reset. Filter error: {error}"
+            : "Monthly usage reset for all devices. Monthly allowances renewed.";
+        if (_databaseReady) _database.RecordEvent(null, "MONTHLY_USAGE_RESET", "Monthly summary, device usage and monthly allowances reset.");
+    }
+
+    private void ResetDeviceTotals_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = ThemedMessageDialog.Show(
+            "Reset the Total column and cumulative download and upload counters for all devices, including offline devices?\n\n" +
+            "This cannot be undone. Monthly usage, sessions, quotas, approvals and report history are preserved.",
+            "Reset device totals", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+        CollectTrafficSamples();
+        _trafficEngine.ResetLifetimeTotals();
+        UpdateDeviceRowsFromEngine();
+        ManagementStatusText.Text = QuotaStatusText.Text = "Device totals reset. Usage toward quotas is unchanged.";
+        if (_databaseReady) _database.RecordEvent(null, "DEVICE_TOTALS_RESET", "Cumulative download and upload counters reset for all devices.");
     }
 
     private void UpdateMonthlyUsageFooter()

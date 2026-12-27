@@ -1,3 +1,4 @@
+using HotspotManager.Engine;
 using HotspotManager.Models;
 using System.Collections.ObjectModel;
 using System.Windows.Data;
@@ -181,6 +182,28 @@ internal static class ViewChecks
         if (!((DeviceRow)devices.Items[0]).IsUnknown)
             throw new InvalidOperationException("Polling must preserve manual sorts");
         Console.WriteLine("Device ordering and in-place updates passed");
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var state = typeof(MainWindow).GetField("_quotaState", flags).GetValue(window);
+        T Read<T>(string key) => (T)state.GetType().GetProperty(key).GetValue(state);
+        var engine = (TrafficEngine)typeof(MainWindow).GetField("_trafficEngine", flags).GetValue(window);
+        var calendar = Read<DeviceCalendarUsage>("Calendar");
+        foreach (var row in rows)
+        {
+            calendar.Monthly[row.MacAddress] = 747;
+            Read<Dictionary<string, string>>("DeviceQuotaPeriods")[row.MacAddress] = "Monthly";
+            Read<Dictionary<string, long>>("DeviceQuotaPeriodUsedBytes")[row.MacAddress] = 747;
+            engine.SetDeviceInternetEnabled(row.MacAddress, row == first);
+            engine.SetDeviceQuota(row.MacAddress, 100, true);
+            engine.SetDeviceQuotaUsedBytes(row.MacAddress, 747);
+        }
+        typeof(MainWindow).GetMethod("UpdateDeviceRowsFromEngine", flags).Invoke(window, null);
+        if (first.MonthlyBytes != 747 || first.InternetEnabled || !first.QuotaExceeded)
+            throw new InvalidOperationException("Exhausted device should be OFF");
+        typeof(MainWindow).GetMethod("ResetMonthlyUsage", flags).Invoke(window, null);
+        if (calendar.Monthly.Count != 0 || rows.Any(row => row.MonthlyBytes != 0 || row.QuotaExceeded ||
+            row.InternetEnabled != (row == first)) || Read<Dictionary<string, long>>("DeviceQuotaPeriodUsedBytes").Values.Any(v => v != 0))
+            throw new InvalidOperationException("Monthly reset must refresh all clients and preserve approvals");
+        Console.WriteLine("Monthly device reset passed");
         devices.ItemsSource = new[] { new HotspotManager.Models.DeviceRow { DeviceType = "Test client", IpAddress = "192.168.137.2",
             MacAddress = "02:00:00:00:00:01", IsOnline = true } };
         window.UpdateLayout();

@@ -100,6 +100,21 @@ try
     usage.Advance(new DateTime(2027, 1, 1));
     Check(usage.Monthly.Count == 0 && usage.Weekly["phone"] == 20, "Month rollover preserves ISO week");
 
+    phone.SetDeviceInternetEnabled("phone", true);
+    phone.SetDeviceQuota("daily", 10, true);
+    phone.ProcessSample(Sample("daily", 8, 2));
+    phone.ResetQuotaUsage(["phone"]);
+    Check(phone.GetDevice("phone") is { QuotaExceeded: false, InternetEnabled: true, QuotaUsedBytes: 0 }
+        && phone.GetDevice("daily")!.QuotaExceeded, "Renew only monthly allowances");
+    Check(phone.GetDevice("phone")!.LifetimeTotalBytes == 100 * mb, "Monthly reset preserves Total");
+    phone.ResetLifetimeTotals();
+    Check(phone.LifetimeTotalBytes == 0 && phone.GetDevice("daily")!.SessionTotalBytes == 10
+        && phone.GetDevice("daily")!.QuotaExceeded, "Total reset preserves sessions and quota usage");
+    var reopened = new TrafficEngine(Path.Combine(folder.FullName, "phone.json"));
+    Check(reopened.GetDevice("phone") is { LifetimeTotalBytes: 0, QuotaUsedBytes: 0, InternetEnabled: true }
+        && reopened.GetDevice("daily") is { LifetimeTotalBytes: 0, QuotaExceeded: true, InternetEnabled: false },
+        "Reset state and approvals survive reload");
+
     var engine = new TrafficEngine(file);
     engine.SetDeviceQuota("a", 100, true);
     Check(engine.GetDevice("a")?.InternetEnabled == false, "New device policy must default OFF");
