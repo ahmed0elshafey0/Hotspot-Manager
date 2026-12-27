@@ -24,18 +24,28 @@ public sealed class InternetConnectionSharingService
         bool SharingEnabled,
         int? SharingType);
 
-    public void EnsureSharingOff()
+    public string? GetSharingConflict(AdapterRow source, AdapterRow target)
     {
+        ValidatePair(source, target);
         var type = Type.GetTypeFromProgID("HNetCfg.HNetShare")
             ?? throw new InvalidOperationException("Could not check Windows ICS.");
         var manager = Activator.CreateInstance(type)!;
         try
         {
-            if (Enumerate(manager).Any(c => c.SharingEnabled))
-                throw new InvalidOperationException("Stop Windows Internet Connection Sharing before starting Static Gateway.");
+            var active = Enumerate(manager).Where(c => c.SharingEnabled).ToList();
+            if (active.Count == 0) return null;
+            var names = string.Join(", ", active.Select(c =>
+                $"{c.Name} ({(c.SharingType == SharingTypePublic ? "source" : "output")})"));
+            if (active.Any(c => !MatchesRoute(c, source, target)))
+                throw new InvalidOperationException($"Windows ICS is active on another route: {names}.\n\nOpen ncpa.cpl, open the shared source adapter's Properties > Sharing and turn off Internet Connection Sharing before retrying.");
+            return names;
         }
         finally { Marshal.FinalReleaseComObject(manager); }
     }
+
+    private static bool MatchesRoute(ConnectionInfo connection, AdapterRow source, AdapterRow target) =>
+        (connection.SharingType == SharingTypePublic && NormalizeGuid(connection.Guid) == NormalizeGuid(source.Id)) ||
+        (connection.SharingType == SharingTypePrivate && NormalizeGuid(connection.Guid) == NormalizeGuid(target.Id));
 
     public StartResult Start(AdapterRow source, AdapterRow target)
     {
@@ -122,7 +132,7 @@ public sealed class InternetConnectionSharingService
                 ?? throw new InvalidOperationException($"The target adapter '{target.Name}' was not found by Windows ICS.");
             var active = connections.Where(c => c.SharingEnabled).ToList();
 
-            if (active.Any(c => !SameConnection(c, sourceInfo) && !SameConnection(c, targetInfo)))
+            if (active.Any(c => !MatchesRoute(c, source, target)))
                 throw new InvalidOperationException("Another unrelated ICS share is active. To avoid changing it, stop the sharing from Windows Settings and retry.");
 
             var changed = false;

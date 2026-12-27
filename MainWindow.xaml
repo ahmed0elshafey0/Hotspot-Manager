@@ -613,7 +613,7 @@
                                 </ComboBox>
                                 <TextBlock Text="Target adapter" Foreground="{DynamicResource MutedBrush}"/>
                                 <ComboBox x:Name="TargetAdapterSelector" SelectionChanged="TargetAdapterSelector_SelectionChanged" Height="39" Margin="0,4,0,7" Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
-                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/></DataTemplate></ComboBox.ItemTemplate>
+                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding TargetLabel}" TextTrimming="CharacterEllipsis" ToolTip="{Binding TargetLabel}" Foreground="{DynamicResource TextBrush}"/></DataTemplate></ComboBox.ItemTemplate>
                                     <ComboBox.Resources><SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="{DynamicResource PanelBrushColor}"/><SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="{DynamicResource TextBrushColor}"/></ComboBox.Resources>
                                 </ComboBox>
                                 <TextBlock x:Name="TargetModeHintText" Text="Choose Wi-Fi Hotspot for wireless sharing or Ethernet Sharing for a wired connection." Foreground="{DynamicResource MutedBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"/>

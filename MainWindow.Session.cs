@@ -89,7 +89,8 @@ public partial class MainWindow
             _sourceSelectionExplicit = true;
         }
         OutputModeCombo.SelectedIndex = settings.StaticGatewayMode ? 2 : settings.EthernetMode ? 1 : 0;
-        TargetAdapterSelector.SelectedItem = target;
+        TargetAdapterSelector.SelectedItem = target ?? (settings.StaticGatewayMode && !settings.ResumeSharing
+            ? PreferredWiredTarget(source) : null);
         UpdateRoutingModeControls();
         if (!settings.ResumeSharing) return;
         // Consume this request once. A later manual stop or crash must not restart an old share.

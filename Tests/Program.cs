@@ -47,6 +47,16 @@ try
 catch (SharpPcap.PcapException) { Check(delays == 0, "Permission errors do not retry"); }
 Console.WriteLine("Ethernet startup checks passed");
 
+var wired = new HotspotManager.Models.AdapterRow { Name = "LEGION", NetworkType = "Ethernet", Status = "Up", IPv4 = "192.168.1.160" };
+Check(StaticGatewayService.IsCandidate(wired), "Static wired gateway");
+wired.Description = "Bluetooth Device (Personal Area Network)";
+Check(!StaticGatewayService.IsCandidate(wired), "Bluetooth PAN can report Ethernet");
+wired.Description = "";
+wired.IPv4 = "169.254.23.224";
+Check(!StaticGatewayService.IsCandidate(wired), "Link-local address cannot be advertised as gateway");
+wired.IPv4 = "192.168.1.160";
+wired.DhcpEnabled = true;
+Check(!StaticGatewayService.IsCandidate(wired), "DHCP lease is not a static gateway");
 var gateway = IPAddress.Parse("192.168.1.160");
 Check(StaticGatewayService.NetworkPrefix(gateway, 24, [(IPAddress.Parse("192.168.2.30"), 24)]) == "192.168.1.0/24",
     "Ethernet gateway retains the client subnet");

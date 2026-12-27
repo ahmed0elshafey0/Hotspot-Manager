@@ -10,6 +10,10 @@ public sealed class AdapterRow
     public string IPv4 { get; set; } = "";
     public string DefaultGatewayIPv4 { get; set; } = "";
     public bool HasDefaultGateway => !string.IsNullOrWhiteSpace(DefaultGatewayIPv4);
+    public bool IsBluetooth => Name.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+        Description.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase);
+    public bool DhcpEnabled { get; set; }
+    public string TargetLabel => $"{Name} • {IPv4} • {Status}";
     public long ReceivedBytes { get; set; }
     public long SentBytes { get; set; }
     public string ReceivedText => FormatBytes(ReceivedBytes);

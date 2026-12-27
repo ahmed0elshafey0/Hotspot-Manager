@@ -477,6 +477,7 @@ public partial class MainWindow : Window
                         NetworkType = nic.NetworkInterfaceType.ToString(),
                         Status = nic.OperationalStatus.ToString(),
                         IPv4 = ipv4,
+                        DhcpEnabled = ipv4 != "—" && properties.GetIPv4Properties().IsDhcpEnabled,
                         DefaultGatewayIPv4 = gateway,
                         ReceivedBytes = stats.BytesReceived,
                         SentBytes = stats.BytesSent
@@ -530,7 +531,7 @@ public partial class MainWindow : Window
             else if (modeSelected > 0)
             {
                 targetChoice = (previousTarget != null && IsEthernetAdapter(previousTarget) ? previousTarget : null)
-                    ?? _targetAdapters.FirstOrDefault(a => IsEthernetAdapter(a) && !SameAdapterId(a.Id, selectedSource?.Id ?? ""));
+                    ?? PreferredWiredTarget(selectedSource);
             }
             else
             {
@@ -540,7 +541,7 @@ public partial class MainWindow : Window
                     ? previousTarget
                     : _targetAdapters.FirstOrDefault(IsWirelessAdapter)
                       ?? _targetAdapters.FirstOrDefault(a => !IsEthernetAdapter(a) && !IsWifiDirectVirtualAdapter(a))
-                      ?? _targetAdapters.FirstOrDefault(a => IsEthernetAdapter(a) && !SameAdapterId(a.Id, selectedSource?.Id ?? ""));
+                      ?? PreferredWiredTarget(selectedSource);
             }
             TargetAdapterSelector.SelectedItem = targetChoice;
 
@@ -587,14 +588,22 @@ public partial class MainWindow : Window
     }
 
     private static bool IsSelectableTargetAdapter(AdapterRow adapter) =>
-        !IsWifiDirectVirtualAdapter(adapter) &&
+        !adapter.IsBluetooth && !IsWifiDirectVirtualAdapter(adapter) &&
         !adapter.NetworkType.Equals("Loopback", StringComparison.OrdinalIgnoreCase) &&
         !adapter.Name.Equals("Loopback Pseudo-Interface 1", StringComparison.OrdinalIgnoreCase);
 
 
+    private AdapterRow? PreferredWiredTarget(AdapterRow? source)
+    {
+        var wired = _targetAdapters.Where(a => IsEthernetAdapter(a) && !SameAdapterId(a.Id, source?.Id ?? ""));
+        if (!StaticGatewaySelected) return wired.OrderByDescending(a => a.Status == "Up").FirstOrDefault();
+        var usable = wired.Where(StaticGatewayService.IsCandidate).Take(2).ToArray();
+        return usable.Length == 1 ? usable[0] : null;
+    }
+
     private static bool IsEthernetAdapter(AdapterRow? adapter)
     {
-        if (adapter == null || IsWifiDirectVirtualAdapter(adapter)) return false;
+        if (adapter == null || adapter.IsBluetooth || IsWifiDirectVirtualAdapter(adapter)) return false;
         return adapter.NetworkType.Equals("Ethernet", StringComparison.OrdinalIgnoreCase) ||
                adapter.Name.Contains("Ethernet", StringComparison.OrdinalIgnoreCase) ||
                adapter.Name.Equals("LAN", StringComparison.OrdinalIgnoreCase);
@@ -1099,15 +1108,12 @@ public partial class MainWindow : Window
                     finally { _suppressTargetModeSync = false; }
                 }
             }
-            else if (OutputModeCombo.SelectedIndex > 0 && !IsEthernetAdapter(target))
+            else if (OutputModeCombo.SelectedIndex > 0 && (!IsEthernetAdapter(target) ||
+                     (StaticGatewaySelected && !StaticGatewayService.IsCandidate(target!))))
             {
-                var ethernet = _targetAdapters.FirstOrDefault(a => IsEthernetAdapter(a) && !SameAdapterId(a.Id, (AdapterSelector.SelectedItem as AdapterRow)?.Id ?? ""));
-                if (ethernet != null)
-                {
-                    _suppressTargetModeSync = true;
-                    try { TargetAdapterSelector.SelectedItem = ethernet; }
-                    finally { _suppressTargetModeSync = false; }
-                }
+                _suppressTargetModeSync = true;
+                try { TargetAdapterSelector.SelectedItem = PreferredWiredTarget(AdapterSelector.SelectedItem as AdapterRow); }
+                finally { _suppressTargetModeSync = false; }
             }
         }
         RoutingStatusText.Text = OutputModeCombo.SelectedIndex switch
@@ -1189,7 +1195,10 @@ public partial class MainWindow : Window
         {
             EthernetSharingStatusText.Text = wifiHotspotActive
                 ? "Stop Windows Wi-Fi Hotspot before starting Ethernet sharing."
-                : StaticGatewaySelected ? $"Client gateway: {selectedTargetForRoute?.IPv4} • Use a reachable DNS server on each client."
+                : StaticGatewaySelected && selectedTargetForRoute != null
+                    ? StaticGatewayService.IsCandidate(selectedTargetForRoute)
+                        ? $"Client gateway: {selectedTargetForRoute.IPv4} • Use a reachable DNS server on each client."
+                        : "Connect Ethernet and configure a static IPv4 with a blank gateway, then refresh."
                 : "ICS is not active. Start sharing to enable the selected source → target route.";
             EthernetSharingStatusText.Foreground = ThemeService.Brush("WarningBrush");
         }
@@ -1269,10 +1278,27 @@ public partial class MainWindow : Window
             return;
         }
 
+        string? existingShare = null;
+        if (StaticGatewaySelected)
+        {
+            try
+            {
+                StaticGatewayService.ValidateAdapters(source, target);
+                existingShare = _icsSharingService.GetSharingConflict(source, target);
+            }
+            catch (Exception ex)
+            {
+                RoutingStatusText.Text = ex.Message;
+                ThemedMessageDialog.Show(ex.Message, "Check static gateway", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
         _sourceSelectionExplicit = true;
-        var confirm = resuming ? MessageBoxResult.Yes : ThemedMessageDialog.Show(
+        var transition = existingShare == null ? "" :
+            $"Windows ICS is active on {existingShare}. Stop it and switch to Static Gateway? Connected clients will briefly lose Internet access. Windows may reset the Ethernet address. Check the static IP again if Windows changes it.\n\n";
+        var confirm = resuming && existingShare == null ? MessageBoxResult.Yes : ThemedMessageDialog.Show(
             StaticGatewaySelected
-                ? $"Start Static Gateway (NAT) via {source.Name}?\n\nSet the client gateway to {target.IPv4} on {target.Name}. Keep each client’s current IP and use a reachable DNS server. Windows will enable IPv4 forwarding on the Ethernet interface for this session."
+                ? transition + $"Start Static Gateway (NAT) via {source.Name}?\n\nSet the client gateway to {target.IPv4} on {target.Name}. Keep each client’s current IP and use a reachable DNS server. Windows will enable IPv4 forwarding on the Ethernet interface for this session."
                 : $"Enable Windows Internet Connection Sharing?\n\nSource (Internet): {source.Name}\nTarget (private/output): {target.Name}\n\nFor a cable, the target is usually Ethernet or USB Ethernet. Selecting a Wi-Fi adapter here does not create a Wi-Fi access point by itself. Windows may assign a private IPv4 address to the target adapter and change how it gets its IP/DNS. Stop sharing here when finished. Keep Hotspot Manager open for per-device metering, quotas and blocking. Existing unrelated ICS sharing will not be disabled automatically.",
             "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
@@ -1283,11 +1309,25 @@ public partial class MainWindow : Window
         {
             _trafficMonitor?.Dispose();
             _trafficMonitor = new L2HotspotTrafficMonitor();
+            if (existingShare != null)
+            {
+                _icsSharingService.Stop(source, target);
+                RoutingStatusText.Text = "Waiting for Windows to release ICS…";
+                for (var i = 0; i < 10; i++)
+                {
+                    await Task.Delay(500);
+                    if (_icsSharingService.GetSharingConflict(source, target) == null) break;
+                }
+                RefreshAdapters();
+                StaticGatewayService.ValidateAdapters(source, target);
+            }
             _trafficMonitor.PrepareEthernet(target.Id);
             InternetConnectionSharingService.StartResult result;
             if (StaticGatewaySelected)
             {
-                _icsSharingService.EnsureSharingOff();
+                var remaining = _icsSharingService.GetSharingConflict(source, target);
+                if (remaining != null)
+                    throw new InvalidOperationException($"Windows ICS is still active on {remaining}. Check the Sharing tab in ncpa.cpl and retry.");
                 await _staticGateway.StartAsync(source, target);
                 result = new(false, $"Static Gateway (NAT) via {source.Name} • Client gateway: {_staticGateway.Gateway}");
             }

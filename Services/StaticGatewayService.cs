@@ -38,10 +38,17 @@ internal sealed class StaticGatewayService
         return $"{new IPAddress(bytes)}/{length}";
     }
 
-    public async Task StartAsync(AdapterRow source, AdapterRow target)
+    internal static bool IsCandidate(AdapterRow target) =>
+        !target.IsBluetooth && target.Status == "Up" && !target.DhcpEnabled && !target.HasDefaultGateway &&
+        IPAddress.TryParse(target.IPv4, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork &&
+        !IPAddress.IsLoopback(ip) && !ip.Equals(IPAddress.Any) && ip.GetAddressBytes()[0] < 224 &&
+        !target.IPv4.StartsWith("169.254.", StringComparison.Ordinal);
+
+    internal static (int LanIndex, int WanIndex, string Prefix) ValidateAdapters(AdapterRow source, AdapterRow target)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("WinNAT requires Windows.");
-        if (Active) throw new InvalidOperationException("Static gateway is already running.");
+        if (!IsCandidate(target))
+            throw new InvalidOperationException($"Check {target.Name} ({target.IPv4}). Connect Ethernet, set a static IPv4 address such as 192.168.1.160/24, leave the default gateway blank and click Refresh.");
         var adapters = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up).ToList();
         NetworkInterface Find(AdapterRow row) => adapters.SingleOrDefault(n => Guid.Parse(n.Id) == Guid.Parse(row.Id))
             ?? throw new InvalidOperationException($"Refresh adapters and reconnect {row.Name}.");
@@ -59,14 +66,22 @@ internal sealed class StaticGatewayService
             .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
             .Select(a => (a.Address, a.PrefixLength)));
 
+        return (lan.GetIPv4Properties().Index, input.GetIPProperties().GetIPv4Properties().Index, prefix);
+    }
+
+    public async Task StartAsync(AdapterRow source, AdapterRow target)
+    {
+        if (Active) throw new InvalidOperationException("Static gateway is already running.");
+        var (lanIndex, wanIndex, prefix) = ValidateAdapters(source, target);
+        var gateway = IPAddress.Parse(target.IPv4);
         // The worker owns just this NAT. EOF also requests cleanup if the UI process exits.
         var script = $$"""
             $ErrorActionPreference = 'Stop'
             $ProgressPreference = 'SilentlyContinue'
             $WarningPreference = 'SilentlyContinue'
             $name = 'HotspotManager-{{Guid.NewGuid():N}}'
-            $lan = {{lan.GetIPv4Properties().Index}}
-            $wan = {{input.GetIPProperties().GetIPv4Properties().Index}}
+            $lan = {{lanIndex}}
+            $wan = {{wanIndex}}
             $created = $false
             $restore = $false
             try {
@@ -77,7 +92,7 @@ internal sealed class StaticGatewayService
                 $egress = Find-NetRoute -RemoteIPAddress '1.1.1.1' | Select-Object -First 1
                 if ($egress.InterfaceIndex -ne $wan) { throw 'Windows currently routes Internet traffic through another adapter.' }
                 $nic = Get-NetIPInterface -InterfaceIndex $lan -AddressFamily IPv4 -PolicyStore ActiveStore
-                $ip = Get-NetIPAddress -InterfaceIndex $lan -IPAddress '{{addresses[0].Address}}' -AddressFamily IPv4
+                $ip = Get-NetIPAddress -InterfaceIndex $lan -IPAddress '{{gateway}}' -AddressFamily IPv4
                 if ($ip.PrefixOrigin -ne 'Manual' -or $ip.AddressState -ne 'Preferred') { throw 'Check the static Ethernet address and look for duplicate IPs.' }
                 New-NetNat -Name $name -InternalIPInterfaceAddressPrefix '{{prefix}}' -Confirm:$false | Out-Null
                 $created = $true
@@ -99,7 +114,7 @@ internal sealed class StaticGatewayService
                         $created = $false
                     }
                     if ($restore) {
-                        $original = Get-NetAdapter -IncludeHidden | Where-Object { [guid]$_.InterfaceGuid -eq [guid]'{{Guid.Parse(output.Id)}}' }
+                        $original = Get-NetAdapter -IncludeHidden | Where-Object { [guid]$_.InterfaceGuid -eq [guid]'{{Guid.Parse(target.Id)}}' }
                         if ($original -and $original.ifIndex -eq $lan) {
                             Set-NetIPInterface -InterfaceIndex $lan -AddressFamily IPv4 -Forwarding Disabled -PolicyStore ActiveStore
                         }
