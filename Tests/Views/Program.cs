@@ -1,3 +1,6 @@
+using HotspotManager.Models;
+using System.Collections.ObjectModel;
+using System.Windows.Data;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -78,7 +81,7 @@ internal static class ViewChecks
         theme.GetMethod("Initialize").Invoke(null, null);
         var window = new MainWindow();
         var nav = (ListBox)window.FindName("MainTabControl");
-        var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking" };
+        var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking", "About" };
         if (window.WindowState != WindowState.Maximized || window.FindName("ThemeButton") != null)
             throw new InvalidOperationException("Expected maximized light-only startup");
         string[] allowed = ["#FFE5EEE4", "#FFF6F4E8", "#FFC0E1D2", "#FFDC9B9B",
@@ -153,6 +156,31 @@ internal static class ViewChecks
         nav.SelectedIndex = 2;
         window.UpdateLayout();
         var devices = (DataGrid)window.FindName("AllDevicesGrid");
+        var deviceView = (ListCollectionView)devices.ItemsSource;
+        var rows = (ObservableCollection<DeviceRow>)deviceView.SourceCollection;
+        var reconcile = typeof(MainWindow).GetMethod("ReconcileRows", BindingFlags.Static | BindingFlags.NonPublic);
+        void Scan(long used) => reconcile.Invoke(null, new object[] { rows, new DeviceRow[]
+        {
+            new() { MacAddress = "02:00:00:00:00:01" },
+            new() { MacAddress = "02:00:00:00:00:02", DeviceType = "Zed" },
+            new() { MacAddress = "02:00:00:00:00:03", DeviceType = "Ahmed", MonthlyBytes = used }
+        } });
+        Scan(1);
+        var first = (DeviceRow)devices.Items[0];
+        if (first.DeviceType != "Ahmed" || !((DeviceRow)devices.Items[2]).IsUnknown)
+            throw new InvalidOperationException("Expected alphabetical names followed by unknown clients");
+        devices.SelectedItem = first;
+        int changes = 0;
+        rows.CollectionChanged += (_, _) => changes++;
+        Scan(2);
+        if (changes != 0 || devices.SelectedItem != first || first.MonthlyBytes != 2)
+            throw new InvalidOperationException("Updating usage should preserve selection and row identity");
+        deviceView.SortDescriptions.Clear();
+        deviceView.SortDescriptions.Add(new(nameof(DeviceRow.MacAddress), System.ComponentModel.ListSortDirection.Ascending));
+        Scan(3);
+        if (!((DeviceRow)devices.Items[0]).IsUnknown)
+            throw new InvalidOperationException("Polling must preserve manual sorts");
+        Console.WriteLine("Device ordering and in-place updates passed");
         devices.ItemsSource = new[] { new HotspotManager.Models.DeviceRow { DeviceType = "Test client", IpAddress = "192.168.137.2",
             MacAddress = "02:00:00:00:00:01", IsOnline = true } };
         window.UpdateLayout();

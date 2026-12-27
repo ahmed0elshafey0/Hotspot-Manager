@@ -76,6 +76,30 @@ var folder = Directory.CreateTempSubdirectory();
 try
 {
     var file = Path.Combine(folder.FullName, "state.json");
+    var usage = new DeviceCalendarUsage();
+    var day = new DateTime(2026, 12, 27);
+    usage.Advance(day);
+    var phone = new TrafficEngine(Path.Combine(folder.FullName, "phone.json"));
+    const long mb = 1024 * 1024;
+    phone.SetDeviceQuota("phone", 70 * mb, true);
+    phone.ProcessSample(Sample("phone", 65 * mb, 5 * mb));
+    usage.Add("phone", 70 * mb);
+    Check(phone.GetDevice("phone")!.QuotaExceeded, "Session limit");
+    phone.SetDeviceQuotaUsedBytes("phone", usage.For("Monthly")["phone"]);
+    phone.SetDeviceQuota("phone", 100 * mb, true);
+    Check(!phone.GetDevice("phone")!.QuotaExceeded, "30 MB remain after changing cycles");
+    phone.ProcessBatch([Sample("phone", 29 * mb, mb)], usage.Monthly);
+    usage.Add("phone", 30 * mb);
+    phone.ResetDeviceSession("phone", resetQuotaUsage: false);
+    Check(phone.GetDevice("phone")!.QuotaExceeded && usage.Monthly["phone"] == 100 * mb,
+        "Session reset cannot reopen an exhausted monthly allowance");
+    usage.Advance(day.AddDays(1));
+    Check(usage.Daily.Count == 0 && usage.Weekly.Count == 0 && usage.Monthly["phone"] == 100 * mb,
+        "Monday rollover preserves current month");
+    usage.Add("phone", 20);
+    usage.Advance(new DateTime(2027, 1, 1));
+    Check(usage.Monthly.Count == 0 && usage.Weekly["phone"] == 20, "Month rollover preserves ISO week");
+
     var engine = new TrafficEngine(file);
     engine.SetDeviceQuota("a", 100, true);
     Check(engine.GetDevice("a")?.InternetEnabled == false, "New device policy must default OFF");
@@ -165,3 +189,19 @@ if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP
     wfp.SetBlockedWebsiteAddresses([]);
     Console.WriteLine("Windows filter registration and cleanup passed");
 }
+
+var frame = new byte[290];
+frame[14] = 0x45;
+frame[16] = 1;
+frame[17] = 20;
+frame[23] = 17;
+frame[35] = 68;
+frame[37] = 67;
+frame[38] = 1;
+frame[42] = frame[43] = 1;
+frame[44] = 6;
+new byte[] { 99, 130, 83, 99, 12, 5, 80, 104, 111, 110, 101, 255 }.CopyTo(frame, 278);
+Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame, 14) == "Phone", "DHCP name");
+Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame[..289], 14) == null, "Truncated DHCP");
+frame[70] = 2;
+Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame, 14) == null, "Mismatched sender");

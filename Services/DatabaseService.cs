@@ -655,6 +655,21 @@ public sealed class DatabaseService
         return buckets.Values.OrderBy(r => r.HourLocal).ToList();
     }
 
+    public Dictionary<string, long> GetDeviceTotalsSince(DateTime localStart)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT UPPER(DeviceId), SUM(BytesReceived + BytesSent)
+            FROM UsageRecords WHERE RecordedAtUtc >= $from GROUP BY UPPER(DeviceId);
+            """;
+        command.Parameters.AddWithValue("$from", localStart.ToUniversalTime().ToString("O"));
+        var totals = new Dictionary<string, long>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) totals[reader.GetString(0)] = reader.GetInt64(1);
+        return totals;
+    }
+
     public (long DownloadBytes, long UploadBytes) GetUsageForLocalDay(DateTime localDate)
     {
         var fromUtc = localDate.Date.ToUniversalTime();

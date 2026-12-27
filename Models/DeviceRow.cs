@@ -1,39 +1,110 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Collections.ObjectModel;
 using System.Globalization;
 
 namespace HotspotManager.Models;
 
-public sealed class DeviceRow
+public sealed class DeviceRow : INotifyPropertyChanged
 {
     // DeviceType is the display name used by both device tables. A saved user alias
     // takes precedence over the last name reported by Windows.
-    public string DeviceType { get; set; } = "Unknown";
-    public string UserAlias { get; set; } = "";
-    public string DetectedName { get; set; } = "";
-    public string IpAddress { get; set; } = "—";
-    public string MacAddress { get; set; } = "";
-    public bool IsOnline { get; set; }
+    private string _deviceType = "Unknown";
+    public string DeviceType { get => _deviceType; set => Set(ref _deviceType, value); }
+    private string _userAlias = "";
+    public string UserAlias { get => _userAlias; set => Set(ref _userAlias, value); }
+    private string _detectedName = "";
+    public string DetectedName { get => _detectedName; set => Set(ref _detectedName, value); }
+    private string _ipAddress = "—";
+    public string IpAddress { get => _ipAddress; set => Set(ref _ipAddress, value); }
+    private string _macAddress = "";
+    public string MacAddress { get => _macAddress; set => Set(ref _macAddress, value); }
+    private bool _isOnline;
+    public bool IsOnline { get => _isOnline; set => Set(ref _isOnline, value); }
     public string StatusText => IsOnline ? "CONNECTED" : "NOT CONNECTED";
-    public string FirstSeenUtc { get; set; } = "";
-    public string LastSeenUtc { get; set; } = "";
-    public int ConnectionCount { get; set; }
+    private string _firstSeenUtc = "";
+    public string FirstSeenUtc { get => _firstSeenUtc; set => Set(ref _firstSeenUtc, value); }
+    private string _lastSeenUtc = "";
+    public string LastSeenUtc { get => _lastSeenUtc; set => Set(ref _lastSeenUtc, value); }
+    private int _connectionCount;
+    public int ConnectionCount { get => _connectionCount; set => Set(ref _connectionCount, value); }
     public string FirstSeenText => FormatTimestamp(FirstSeenUtc);
     public string LastSeenText => FormatTimestamp(LastSeenUtc);
-    public string SpeedText { get; set; } = "—";
+    private string _speedText = "—";
+    public string SpeedText { get => _speedText; set => Set(ref _speedText, value); }
     public ObservableCollection<double> SpeedHistory { get; } = new();
-    public string UsageText { get; set; } = "—";
-    public string TotalUsageText { get; set; } = "0 MB";
-    public string DownloadTotalText { get; set; } = "0 MB";
-    public string UploadTotalText { get; set; } = "0 MB";
-    public bool InternetEnabled { get; set; }
-    public bool CanControlInternet { get; set; }
-    public bool QuotaExceeded { get; set; }
-    public string QuotaText { get; set; } = "Not set";
-    public double DownloadLimitMbps { get; set; }
-    public double UploadLimitMbps { get; set; }
+    private long _monthlyBytes;
+    public long MonthlyBytes { get => _monthlyBytes; set => Set(ref _monthlyBytes, value); }
+    private string _monthlyUsageText = "0 MB";
+    public string MonthlyUsageText { get => _monthlyUsageText; set => Set(ref _monthlyUsageText, value); }
+    private string _usageText = "—";
+    public string UsageText { get => _usageText; set => Set(ref _usageText, value); }
+    private string _totalUsageText = "0 MB";
+    public string TotalUsageText { get => _totalUsageText; set => Set(ref _totalUsageText, value); }
+    private string _downloadTotalText = "0 MB";
+    public string DownloadTotalText { get => _downloadTotalText; set => Set(ref _downloadTotalText, value); }
+    private string _uploadTotalText = "0 MB";
+    public string UploadTotalText { get => _uploadTotalText; set => Set(ref _uploadTotalText, value); }
+    private bool _internetEnabled;
+    public bool InternetEnabled { get => _internetEnabled; set => Set(ref _internetEnabled, value); }
+    private bool _canControlInternet;
+    public bool CanControlInternet { get => _canControlInternet; set => Set(ref _canControlInternet, value); }
+    private bool _quotaExceeded;
+    public bool QuotaExceeded { get => _quotaExceeded; set => Set(ref _quotaExceeded, value); }
+    private string _quotaText = "Not set";
+    public string QuotaText { get => _quotaText; set => Set(ref _quotaText, value); }
+    private double _downloadLimitMbps;
+    public double DownloadLimitMbps { get => _downloadLimitMbps; set => Set(ref _downloadLimitMbps, value); }
+    private double _uploadLimitMbps;
+    public double UploadLimitMbps { get => _uploadLimitMbps; set => Set(ref _uploadLimitMbps, value); }
     public string BandwidthLimitText => DownloadLimitMbps <= 0 && UploadLimitMbps <= 0
         ? "Unlimited"
         : $"↓ {(DownloadLimitMbps <= 0 ? "∞" : DownloadLimitMbps.ToString("0.##", CultureInfo.CurrentCulture) + " Mbps")} / ↑ {(UploadLimitMbps <= 0 ? "∞" : UploadLimitMbps.ToString("0.##", CultureInfo.CurrentCulture) + " Mbps")}";
+
+    public bool IsUnknown => string.IsNullOrWhiteSpace(DeviceType) || DeviceType.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void Set<T>(ref T field, T value, [CallerMemberName] string name = "")
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new(name));
+        var dependent = name switch
+        {
+            nameof(DeviceType) => nameof(IsUnknown),
+            nameof(IsOnline) => nameof(StatusText),
+            nameof(FirstSeenUtc) => nameof(FirstSeenText),
+            nameof(LastSeenUtc) => nameof(LastSeenText),
+            nameof(DownloadLimitMbps) or nameof(UploadLimitMbps) => nameof(BandwidthLimitText),
+            _ => null
+        };
+        if (dependent != null) PropertyChanged?.Invoke(this, new(dependent));
+    }
+
+    public void UpdateFrom(DeviceRow source)
+    {
+        DeviceType = source.DeviceType;
+        UserAlias = source.UserAlias;
+        DetectedName = source.DetectedName;
+        IpAddress = source.IpAddress;
+        IsOnline = source.IsOnline;
+        FirstSeenUtc = source.FirstSeenUtc;
+        LastSeenUtc = source.LastSeenUtc;
+        ConnectionCount = source.ConnectionCount;
+        SpeedText = source.SpeedText;
+        MonthlyBytes = source.MonthlyBytes;
+        MonthlyUsageText = source.MonthlyUsageText;
+        UsageText = source.UsageText;
+        TotalUsageText = source.TotalUsageText;
+        DownloadTotalText = source.DownloadTotalText;
+        UploadTotalText = source.UploadTotalText;
+        InternetEnabled = source.InternetEnabled;
+        CanControlInternet = source.CanControlInternet;
+        QuotaExceeded = source.QuotaExceeded;
+        QuotaText = source.QuotaText;
+        DownloadLimitMbps = source.DownloadLimitMbps;
+        UploadLimitMbps = source.UploadLimitMbps;
+    }
 
     private static string FormatTimestamp(string value)
     {

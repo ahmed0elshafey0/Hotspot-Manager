@@ -206,13 +206,20 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         if (!TryNormalizeMac(macAddress, out var mac)) return;
         var runtime = _runtimeByMac.GetOrAdd(mac, key => new ClientRuntime(key));
-        Volatile.Write(ref runtime.InternetEnabled, internetEnabled ? 1 : 0);
-        Interlocked.Exchange(ref runtime.QuotaBytes, Math.Max(0, quotaBytes));
-        Volatile.Write(ref runtime.QuotaEnabled, quotaEnabled && quotaBytes > 0 ? 1 : 0);
-        // Initialize the active cycle counter once per runtime. Do not overwrite it on every
-        // policy sync, because packets may arrive between UI sample drains.
-        if (quotaPeriodUsedBytes >= 0 && Interlocked.CompareExchange(ref runtime.QuotaUsageInitialized, 1, 0) == 0)
-            Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes, quotaPeriodUsedBytes);
+        lock (runtime.SampleGate)
+        {
+            Volatile.Write(ref runtime.InternetEnabled, internetEnabled ? 1 : 0);
+            Interlocked.Exchange(ref runtime.QuotaBytes, Math.Max(0, quotaBytes));
+            Volatile.Write(ref runtime.QuotaEnabled, quotaEnabled && quotaBytes > 0 ? 1 : 0);
+            // UI counters include the last drain. Retain packets captured since then
+            // when switching cycles or applying a new limit to the same device.
+            if (quotaPeriodUsedBytes >= 0)
+            {
+                var pending = runtime.PendingReceivedBytes + runtime.PendingSentBytes;
+                Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes,
+                    Math.Min(long.MaxValue - pending, quotaPeriodUsedBytes) + pending);
+            }
+        }
         var newDownloadLimit = RateToBytesPerSecond(downloadLimitMbps);
         var newUploadLimit = RateToBytesPerSecond(uploadLimitMbps);
         lock (runtime.BandwidthGate)
@@ -250,9 +257,12 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         Interlocked.Exchange(ref runtime.SessionReceivedBytes, 0);
         Interlocked.Exchange(ref runtime.SessionSentBytes, 0);
         Interlocked.Exchange(ref runtime.SessionUsedBytes, 0);
-        Interlocked.Exchange(ref runtime.PendingReceivedBytes, 0);
-        Interlocked.Exchange(ref runtime.PendingSentBytes, 0);
-        if (resetQuotaUsage) Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes, 0);
+        // Outstanding samples also belong to the calendar and lifetime totals.
+        if (resetQuotaUsage)
+        {
+            lock (runtime.SampleGate)
+                Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes, runtime.PendingReceivedBytes + runtime.PendingSentBytes);
+        }
         Interlocked.Exchange(ref runtime.QuotaNotified, 0);
         ApplyPolicy(runtime);
     }
@@ -290,8 +300,12 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         var samples = new List<TrafficSample>();
         foreach (var runtime in _runtimeByMac.Values)
         {
-            var received = Interlocked.Exchange(ref runtime.PendingReceivedBytes, 0);
-            var sent = Interlocked.Exchange(ref runtime.PendingSentBytes, 0);
+            long received, sent;
+            lock (runtime.SampleGate)
+            {
+                received = Interlocked.Exchange(ref runtime.PendingReceivedBytes, 0);
+                sent = Interlocked.Exchange(ref runtime.PendingSentBytes, 0);
+            }
             samples.Add(new TrafficSample(runtime.MacAddress, runtime.LastKnownIp, runtime.MacAddress,
                 received, sent, DateTimeOffset.UtcNow, intervalSeconds));
         }
@@ -319,6 +333,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             if (etherType != 0x0800 && etherType != 0x86DD) return;
 
             var sourceMac = FormatMac(data, 6);
+            if (etherType == 0x0800 && TryReadDhcpName(data, offset + 2) is { } name && _clientNames.Count < 4096)
+                _clientNames[sourceMac] = name;
             var destinationMac = FormatMac(data, 0);
             var active = Volatile.Read(ref _activeByMac);
             var sourceIsClient = active.TryGetValue(sourceMac, out var sourceRuntime);
@@ -348,21 +364,25 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             if (sourceIsClient && TryReadDnsQueryDomain(data, offset + 2, out var queriedDomain) && ShouldReportDomain(sourceMac, queriedDomain))
                 SiteVisitDetected?.Invoke(this, new SiteVisitDetectedEventArgs(sourceMac, runtime.LastKnownIp, queriedDomain, DateTime.UtcNow));
 
-            if (sourceIsClient)
+            lock (runtime.SampleGate)
             {
-                Interlocked.Add(ref runtime.SessionSentBytes, packetBytes);
-                Interlocked.Add(ref runtime.SessionUsedBytes, packetBytes);
-                Interlocked.Add(ref runtime.QuotaPeriodUsedBytes, packetBytes);
-                Interlocked.Add(ref runtime.PendingSentBytes, packetBytes);
-                Interlocked.Add(ref _uploadBytes, packetBytes);
-            }
-            else
-            {
-                Interlocked.Add(ref runtime.SessionReceivedBytes, packetBytes);
-                Interlocked.Add(ref runtime.SessionUsedBytes, packetBytes);
-                Interlocked.Add(ref runtime.QuotaPeriodUsedBytes, packetBytes);
-                Interlocked.Add(ref runtime.PendingReceivedBytes, packetBytes);
-                Interlocked.Add(ref _downloadBytes, packetBytes);
+                if (ShouldBlock(runtime)) return;
+                if (sourceIsClient)
+                {
+                    Interlocked.Add(ref runtime.SessionSentBytes, packetBytes);
+                    Interlocked.Add(ref runtime.SessionUsedBytes, packetBytes);
+                    Interlocked.Add(ref runtime.QuotaPeriodUsedBytes, packetBytes);
+                    Interlocked.Add(ref runtime.PendingSentBytes, packetBytes);
+                    Interlocked.Add(ref _uploadBytes, packetBytes);
+                }
+                else
+                {
+                    Interlocked.Add(ref runtime.SessionReceivedBytes, packetBytes);
+                    Interlocked.Add(ref runtime.SessionUsedBytes, packetBytes);
+                    Interlocked.Add(ref runtime.QuotaPeriodUsedBytes, packetBytes);
+                    Interlocked.Add(ref runtime.PendingReceivedBytes, packetBytes);
+                    Interlocked.Add(ref _downloadBytes, packetBytes);
+                }
             }
             Interlocked.Add(ref _sessionTotalBytes, packetBytes);
 
@@ -675,6 +695,42 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         catch { return false; }
     }
 
+    private readonly ConcurrentDictionary<string, string> _clientNames = new(StringComparer.OrdinalIgnoreCase);
+    public string? GetClientName(string mac) => _clientNames.GetValueOrDefault(mac);
+
+    // DHCP request, option 12. Only attribute a name to the transmitting client.
+    internal static string? TryReadDhcpName(byte[] data, int ip)
+    {
+        if (ip < 14 || ip > data.Length - 20 || data[ip + 9] != 17 || data[ip] >> 4 != 4) return null;
+        var header = (data[ip] & 15) * 4;
+        var udp = ip + header;
+        if (header < 20 || udp > data.Length - 8 || ReadU16(data, udp) != 68 ||
+            ReadU16(data, udp + 2) != 67 || (ReadU16(data, ip + 6) & 0x3fff) != 0) return null;
+        var boot = udp + 8;
+        var end = udp + ReadU16(data, udp + 4);
+        if (end < boot + 240 || end > data.Length || end > ip + ReadU16(data, ip + 2) ||
+            data[boot] != 1 || data[boot + 1] != 1 || data[boot + 2] != 6 ||
+            !data.AsSpan(boot + 28, 6).SequenceEqual(data.AsSpan(6, 6)) ||
+            ReadU16(data, boot + 236) != 0x6382 || ReadU16(data, boot + 238) != 0x5363) return null;
+
+        for (var i = boot + 240; i < end;)
+        {
+            var code = data[i++];
+            if (code == 0) continue;
+            if (code == 255 || i >= end) break;
+            var length = data[i++];
+            if (i + length > end) return null;
+            if (code == 12 && length is > 0 and <= 253)
+            {
+                var name = System.Text.Encoding.ASCII.GetString(data, i, length).TrimEnd('.');
+                return name.Any(char.IsAsciiLetterOrDigit) &&
+                    name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? name : null;
+            }
+            i += length;
+        }
+        return null;
+    }
+
     private static ushort ReadU16(byte[] data, int offset) => (ushort)((data[offset] << 8) | data[offset + 1]);
     private static string FormatMac(byte[] data, int start) =>
         $"{data[start]:X2}:{data[start + 1]:X2}:{data[start + 2]:X2}:{data[start + 3]:X2}:{data[start + 4]:X2}:{data[start + 5]:X2}";
@@ -727,7 +783,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         public long SessionSentBytes;
         public long SessionUsedBytes;
         public long QuotaPeriodUsedBytes;
-        public int QuotaUsageInitialized;
+        public readonly object SampleGate = new();
         public long PendingReceivedBytes;
         public long PendingSentBytes;
         public volatile bool IsBlocked;

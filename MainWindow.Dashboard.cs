@@ -59,7 +59,6 @@ public partial class MainWindow : Window
             2 => $"Static Gateway (NAT) • {_staticGateway.Gateway ?? target?.IPv4 ?? "Select Ethernet"}",
             _ => "Choose a routing mode in Routing"
         };
-        HomeConnectedDevicesGrid?.Items.Refresh();
         HomeConnectedDevicesEmptyText.Visibility = connected == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         if (_databaseReady && (forceChartRefresh || DateTime.UtcNow - _lastHomeChartsRefreshUtc >= TimeSpan.FromSeconds(30)))

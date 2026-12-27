@@ -116,6 +116,8 @@ public partial class MainWindow : Window
         public Dictionary<string, long> DeviceQuotaPeriodUsedBytes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> DeviceQuotaPeriodKeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, List<int>> DeviceQuotaWarningsShown { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public DeviceCalendarUsage Calendar { get; set; } = new();
+        public bool CalendarMigrated { get; set; }
         public string HotspotSessionKey { get; set; } = "";
     }
 
@@ -153,10 +155,9 @@ public partial class MainWindow : Window
         AdaptersGrid.ItemsSource = _adapters;
         AdapterSelector.ItemsSource = _adapters;
         TargetAdapterSelector.ItemsSource = _targetAdapters;
-        DevicesGrid.ItemsSource = _devices;
-        HomeConnectedDevicesGrid.ItemsSource = _devices;
-        _allDevicesView = CollectionViewSource.GetDefaultView(_allDevices);
-        _allDevicesView.Filter = FilterManagementDevice;
+        DevicesGrid.ItemsSource = CreateDeviceView(_devices);
+        HomeConnectedDevicesGrid.ItemsSource = CreateDeviceView(_devices);
+        _allDevicesView = CreateDeviceView(_allDevices, FilterManagementDevice);
         AllDevicesGrid.ItemsSource = _allDevicesView;
         try { ReportsTabs.SelectedIndex = 0; } catch { }
         LoadQuotaState();
@@ -167,6 +168,7 @@ public partial class MainWindow : Window
             _database.Initialize();
             _databaseReady = true;
             _database.RecoverOpenSessionsAtStartup();
+            MigrateCalendarUsage();
             _database.RecordEvent(null, "APPLICATION_STARTED", "Hotspot Manager started.");
             // Preserve devices already known to the old traffic engine, even if they are offline now.
             foreach (var snapshot in _trafficEngine.Devices)
@@ -942,7 +944,13 @@ public partial class MainWindow : Window
         try
         {
             var found = DiscoverConnectedHotspotClients();
-            var selectedConnectedMac = (DevicesGrid.SelectedItem as DeviceRow)?.MacAddress;
+            for (var i = 0; i < found.Count; i++)
+            {
+                var client = found[i];
+                if (!string.IsNullOrWhiteSpace(client.DeviceName)) continue;
+                var name = _trafficMonitor?.GetClientName(client.MacAddress) ?? LookupClientName(client);
+                if (name != null && IsUsableHostName(name)) found[i] = client with { DeviceName = name };
+            }
             _lastDiscoveredClients = found.Select(x => new HotspotClientAddresses(x.MacAddress, x.IpAddresses)).ToList();
             var currentMacs = new HashSet<string>(found.Select(c => c.MacAddress), StringComparer.OrdinalIgnoreCase);
             var isInitialDeviceScan = !_hasCompletedInitialDeviceScan;
@@ -997,7 +1005,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            _devices.Clear();
+            var connectedRows = new List<DeviceRow>();
             foreach (var client in found)
             {
                 var snapshot = EnsureDeviceSnapshot(client.MacAddress);
@@ -1006,7 +1014,7 @@ public partial class MainWindow : Window
                 savedByMac.TryGetValue(client.MacAddress, out var saved);
                 var alias = saved?.UserAlias ?? "";
                 var detectedName = !string.IsNullOrWhiteSpace(client.DeviceName) ? client.DeviceName : saved?.DetectedName ?? "";
-                _devices.Add(new DeviceRow
+                connectedRows.Add(new DeviceRow
                 {
                     MacAddress = client.MacAddress,
                     IpAddress = displayIp,
@@ -1034,8 +1042,8 @@ public partial class MainWindow : Window
             _previousOnlineMacs.Clear();
             foreach (var mac in currentMacs) _previousOnlineMacs.Add(mac);
             _hasCompletedInitialDeviceScan = true;
-            if (!string.IsNullOrWhiteSpace(selectedConnectedMac))
-                DevicesGrid.SelectedItem = _devices.FirstOrDefault(d => d.MacAddress.Equals(selectedConnectedMac, StringComparison.OrdinalIgnoreCase));
+            foreach (var row in connectedRows) UpdateMonthlyRow(row);
+            ReconcileRows(_devices, connectedRows);
             DeviceCountText.Text = $"{_devices.Count} devices";
             UpdateHomeDashboard();
             HotspotStatusText.ToolTip = _devices.Count == 0
@@ -1046,7 +1054,6 @@ public partial class MainWindow : Window
                     ? $"ARP found {_devices.Count} potential wired client(s) on the target adapter."
                     : $"Windows reports {_devices.Count} connected hotspot client(s).");
             SyncMonitorClientsAndPolicies();
-            DevicesGrid.Items.Refresh();
             LoadManagementDeviceRows(found);
         }
         catch (Exception ex)
@@ -1059,17 +1066,17 @@ public partial class MainWindow : Window
 
     private void MainTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!ReferenceEquals(sender, MainTabControl) || HotspotContentGrid is null || DevicesContentGrid is null || ReportsContentGrid is null || WebsiteBlockingContentGrid is null) return;
+        if (!ReferenceEquals(sender, MainTabControl) || HotspotContentGrid is null || DevicesContentGrid is null || ReportsContentGrid is null || WebsiteBlockingContentGrid is null || AboutContentGrid is null) return;
         var selected = MainTabControl.SelectedIndex;
         HomeContentGrid.Visibility = selected == 0 ? Visibility.Visible : Visibility.Collapsed;
         HotspotContentGrid.Visibility = selected == 1 ? Visibility.Visible : Visibility.Collapsed;
         DevicesContentGrid.Visibility = selected == 2 ? Visibility.Visible : Visibility.Collapsed;
         ReportsContentGrid.Visibility = selected == 3 ? Visibility.Visible : Visibility.Collapsed;
         WebsiteBlockingContentGrid.Visibility = selected == 4 ? Visibility.Visible : Visibility.Collapsed;
+        AboutContentGrid.Visibility = selected == 5 ? Visibility.Visible : Visibility.Collapsed;
         if (selected == 0) UpdateHomeDashboard(forceChartRefresh: true);
         else if (selected == 2)
         {
-            _allDevicesView?.Refresh();
             UpdateManagementSummary();
         }
         else if (selected == 3) RefreshReportsData();
@@ -1556,6 +1563,41 @@ public partial class MainWindow : Window
         if (sender is ComboBox && _allDevicesView != null) _allDevicesView.Refresh();
     }
 
+    internal static ListCollectionView CreateDeviceView(ObservableCollection<DeviceRow> rows, Predicate<object>? filter = null)
+    {
+        var view = new ListCollectionView(rows);
+        view.SortDescriptions.Add(new(nameof(DeviceRow.IsUnknown), ListSortDirection.Ascending));
+        view.SortDescriptions.Add(new(nameof(DeviceRow.DeviceType), ListSortDirection.Ascending));
+        view.IsLiveSorting = true;
+        if (filter != null)
+        {
+            view.Filter = filter;
+            foreach (var property in new[] { nameof(DeviceRow.DeviceType), nameof(DeviceRow.IpAddress),
+                nameof(DeviceRow.MacAddress), nameof(DeviceRow.DetectedName), nameof(DeviceRow.UserAlias),
+                nameof(DeviceRow.IsOnline), nameof(DeviceRow.InternetEnabled), nameof(DeviceRow.QuotaExceeded) })
+                view.LiveFilteringProperties.Add(property);
+            view.IsLiveFiltering = true;
+        }
+        return view;
+    }
+
+    internal static void ReconcileRows(ObservableCollection<DeviceRow> rows, IEnumerable<DeviceRow> incoming)
+    {
+        var stale = rows.ToDictionary(row => row.MacAddress, StringComparer.OrdinalIgnoreCase);
+        foreach (var next in incoming)
+        {
+            if (stale.Remove(next.MacAddress, out var existing)) existing.UpdateFrom(next);
+            else rows.Add(next);
+        }
+        foreach (var row in stale.Values) rows.Remove(row);
+    }
+
+    private void UpdateMonthlyRow(DeviceRow row)
+    {
+        row.MonthlyBytes = _quotaState.Calendar.Monthly.GetValueOrDefault(row.MacAddress);
+        row.MonthlyUsageText = FormatUsage(row.MonthlyBytes);
+    }
+
     private bool FilterManagementDevice(object item)
     {
         if (item is not DeviceRow device) return false;
@@ -1575,7 +1617,7 @@ public partial class MainWindow : Window
             "Not connected" => !device.IsOnline,
             "Internet ON" => device.InternetEnabled,
             "Internet OFF" => !device.InternetEnabled,
-            "Quota exceeded" => _trafficEngine.GetDevice(device.MacAddress)?.QuotaExceeded == true,
+            "Quota exceeded" => device.QuotaExceeded,
             _ => true
         };
     }
@@ -1583,10 +1625,8 @@ public partial class MainWindow : Window
     private void LoadManagementDeviceRows(IReadOnlyList<DiscoveredClient> connectedClients)
     {
         if (!_databaseReady) return;
-        var selectedManagementMac = (AllDevicesGrid.SelectedItem as DeviceRow)?.MacAddress;
         var liveByMac = connectedClients.ToDictionary(c => c.MacAddress, StringComparer.OrdinalIgnoreCase);
         var persisted = _database.GetDevices();
-        _allDevices.Clear();
         var meterOn = _trafficMonitor?.IsRunning == true;
 
         foreach (var saved in persisted)
@@ -1614,16 +1654,11 @@ public partial class MainWindow : Window
             saved.CanControlInternet = meterOn;
             saved.DownloadLimitMbps = snapshot.DownloadLimitMbps;
             saved.UploadLimitMbps = snapshot.UploadLimitMbps;
-            _allDevices.Add(saved);
+            UpdateMonthlyRow(saved);
         }
 
-        _allDevicesView?.Refresh();
-        if (!string.IsNullOrWhiteSpace(selectedManagementMac))
-        {
-            var restoredSelection = _allDevices.FirstOrDefault(d => d.MacAddress.Equals(selectedManagementMac, StringComparison.OrdinalIgnoreCase));
-            if (restoredSelection != null && (_allDevicesView?.Contains(restoredSelection) ?? true))
-                AllDevicesGrid.SelectedItem = restoredSelection;
-        }
+        ReconcileRows(_allDevices, persisted);
+        UpdateSelectedDetails();
         UpdateManagementSummary();
     }
 
@@ -1632,6 +1667,14 @@ public partial class MainWindow : Window
         if (ManagementDeviceCountText == null) return;
         var connected = _allDevices.Count(d => d.IsOnline);
         ManagementDeviceCountText.Text = $"{_allDevices.Count} devices • {connected} connected";
+    }
+
+    private void UpdateSelectedDetails()
+    {
+        if (AllDevicesGrid.SelectedItem is not DeviceRow device) return;
+        var snapshot = _trafficEngine.GetDevice(device.MacAddress);
+        ManagementDetailsText.Text =
+            $"{device.DeviceType} • {device.StatusText} • MAC {device.MacAddress} • First seen: {device.FirstSeenText} • Last seen: {device.LastSeenText} • Connections: {device.ConnectionCount} • Download total: {device.DownloadTotalText} • Upload total: {device.UploadTotalText} • Quota cycle: {GetDeviceQuotaPeriod(device.MacAddress)} ({FormatUsage(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(device.MacAddress))} used) • Policy: {(snapshot?.QuotaExceeded == true ? "QUOTA EXCEEDED" : device.InternetEnabled ? "INTERNET ON" : "INTERNET OFF")}";
     }
 
     private string? _editingMac;
@@ -1645,8 +1688,7 @@ public partial class MainWindow : Window
         }
         if (ResetDeviceSessionButton != null) ResetDeviceSessionButton.IsEnabled = true;
         var snapshot = _trafficEngine.GetDevice(device.MacAddress);
-        ManagementDetailsText.Text =
-            $"{device.DeviceType} • {device.StatusText} • MAC {device.MacAddress} • First seen: {device.FirstSeenText} • Last seen: {device.LastSeenText} • Connections: {device.ConnectionCount} • Download total: {device.DownloadTotalText} • Upload total: {device.UploadTotalText} • Quota cycle: {GetDeviceQuotaPeriod(device.MacAddress)} ({FormatUsage(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(device.MacAddress))} used) • Policy: {(snapshot?.QuotaExceeded == true ? "QUOTA EXCEEDED" : device.InternetEnabled ? "INTERNET ON" : "INTERNET OFF")}";
+        UpdateSelectedDetails();
         if (string.Equals(_editingMac, device.MacAddress, StringComparison.OrdinalIgnoreCase)) return;
         _editingMac = device.MacAddress;
         if (_quotaState.DeviceQuotas.TryGetValue(device.MacAddress, out var quotaValue))
@@ -1702,6 +1744,8 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotas.Remove(device.MacAddress);
             _quotaState.DeviceQuotaUnits.Remove(device.MacAddress);
             _quotaState.DeviceQuotaPeriods.Remove(device.MacAddress);
+            _quotaState.Calendar.Remove(device.MacAddress);
+            _reportUsageBuffer.Remove(device.MacAddress);
             _quotaState.DeviceQuotaPeriodUsedBytes.Remove(device.MacAddress);
             _quotaState.DeviceQuotaPeriodKeys.Remove(device.MacAddress);
             _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
@@ -1714,7 +1758,6 @@ public partial class MainWindow : Window
             for (var i = _allDevices.Count - 1; i >= 0; i--)
                 if (_allDevices[i].MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase)) _allDevices.RemoveAt(i);
 
-            _allDevicesView?.Refresh();
             ManagementDetailsText.Text = "Select a device to view its details.";
             ResetDeviceSessionButton.IsEnabled = false;
             ManagementStatusText.Text = currentlyConnected
@@ -1758,6 +1801,8 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotas.Clear();
             _quotaState.DeviceQuotaUnits.Clear();
             _quotaState.DeviceQuotaPeriods.Clear();
+            _quotaState.Calendar = new DeviceCalendarUsage { Day = DateTime.Today };
+            _reportUsageBuffer.Clear();
             _quotaState.DeviceQuotaPeriodUsedBytes.Clear();
             _quotaState.DeviceQuotaPeriodKeys.Clear();
             _quotaState.DeviceQuotaWarningsShown.Clear();
@@ -1766,7 +1811,6 @@ public partial class MainWindow : Window
             SyncMonitorClientsAndPolicies();
 
             _allDevices.Clear();
-            _allDevicesView?.Refresh();
             // Keep the live Hotspot tab intact; active clients can be rediscovered and saved as new records.
             ManagementDetailsText.Text = "Device history cleared. Connected devices may be added again as fresh records.";
             ResetDeviceSessionButton.IsEnabled = false;
@@ -1916,6 +1960,40 @@ public partial class MainWindow : Window
     {
         var bytes = address.GetAddressBytes();
         return ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+    }
+
+    // Static Ethernet clients may never send DHCP. Resolve at most four addresses
+    // concurrently, using the result on a later scan only for the same MAC and IP.
+    private readonly Dictionary<string, (IPAddress Ip, DateTime Until, string? Name)> _nameCache = new();
+    private int _pendingNames;
+
+    private string? LookupClientName(DiscoveredClient client)
+    {
+        var mac = client.MacAddress;
+        var ip = client.IpAddresses.FirstOrDefault(a => IPAddress.TryParse(a, out var parsed) &&
+            parsed.AddressFamily == AddressFamily.InterNetwork);
+        if (!IPAddress.TryParse(ip, out var address)) return null;
+        if (_nameCache.TryGetValue(mac, out var cached) && cached.Ip.Equals(address) && cached.Until > DateTime.UtcNow)
+            return cached.Name;
+        if (_pendingNames >= 4) return null;
+        _nameCache[mac] = (address, DateTime.UtcNow.AddMinutes(2), null);
+        _ = ResolveNameAsync(mac, address);
+        return null;
+    }
+
+    private async Task ResolveNameAsync(string mac, IPAddress address)
+    {
+        _pendingNames++;
+        try
+        {
+            var entry = await Dns.GetHostEntryAsync(address).WaitAsync(TimeSpan.FromSeconds(4));
+            var name = entry.HostName.TrimEnd('.');
+            if (_nameCache.TryGetValue(mac, out var current) && current.Ip.Equals(address) &&
+                !IPAddress.TryParse(name, out _) && IsUsableHostName(name) && !name.Any(char.IsControl))
+                _nameCache[mac] = (address, DateTime.UtcNow.AddMinutes(15), name);
+        }
+        catch (Exception ex) when (ex is SocketException or TimeoutException or ArgumentException) { }
+        finally { _pendingNames--; }
     }
 
     private static bool IsUsableHostName(string value)
@@ -2115,36 +2193,57 @@ public partial class MainWindow : Window
         var unitCombo = managementSelected ? ManagementDeviceQuotaUnitCombo : DeviceQuotaUnitCombo;
         var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "MB";
         var selectedPeriod = managementSelected ? GetSelectedManagementQuotaPeriod() : GetDeviceQuotaPeriod(device.MacAddress);
-        var hadQuota = _quotaState.DeviceQuotas.ContainsKey(device.MacAddress);
-        var previousPeriod = GetDeviceQuotaPeriod(device.MacAddress);
-        var periodChanged = !hadQuota || !string.Equals(previousPeriod, selectedPeriod, StringComparison.OrdinalIgnoreCase);
+        CollectTrafficSamples();
+        EnsureDeviceQuotaPeriods();
+        var mac = device.MacAddress;
+        var used = selectedPeriod == "Session" ? EnsureDeviceSnapshot(mac).SessionTotalBytes
+            : _quotaState.Calendar.For(selectedPeriod).GetValueOrDefault(mac);
+        if (selectedPeriod == GetDeviceQuotaPeriod(mac))
+            used = Math.Max(used, _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(mac));
 
-        _quotaState.DeviceQuotas[device.MacAddress] = value;
-        _quotaState.DeviceQuotaUnits[device.MacAddress] = unit;
-        _quotaState.DeviceQuotaPeriods[device.MacAddress] = selectedPeriod;
-        if (periodChanged)
-        {
-            // A new quota/cycle starts with its full allowance. Editing the size of the same cycle
-            // retains already-consumed bytes; use Reset device session to explicitly rearm it.
-            _quotaState.DeviceQuotaPeriodUsedBytes[device.MacAddress] = 0;
-            _quotaState.DeviceQuotaPeriodKeys[device.MacAddress] = GetQuotaPeriodKey(selectedPeriod, DateTime.Now);
-            _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
-            _trafficEngine.SetDeviceQuotaUsedBytes(device.MacAddress, 0);
-            _trafficMonitor?.ResetDeviceQuotaUsage(device.MacAddress);
-        }
-        else
-        {
-            EnsureDeviceQuotaPeriods(saveWhenChanged: false);
-        }
+        _quotaState.DeviceQuotas[mac] = value;
+        _quotaState.DeviceQuotaUnits[mac] = unit;
+        _quotaState.DeviceQuotaPeriods[mac] = selectedPeriod;
+        _quotaState.DeviceQuotaPeriodUsedBytes[mac] = used;
+        _quotaState.DeviceQuotaPeriodKeys[mac] = GetQuotaPeriodKey(selectedPeriod, DateTime.Now);
+        _quotaState.DeviceQuotaWarningsShown.Remove(mac);
+        _trafficEngine.SetDeviceQuotaUsedBytes(mac, used);
         _trafficEngine.SetDeviceQuota(device.MacAddress, (long)QuotaToBytes(value, unit), true);
+        SyncMonitorClientsAndPolicies();
         SaveQuotaState();
         if (_databaseReady) _database.RecordEvent(device.MacAddress, "QUOTA_CHANGED", $"Quota set to {value:0.###} {unit}, cycle {selectedPeriod}.");
-        SyncMonitorClientsAndPolicies();
         UpdateDeviceRowsFromEngine();
-        var status = $"Quota {value:0.###} {unit} saved for {device.DeviceType} ({selectedPeriod}). Alerts at 80% and 90%; automatic reset is enabled for periodic quotas.";
+        var status = $"Quota {value:0.###} {unit} saved for {device.DeviceType} ({selectedPeriod}). {FormatUsage(used)} already used." +
+            (used >= (long)QuotaToBytes(value, unit) ? " Quota reached. Internet is OFF." : "");
         QuotaStatusText.Text = status;
         ManagementStatusText.Text = status;
         if (managementSelected) LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
+    }
+
+    // Older versions started a fresh counter when a quota period was selected.
+    // Import recorded traffic once, without adding overlapping counters twice.
+    private void MigrateCalendarUsage()
+    {
+        if (_quotaState.CalendarMigrated) return;
+        var today = DateTime.Today;
+        var calendar = _quotaState.Calendar;
+        calendar.Advance(today);
+        foreach (var period in new[] { "Daily", "Weekly", "Monthly" })
+        {
+            var start = period == "Daily" ? today : period == "Weekly"
+                ? DeviceCalendarUsage.Monday(today) : DeviceCalendarUsage.MonthStart(today);
+            var totals = calendar.For(period);
+            foreach (var (mac, bytes) in _database.GetDeviceTotalsSince(start))
+                totals[mac] = Math.Max(bytes, totals.GetValueOrDefault(mac));
+            foreach (var mac in _quotaState.DeviceQuotas.Keys.Where(mac => GetDeviceQuotaPeriod(mac) == period))
+            {
+                var used = Math.Max(totals.GetValueOrDefault(mac), _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(mac));
+                totals[mac] = _quotaState.DeviceQuotaPeriodUsedBytes[mac] = used;
+                _trafficEngine.SetDeviceQuotaUsedBytes(mac, used);
+            }
+        }
+        _quotaState.CalendarMigrated = true;
+        SaveQuotaState();
     }
 
     private void EnsureDeviceQuotaPeriodForMac(string mac, DateTime localNow)
@@ -2198,7 +2297,7 @@ public partial class MainWindow : Window
     private bool EnsureDeviceQuotaPeriods(bool saveWhenChanged = false)
     {
         var now = DateTime.Now;
-        var changed = false;
+        var changed = _quotaState.Calendar.Advance(now);
         var macs = _quotaState.DeviceQuotas.Keys
             .Concat(_quotaState.DeviceQuotaPeriodUsedBytes.Keys)
             .Concat(_quotaState.DeviceQuotaPeriodKeys.Keys)
@@ -2237,21 +2336,25 @@ public partial class MainWindow : Window
         var answer = ThemedMessageDialog.Show(
             $"Reset session usage for '{device.DeviceType}'?\n\n" +
             $"Current cycle usage: {FormatUsage(used)} ({period}).\n" +
-            "The selected device's session counter and current quota-cycle usage will be reset to zero, restoring its full assigned allowance. " +
+            "Only session usage is reset. Daily, weekly and monthly usage is preserved. " +
             "Other devices and the global hotspot quota are not changed.",
             "Reset device session", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 
-        _quotaState.DeviceQuotaPeriodUsedBytes[device.MacAddress] = 0;
-        _quotaState.DeviceQuotaPeriodKeys[device.MacAddress] = GetQuotaPeriodKey(period, DateTime.Now);
-        _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
-        _trafficEngine.ResetDeviceSession(device.MacAddress, resetQuotaUsage: true);
-        _trafficMonitor?.ResetDeviceUsageCounters(device.MacAddress, resetQuotaUsage: true);
+        CollectTrafficSamples();
+        var resetQuota = period == "Session";
+        if (resetQuota)
+        {
+            _quotaState.DeviceQuotaPeriodUsedBytes[device.MacAddress] = 0;
+            _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
+        }
+        _trafficEngine.ResetDeviceSession(device.MacAddress, resetQuota);
+        _trafficMonitor?.ResetDeviceUsageCounters(device.MacAddress, resetQuota);
         SaveQuotaState();
-        if (_databaseReady) _database.RecordEvent(device.MacAddress, "DEVICE_SESSION_RESET", $"Session and current {period} quota-cycle usage reset by user.");
+        if (_databaseReady) _database.RecordEvent(device.MacAddress, "DEVICE_SESSION_RESET", $"Session reset by user. Quota cycle: {period}.");
         SyncMonitorClientsAndPolicies();
         UpdateDeviceRowsFromEngine();
-        ManagementStatusText.Text = $"Session and {period.ToLowerInvariant()} quota usage reset for {device.DeviceType}. Full allowance restored.";
+        ManagementStatusText.Text = $"Session reset for {device.DeviceType}. Calendar usage is unchanged.";
         QuotaStatusText.Text = ManagementStatusText.Text;
         LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
         AllDevicesGrid.SelectedItem = _allDevices.FirstOrDefault(d => d.MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase));
@@ -2586,7 +2689,6 @@ public partial class MainWindow : Window
                     row.CanControlInternet = false;
                     row.SpeedText = "—";
                 }
-                DevicesGrid.Items.Refresh();
                 UpdateDeviceRowsFromEngine();
                 return;
             }
@@ -2627,6 +2729,7 @@ public partial class MainWindow : Window
         _lastMeterSampleUtc = now;
         long receivedAndSent = 0;
         var sampleNow = DateTime.Now;
+        _quotaState.Calendar.Advance(sampleNow);
         var samples = monitor.DrainSamples(elapsed);
         foreach (var sample in samples)
             EnsureDeviceQuotaPeriodForMac(sample.DeviceKey, sampleNow);
@@ -2643,6 +2746,7 @@ public partial class MainWindow : Window
                 _reportUsageBuffer[sample.DeviceKey] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta));
             }
             var deviceDelta = SaturatingAdd(Math.Max(0, sample.BytesReceived), Math.Max(0, sample.BytesSent));
+            _quotaState.Calendar.Add(sample.DeviceKey, deviceDelta);
             var newCycleUsed = SaturatingAdd(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(sample.DeviceKey), deviceDelta);
             _quotaState.DeviceQuotaPeriodUsedBytes[sample.DeviceKey] = newCycleUsed;
 
@@ -2664,7 +2768,8 @@ public partial class MainWindow : Window
         {
             var snapshot = _trafficEngine.GetDevice(row.MacAddress);
             if (snapshot == null) continue;
-            row.UsageText = meterOn ? FormatUsage(snapshot.SessionTotalBytes) : (row.IsOnline ? row.UsageText : "—");
+            UpdateMonthlyRow(row);
+            row.UsageText = meterOn && row.IsOnline ? FormatUsage(snapshot.SessionTotalBytes) : (row.IsOnline ? row.UsageText : "—");
             row.TotalUsageText = FormatUsage(snapshot.LifetimeTotalBytes);
             row.DownloadTotalText = FormatUsage(snapshot.LifetimeReceivedBytes);
             row.UploadTotalText = FormatUsage(snapshot.LifetimeSentBytes);
@@ -2681,9 +2786,7 @@ public partial class MainWindow : Window
             row.InternetEnabled = snapshot.InternetEnabled && !snapshot.QuotaExceeded;
             row.CanControlInternet = meterOn;
         }
-        DevicesGrid.Items.Refresh();
-        AllDevicesGrid.Items.Refresh();
-        _allDevicesView?.Refresh();
+        UpdateSelectedDetails();
         UpdateManagementSummary();
     }
 
@@ -2719,11 +2822,10 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            foreach (var row in _devices.Concat(_allDevices).Where(d => d.MacAddress.Equals(e.MacAddress, StringComparison.OrdinalIgnoreCase)))
-            {
-                row.InternetEnabled = false;
-                row.QuotaExceeded = true;
-            }
+            if (!ReferenceEquals(sender, _trafficMonitor)) return;
+            CollectTrafficSamples();
+            if (_trafficEngine.GetDevice(e.MacAddress)?.QuotaExceeded != true) return;
+            UpdateDeviceRowsFromEngine();
             QuotaStatusText.Text = _trafficMonitor?.EnforcementError is null
                 ? $"Device quota reached: {e.MacAddress}. WFP accepted a block request; verify Internet access is stopped."
                 : $"Device quota reached: {e.MacAddress}, but the block filter failed: {_trafficMonitor.EnforcementError}";
@@ -2735,9 +2837,6 @@ public partial class MainWindow : Window
                 _database.RecordQuotaAlert(e.MacAddress, period, 100, used, limit, QuotaStatusText.Text);
                 _database.RecordEvent(e.MacAddress, "QUOTA_EXCEEDED", QuotaStatusText.Text);
             }
-            DevicesGrid.Items.Refresh();
-            AllDevicesGrid.Items.Refresh();
-            _allDevicesView?.Refresh();
         }));
     }
 
