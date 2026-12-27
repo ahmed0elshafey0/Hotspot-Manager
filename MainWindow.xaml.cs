@@ -136,7 +136,7 @@ public partial class MainWindow : Window
     {
         public string DeviceName { get; init; } = "";
         public string MacAddress { get; init; } = "";
-        public Color Color { get; init; }
+        public required SolidColorBrush SeriesBrush { get; init; }
         public List<(DateTime Hour, long Bytes)> Points { get; init; } = new();
     }
 
@@ -1151,7 +1151,7 @@ public partial class MainWindow : Window
         {
             button.Background = ThemeService.Brush(active ? "NegativeBrush" : "RaisedBrush");
             button.BorderBrush = ThemeService.Brush(active ? "NegativeBrush" : "EdgeBrush");
-            button.Foreground = active ? Brushes.White : ThemeService.Brush("DisabledBrush");
+            button.Foreground = ThemeService.Brush(active ? "OnFillBrush" : "DisabledBrush");
         }
         StyleStopButton(StopHotspotButton, wifiHotspotActive);
         StyleStopButton(StopEthernetSharingButton, _ethernetSharingActive);
@@ -2374,7 +2374,7 @@ public partial class MainWindow : Window
             var border = new Border
             {
                 Background = ThemeService.Brush("PanelBrush"),
-                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11)),
+                BorderBrush = ThemeService.Brush("WarningBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(14)

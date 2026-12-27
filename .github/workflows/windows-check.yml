@@ -1,7 +1,7 @@
 name: Windows build and traffic checks
 on:
   push:
-    branches: [refactor/modern-themes]
+    branches: [main, fix/soft-themes-setup]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,3 +18,19 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet run --project Tests/TrafficChecks.csproj -c Release
       - run: dotnet build HotspotManager.csproj -c Release
+      - name: Publish standalone Windows application
+        run: .\Scripts\Publish-Standalone.cmd
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $compiler Installer\HotspotManager.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HotspotManager-Windows-x64
+          path: artifacts/Setup.exe
+          if-no-files-found: error

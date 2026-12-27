@@ -298,12 +298,12 @@ public partial class MainWindow : Window
             var uploadH = plotHeight * row.UploadBytes / maxTotal;
             if (downloadH > 0)
             {
-                var downBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = downloadH, Fill = new SolidColorBrush(Color.FromRgb(59, 130, 246)), ToolTip = $"{row.HourLabel} download: {FormatUsage(row.DownloadBytes)}" };
+                var downBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = downloadH, Fill = ThemeService.Brush("DownloadBrush"), ToolTip = $"{row.HourLabel} download: {FormatUsage(row.DownloadBytes)}" };
                 Canvas.SetLeft(downBar, x); Canvas.SetTop(downBar, top + plotHeight - downloadH); UsageChartCanvas.Children.Add(downBar);
             }
             if (uploadH > 0)
             {
-                var upBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = uploadH, Fill = new SolidColorBrush(Color.FromRgb(52, 211, 153)), ToolTip = $"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}" };
+                var upBar = new System.Windows.Shapes.Rectangle { Width = barWidth, Height = uploadH, Fill = ThemeService.Brush("UploadBrush"), ToolTip = $"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}" };
                 Canvas.SetLeft(upBar, x); Canvas.SetTop(upBar, top + plotHeight - downloadH - uploadH); UsageChartCanvas.Children.Add(upBar);
             }
             if (i % 3 == 0 || i == rows.Count - 1)
@@ -313,11 +313,11 @@ public partial class MainWindow : Window
             }
         }
 
-        var legendDownload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(59, 130, 246)) };
+        var legendDownload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = ThemeService.Brush("DownloadBrush") };
         Canvas.SetLeft(legendDownload, Math.Max(left, width - 145)); Canvas.SetTop(legendDownload, 0); UsageChartCanvas.Children.Add(legendDownload);
         var downText = new TextBlock { Text = "Download", FontSize = 10, Foreground = ThemeService.Brush("BodyBrush") };
         Canvas.SetLeft(downText, Math.Max(left + 12, width - 132)); Canvas.SetTop(downText, -2); UsageChartCanvas.Children.Add(downText);
-        var legendUpload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(52, 211, 153)) };
+        var legendUpload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = ThemeService.Brush("UploadBrush") };
         Canvas.SetLeft(legendUpload, Math.Max(left + 80, width - 65)); Canvas.SetTop(legendUpload, 0); UsageChartCanvas.Children.Add(legendUpload);
         var upText = new TextBlock { Text = "Upload", FontSize = 10, Foreground = ThemeService.Brush("BodyBrush") };
         Canvas.SetLeft(upText, Math.Max(left + 92, width - 52)); Canvas.SetTop(upText, -2); UsageChartCanvas.Children.Add(upText);

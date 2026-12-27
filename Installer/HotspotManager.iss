@@ -39,4 +39,4 @@ Name: "{group}\Hotspot Manager"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\Hotspot Manager"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch Hotspot Manager"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch Hotspot Manager"; WorkingDir: "{app}"; Verb: "runas"; Flags: postinstall shellexec nowait skipifsilent

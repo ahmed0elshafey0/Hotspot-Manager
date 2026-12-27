@@ -10,7 +10,7 @@
         <TextBox x:Name="NameBox" Grid.Row="2" Padding="9" Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
             <Button Content="Cancel" Click="Cancel_Click" Padding="16,8" Margin="0,0,8,0" Background="{DynamicResource EdgeBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource StrongEdgeBrush}"/>
-            <Button Content="Save name" Click="Save_Click" Padding="16,8" Background="{DynamicResource AccentBrush}" Foreground="White" BorderBrush="{DynamicResource AccentBrush}"/>
+            <Button Content="Save name" Click="Save_Click" Padding="16,8" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}"/>
         </StackPanel>
     </Grid>
 </Window>

@@ -56,8 +56,8 @@ public sealed class Sparkline : FrameworkElement
             }
         }
         geometry.Freeze();
-        var pen = new Pen(new SolidColorBrush(Color.FromRgb(56, 189, 248)), 1.8);
-        pen.Freeze();
+        var pen = new Pen(HotspotManager.Services.ThemeService.Brush("DownloadBrush"), 1.8);
+        pen.LineJoin = PenLineJoin.Round;
         drawingContext.DrawGeometry(null, pen, geometry);
     }
 }

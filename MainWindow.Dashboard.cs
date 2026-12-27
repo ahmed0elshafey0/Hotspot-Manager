@@ -98,9 +98,9 @@ public partial class MainWindow : Window
             .ToList();
         var palette = new[]
         {
-            Color.FromRgb(59, 130, 246), Color.FromRgb(52, 211, 153),
-            Color.FromRgb(192, 132, 252), Color.FromRgb(251, 191, 36),
-            Color.FromRgb(244, 114, 182)
+            ThemeService.Brush("DownloadBrush"), ThemeService.Brush("UploadBrush"),
+            ThemeService.Brush("SeriesPurpleBrush"), ThemeService.Brush("SeriesGoldBrush"),
+            ThemeService.Brush("SeriesRoseBrush")
         };
         var nowLocal = DateTime.Now;
         var currentHour = new DateTime(nowLocal.Year, nowLocal.Month, nowLocal.Day, nowLocal.Hour, 0, 0);
@@ -116,7 +116,7 @@ public partial class MainWindow : Window
             {
                 DeviceName = string.IsNullOrWhiteSpace(item.DeviceName) ? item.MacAddress : item.DeviceName,
                 MacAddress = item.MacAddress,
-                Color = palette[index % palette.Length],
+                SeriesBrush = palette[index % palette.Length],
                 Points = points
             });
         }
@@ -125,7 +125,7 @@ public partial class MainWindow : Window
         foreach (var series in _homeDeviceTrafficSeries)
         {
             var legend = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 4), ToolTip = series.MacAddress };
-            legend.Children.Add(new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = new SolidColorBrush(series.Color), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+            legend.Children.Add(new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = series.SeriesBrush, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
             legend.Children.Add(new TextBlock { Text = series.DeviceName.Length > 22 ? series.DeviceName[..22] + "…" : series.DeviceName, Foreground = ThemeService.Brush("BodyBrush"), FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
             HomeDeviceTrafficLegend.Children.Add(legend);
         }
@@ -149,8 +149,8 @@ public partial class MainWindow : Window
         const double left = 45, right = 8, top = 8, bottom = 30;
         var plotWidth = Math.Max(20, width - left - right);
         var plotHeight = Math.Max(20, height - top - bottom);
-        var downloadBrush = new SolidColorBrush(Color.FromRgb(59, 130, 246));
-        var uploadBrush = new SolidColorBrush(Color.FromRgb(52, 211, 153));
+        var downloadBrush = ThemeService.Brush("DownloadBrush");
+        var uploadBrush = ThemeService.Brush("UploadBrush");
         for (var i = 0; i <= 4; i++)
         {
             var y = top + plotHeight * i / 4d;
@@ -218,7 +218,7 @@ public partial class MainWindow : Window
                 points.Add(new Point(x, y));
             }
             if (points.Count >= 2)
-                canvas.Children.Add(new System.Windows.Shapes.Polyline { Points = points, Stroke = new SolidColorBrush(series.Color), StrokeThickness = 2, ToolTip = series.DeviceName, SnapsToDevicePixels = true });
+                canvas.Children.Add(new System.Windows.Shapes.Polyline { Points = points, StrokeLineJoin = PenLineJoin.Round, Stroke = series.SeriesBrush, StrokeThickness = 2, ToolTip = series.DeviceName, SnapsToDevicePixels = true });
         }
         for (var i = 0; i < hourCount; i += 4)
         {

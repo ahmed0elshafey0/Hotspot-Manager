@@ -190,14 +190,14 @@ public sealed class ThemedMessageDialog : Window
     private static Button CreateButton(string text, bool primary, bool isDefault)
     {
         var background = primary ? "AccentBrush" : "RaisedBrush";
-        var hover = primary ? "FocusBrush" : "EdgeBrush";
+        var hover = primary ? "AccentBrush" : "EdgeBrush";
         var b = new Button
         {
             Content = text,
             MinWidth = 94,
             Height = 37,
             Padding = new Thickness(17, 7, 17, 7),
-            Foreground = primary ? System.Windows.Media.Brushes.White : Brush(Text),
+            Foreground = primary ? Brush("OnFillBrush") : Brush(Text),
             Background = Brush(background),
             BorderBrush = Brush(primary ? "FocusBrush" : "StrongEdgeBrush"),
             BorderThickness = new Thickness(1),
