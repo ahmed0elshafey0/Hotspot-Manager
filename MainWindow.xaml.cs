@@ -1293,8 +1293,18 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Never hand a restored session to Windows ICS, even if the UI changes.
+        var useStaticGateway = StaticGatewaySelected;
+        if (resuming && (!useStaticGateway || !_engineSettings.StaticGatewayMode ||
+            !SameAdapterId(target.Id, _engineSettings.TargetAdapterId ?? "") ||
+            !SameAdapterId(source.Id, _engineSettings.InternetAdapterId ?? "") ||
+            target.IPv4 != _engineSettings.GatewayAddress))
+        {
+            RoutingStatusText.Text = "Automatic sharing paused. Verify the saved static gateway.";
+            return;
+        }
         string? existingShare = null;
-        if (StaticGatewaySelected)
+        if (useStaticGateway)
         {
             try
             {
@@ -1312,7 +1322,7 @@ public partial class MainWindow : Window
         var transition = existingShare == null ? "" :
             $"Windows ICS is active on {existingShare}. Stop it and switch to Static Gateway? Connected clients will briefly lose Internet access. Windows may reset the Ethernet address. Check the static IP again if Windows changes it.\n\n";
         var confirm = resuming && existingShare == null ? MessageBoxResult.Yes : ThemedMessageDialog.Show(
-            StaticGatewaySelected
+            useStaticGateway
                 ? transition + $"Start Static Gateway (NAT) via {source.Name}?\n\nSet the client gateway to {target.IPv4} on {target.Name}. Keep each client’s current IP and use a reachable DNS server. Windows will enable IPv4 forwarding on the Ethernet interface for this session."
                 : $"Enable Windows Internet Connection Sharing?\n\nSource (Internet): {source.Name}\nTarget (private/output): {target.Name} ({target.IPv4})\n\nTo keep a static Ethernet address, cancel and choose Static Gateway (NAT).\n\nFor a cable, the target is usually Ethernet or USB Ethernet. Selecting a Wi-Fi adapter here does not create a Wi-Fi access point by itself. Windows may assign a private IPv4 address to the target adapter and change how it gets its IP/DNS. Stop sharing here when finished. Keep Hotspot Manager open for per-device metering, quotas and blocking. Existing unrelated ICS sharing will not be disabled automatically.",
             "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -1338,7 +1348,7 @@ public partial class MainWindow : Window
             }
             _trafficMonitor.PrepareEthernet(target.Id);
             InternetConnectionSharingService.StartResult result;
-            if (StaticGatewaySelected)
+            if (useStaticGateway)
             {
                 var remaining = _icsSharingService.GetSharingConflict(source, target);
                 if (remaining != null)

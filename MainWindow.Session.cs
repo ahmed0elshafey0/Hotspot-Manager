@@ -50,11 +50,15 @@ public partial class MainWindow
     {
         var settings = _engineSettings;
         settings.EthernetMode = _ethernetSharingActive || (!wifiActive && OutputModeCombo.SelectedIndex > 0);
-        settings.StaticGatewayMode = StaticGatewaySelected;
-        settings.GatewayAddress = _staticGateway.Gateway;
+        // While sharing, the running engine is authoritative, not the combo box.
+        settings.StaticGatewayMode = settings.EthernetMode &&
+            (_ethernetSharingActive ? _staticGateway.Active : StaticGatewaySelected);
+        settings.GatewayAddress = settings.StaticGatewayMode
+            ? _staticGateway.Gateway ?? (TargetAdapterSelector.SelectedItem as AdapterRow)?.IPv4
+            : null;
         settings.InternetAdapterId = _icsSourceAdapterId ?? (AdapterSelector.SelectedItem as AdapterRow)?.Id;
         settings.TargetAdapterId = _icsTargetAdapterId ?? (TargetAdapterSelector.SelectedItem as AdapterRow)?.Id;
-        settings.ResumeSharing = !_quotaStopRequested && (_ethernetSharingActive || wifiActive);
+        settings.ResumeSharing = !_quotaStopRequested && ((_ethernetSharingActive && settings.StaticGatewayMode) || wifiActive);
         settings.Ssid = SsidBox.Text.Trim();
         settings.ProtectedPassword = Convert.ToBase64String(ProtectedData.Protect(
             Encoding.UTF8.GetBytes(PasswordBox.Password), null, DataProtectionScope.CurrentUser));
@@ -88,20 +92,16 @@ public partial class MainWindow
             AdapterSelector.SelectedItem = source;
             _sourceSelectionExplicit = true;
         }
-        OutputModeCombo.SelectedIndex = settings.StaticGatewayMode ? 2 : settings.EthernetMode ? 1 : 0;
-        TargetAdapterSelector.SelectedItem = target ?? (settings.StaticGatewayMode && !settings.ResumeSharing
-            ? PreferredWiredTarget(source) : null);
-        UpdateRoutingModeControls();
-        if (!settings.ResumeSharing) return;
-        // Consume this request once. A later manual stop or crash must not restart an old share.
-        settings.ResumeSharing = false;
-        SaveEngineSettings();
-        if (source == null || !IsUsableInternetSource(source) ||
-            (target == null && (settings.EthernetMode || settings.TargetAdapterId != null)) ||
-            (settings.StaticGatewayMode && (target?.IPv4 != settings.GatewayAddress || !StaticGatewaySelected)) ||
-            settings.EthernetMode != IsTargetEthernetSelected())
+        var resume = settings.ResumeSharing;
+        if (resume)
         {
-            RoutingStatusText.Text = "Sharing was not resumed. Check the saved network adapters.";
+            settings.ResumeSharing = false;
+            SaveEngineSettings();
+        }
+        var canResume = RestoreRouteSelection(source, target);
+        if (!resume) return;
+        if (!canResume)
+        {
             GoToRouting_Click(this, e);
             return;
         }
@@ -109,6 +109,43 @@ public partial class MainWindow
             await RunRouteChangeAsync(() => StartEthernetSharingAsync(resuming: true));
         else
             await RunRouteChangeAsync(StartHotspotAsync);
+    }
+
+    private bool RestoreRouteSelection(AdapterRow? source, AdapterRow? target)
+    {
+        var settings = _engineSettings;
+        var wired = settings.EthernetMode;
+        // An old ICS session must never authorize replacing a user's LAN address.
+        var preferStatic = wired && (settings.StaticGatewayMode ||
+            (target != null && StaticGatewayService.IsCandidate(target)));
+        _suppressTargetModeSync = true;
+        try
+        {
+            OutputModeCombo.SelectedIndex = preferStatic ? 2 : wired ? 1 : 0;
+            TargetAdapterSelector.SelectedItem = target;
+        }
+        finally { _suppressTargetModeSync = false; }
+        UpdateRoutingSummary();
+        if (source == null || !IsUsableInternetSource(source) || AdapterSelector.SelectedItem != source ||
+            (target == null && (wired || settings.TargetAdapterId != null)) ||
+            TargetAdapterSelector.SelectedItem != target || wired != IsTargetEthernetSelected())
+        {
+            RoutingStatusText.Text = "Sharing paused. Check the saved network adapters.";
+            return false;
+        }
+        if (!wired) return true;
+        if (!settings.StaticGatewayMode)
+        {
+            RoutingStatusText.Text = "ICS requires manual start. To keep a fixed LAN IP, set it on Ethernet, refresh and select Static Gateway (NAT).";
+            return false;
+        }
+        if (!StaticGatewaySelected || target == null || !StaticGatewayService.IsCandidate(target) ||
+            target.IPv4 != settings.GatewayAddress)
+        {
+            RoutingStatusText.Text = $"Sharing paused. Restore {settings.GatewayAddress} on {target?.Name} with no default gateway, then refresh and start Static Gateway.";
+            return false;
+        }
+        return true;
     }
 
     private static async Task StopWifiAsync(NetworkOperatorTetheringManager manager)

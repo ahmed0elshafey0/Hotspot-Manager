@@ -116,6 +116,58 @@ internal static class ViewChecks
         outputMode.SelectedIndex = 1;
         if (outputMode.SelectedIndex != 1 || targets.SelectedItem != lan)
             throw new InvalidOperationException("Explicit ICS selection must remain available");
+        // Exercise the actual Exit settings file and reload it without starting networking.
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        object CallRoute(string method, params object[] args) =>
+            typeof(MainWindow).GetMethod(method, hidden).Invoke(window, args);
+        var inputs = (ComboBox)window.FindName("AdapterSelector");
+        var upstreams = (ObservableCollection<AdapterRow>)inputs.ItemsSource;
+        var originalSource = inputs.SelectedItem;
+        var wan = new AdapterRow { Id = Guid.NewGuid().ToString(), Name = "Test Wi-Fi", Status = "Up",
+            NetworkType = "Wireless80211", IPv4 = "192.168.2.15", DefaultGatewayIPv4 = "192.168.2.201" };
+        upstreams.Add(wan);
+        inputs.SelectedItem = wan;
+        var activeField = typeof(MainWindow).GetField("_ethernetSharingActive", hidden);
+        var nat = typeof(MainWindow).GetField("_staticGateway", hidden).GetValue(window);
+        var worker = nat.GetType().GetField("_worker", hidden);
+        var address = nat.GetType().GetProperty("Gateway");
+        var preferences = typeof(MainWindow).GetField("_engineSettings", hidden);
+        object Setting(string name) => preferences.FieldType.GetProperty(name).GetValue(preferences.GetValue(window));
+        void ReloadRoute()
+        {
+            preferences.SetValue(window, null);
+            CallRoute("LoadEngineSettings");
+        }
+        using (var simulatedWorker = new System.Diagnostics.Process())
+        {
+            worker.SetValue(nat, simulatedWorker);
+            address.SetValue(nat, lan.IPv4);
+            activeField.SetValue(window, true);
+            CallRoute("RememberSession", false);
+            worker.SetValue(nat, null);
+            address.SetValue(nat, null);
+            activeField.SetValue(window, false);
+        }
+        ReloadRoute();
+        if (!(bool)Setting("ResumeSharing") || (string)Setting("GatewayAddress") != lan.IPv4 ||
+            (string)Setting("TargetAdapterId") != lan.Id || (string)Setting("InternetAdapterId") != wan.Id ||
+            !(bool)CallRoute("RestoreRouteSelection", wan, lan) || outputMode.SelectedIndex != 2)
+            throw new InvalidOperationException("Exit/reload must preserve the running static route");
+        lan.IPv4 = "192.168.137.1";
+        if ((bool)CallRoute("RestoreRouteSelection", wan, lan) || outputMode.SelectedIndex != 2)
+            throw new InvalidOperationException("A changed LAN IP must pause resume without falling back to ICS");
+        outputMode.SelectedIndex = 1;
+        activeField.SetValue(window, true);
+        CallRoute("RememberSession", false);
+        activeField.SetValue(window, false);
+        ReloadRoute();
+        lan.IPv4 = "192.168.1.160";
+        if ((bool)Setting("ResumeSharing") || (bool)CallRoute("RestoreRouteSelection", wan, lan) ||
+            outputMode.SelectedIndex != 2)
+            throw new InvalidOperationException("Saved ICS must never overwrite a fixed LAN on restart");
+        Console.WriteLine("Static gateway exit/reload and ICS fallback checks passed");
+        inputs.SelectedItem = originalSource;
+        upstreams.Remove(wan);
         targets.SelectedItem = originalTarget;
         choices.Remove(lan);
         outputMode.SelectedIndex = initialMode;
