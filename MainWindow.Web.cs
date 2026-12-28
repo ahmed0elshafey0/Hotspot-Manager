@@ -49,6 +49,9 @@ public partial class MainWindow
     {
         try { DashboardFirewall.Remove(); } // clean up after an ungraceful exit
         catch (Exception ex) { WebStatus.Text = "Windows Firewall: " + ex.Message; }
+        if (_engineSettings.WebCredential == null)
+            WebPassword.Password = LanDashboard.InitialPassword;
+        UpdatePasswordHint();
         WebPort.Text = _engineSettings.WebPort.ToString();
         RefreshWebAddresses();
         WebAddress.DropDownOpened += (_,_) => RefreshWebAddresses();
@@ -71,19 +74,27 @@ public partial class MainWindow
             _ = StartWebAsync();
     }
 
+    private void UpdatePasswordHint() =>
+        WebPasswordHint.SetBinding(System.Windows.Controls.TextBlock.TextProperty,
+            new System.Windows.Data.Binding(_engineSettings.WebCredential == null ? "[RPInitialPassword]" : "[RPSavedPassword]")
+            { Source = UiLanguage.Current, Mode = System.Windows.Data.BindingMode.OneWay });
+
     private async void EnableWeb(object sender, RoutedEventArgs e)
     {
         if (_webBusy) return;
         if (WebAddress.SelectedItem is not string address || !int.TryParse(WebPort.Text,out int port) ||
-            port is < 1024 or > 65535 || WebPassword.Password.Length is < 12 or > 128 || string.IsNullOrWhiteSpace(WebPassword.Password))
+            port is < 1024 or > 65535 || (WebPassword.Password.Length == 0
+                ? _engineSettings.WebCredential == null : !LanDashboard.ValidPassword(WebPassword.Password)))
         {
-            WebStatus.Text = T("Select a LAN IP, port 1024–65535 and a password of 12–128 characters.",
-                "اختر عنوانًا محليًا ومنفذًا بين 1024 و65535 وكلمة مرور من 12 إلى 128 حرفًا.");
+            WebStatus.Text = T("Select a LAN IP, port 1024–65535 and a password of 3–128 characters.",
+                "اختر عنوانًا محليًا ومنفذًا بين 1024 و65535 وكلمة مرور من 3 إلى 128 حرفًا.");
             return;
         }
         _engineSettings.WebAddress = address;
         _engineSettings.WebPort = port;
-        _engineSettings.WebCredential = LanDashboard.CreateCredential(WebPassword.Password);
+        if (WebPassword.Password.Length > 0)
+            _engineSettings.WebCredential = LanDashboard.CreateCredential(WebPassword.Password);
+        UpdatePasswordHint();
         WebPassword.Clear();
         SaveEngineSettings();
         await StartWebAsync();
@@ -92,7 +103,8 @@ public partial class MainWindow
     private async void DisableWeb(object sender, RoutedEventArgs e)
     {
         if (_webBusy) return;
-        _engineSettings.WebAddress = _engineSettings.WebCredential = null;
+        // Stopping the listener must not revert a custom password to the default.
+        _engineSettings.WebAddress = null;
         SaveEngineSettings();
         await StartWebAsync();
     }
@@ -114,7 +126,7 @@ public partial class MainWindow
             LanDashboard? candidate = null;
             candidate = new LanDashboard(lan,_engineSettings.WebPort,_engineSettings.WebCredential,
                 command => Dispatcher.InvokeAsync(() => _web == candidate && !_exiting
-                    ? DashboardAction(command) : throw new InvalidOperationException()).Task.Unwrap());
+                    ? DashboardAction(command) : throw new InvalidOperationException()).Task.Unwrap(), () => _engineSettings.InterfaceTheme);
             _web = candidate;
             await candidate.StartAsync();
             WebStatus.Text = candidate.Info + T("\nLocal HTTPS check passed. Connect from ", "\nنجح اختبار HTTPS المحلي. اتصل من شبكة ") + candidate.Subnet;
@@ -222,6 +234,7 @@ public partial class MainWindow
         var full = _database.GetWebsiteBlockRules();
         var now = DateTime.Now;
         return new {
+            theme = _engineSettings.InterfaceTheme,
             status = RoutingIndicatorText.Text, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
             clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,

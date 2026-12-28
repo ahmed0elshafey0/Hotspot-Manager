@@ -20,10 +20,15 @@ internal static class WebChecks
         var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
         reservation.Stop();
         string origin = $"https://127.0.0.1:{port}";
-        var password = Guid.NewGuid().ToString("N");
+        if (LanDashboard.InitialPassword != "admin" || !LanDashboard.ValidPassword("abc") ||
+            !LanDashboard.ValidPassword("123") || !LanDashboard.ValidPassword("أبج") ||
+            LanDashboard.ValidPassword("12") || LanDashboard.ValidPassword("   ") ||
+            LanDashboard.ValidPassword(new string('a',129)))
+            throw new Exception("Web password limits");
+        var password = "123";
         int actions = 0;
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
-            command => Task.FromResult<object>(new { count = ++actions }));
+            command => Task.FromResult<object>(new { count = ++actions }), () => "redwood");
         await dash.StartAsync();
         if (dash.Url.AbsoluteUri != origin + "/" || !dash.Subnet.Contains(IPAddress.Loopback) ||
             dash.Subnet.Contains(IPAddress.Parse("192.168.1.201")))
@@ -35,7 +40,9 @@ internal static class WebChecks
                 cert != null && dash.Info.EndsWith(cert.GetCertHashString(HashAlgorithmName.SHA256), StringComparison.Ordinal)
         };
         using var client = new HttpClient(handler) { BaseAddress = new Uri(origin) };
-        if (!(await client.GetStringAsync("/")).Contains("RoutePilot")) throw new Exception("Missing dashboard");
+        var page = await client.GetStringAsync("/");
+        if (!page.Contains("RoutePilot") || !page.Contains("data-theme=\"redwood\"")) throw new Exception("Missing themed dashboard");
+        await BrowserChecks.Run(page);
         var query = new { action = "state" };
         var login = new { username = "admin", password };
         if ((await client.PostAsJsonAsync("/login",login)).StatusCode != HttpStatusCode.Forbidden)

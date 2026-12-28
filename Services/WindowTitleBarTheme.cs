@@ -23,9 +23,9 @@ public static class WindowTitleBarTheme
             if (hwnd == IntPtr.Zero) return;
 
             // DWM color values use COLORREF byte order: 0x00BBGGRR.
-            Set(hwnd, DWMWA_CAPTION_COLOR, ColorRef("PanelBrush"));
-            Set(hwnd, DWMWA_BORDER_COLOR, ColorRef("EdgeBrush"));
-            Set(hwnd, DWMWA_TEXT_COLOR, ColorRef("TextBrush"));
+            Set(hwnd, DWMWA_CAPTION_COLOR, ColorRef(ThemeService.Redwood ? "RailBrush" : "PanelBrush"));
+            Set(hwnd, DWMWA_BORDER_COLOR, ColorRef(ThemeService.Redwood ? "RailBrush" : "EdgeBrush"));
+            Set(hwnd, DWMWA_TEXT_COLOR, ColorRef(ThemeService.Redwood ? "NavInkBrush" : "TextBrush"));
         }
         catch
         {

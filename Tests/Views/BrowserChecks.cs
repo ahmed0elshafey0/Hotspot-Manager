@@ -1,0 +1,80 @@
+using System.Diagnostics;
+using System.IO;
+
+internal static class BrowserChecks
+{
+    // Exercise the served HTML with synthetic records, without sending any device commands.
+    public static async Task Run(string page)
+    {
+        var browser = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe")
+        }.FirstOrDefault(File.Exists);
+        if (browser == null)
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                throw new Exception("No Chromium browser on Windows runner");
+            Console.WriteLine("Browser checks skipped (Chrome/Edge not installed)");
+            return;
+        }
+        var folder = Directory.CreateTempSubdirectory("RoutePilot-views-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "test.html");
+            await File.WriteAllTextAsync(file, page.Replace("</html>", """
+                <script>
+                try {
+                  loginView(true);
+                  for (const theme of ['mint','blue','dark','redwood']) {
+                    state={theme,active:true,route:'Wi-Fi → ICS · Ethernet · 192.168.1.201',status:'التوجيه نشط',
+                      monthly:'500 MB',master:true,global:[{domain:'example.org',enabled:true,id:1}],
+                      clients:[{name:'هاتف 1',ip:'192.168.1.161',mac:'02:00:00:00:00:01',online:true,
+                      quotaPercent:82,monthly:'8 GB',quota:'10 GB',speed:'12 Mbps',down:1,up:1}],
+                      policies:[],visits:[],usage:[]};
+                    render();
+                    if (!$('online').querySelector('.high') || !$('devices').querySelector('.high'))
+                      throw Error('Missing progress bars');
+                    for (const tab of document.querySelectorAll('nav button')) {
+                      tab.click();
+                      if (tab.dataset.panel==='clients') document.querySelector('details').open=true;
+                      if (tab.dataset.panel==='sites') {
+                        $('kind').value='schedule';$('kind').onchange();
+                        $('allDays').click();$('allDays').click();
+                        if (!dayBoxes.every(d=>d.checked)) throw Error('Day selection');
+                      }
+                      if ($(tab.dataset.panel).hidden || document.documentElement.scrollWidth>innerWidth+1)
+                        throw Error(theme+' '+tab.dataset.panel+' overflow '+innerWidth+' / '+document.documentElement.scrollWidth);
+                    }
+                  }
+                  document.body.textContent='BROWSER_OK';
+                } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
+                </script>
+                </html>
+                """));
+            foreach (int width in new[] { 360, 1280 })
+            {
+                var info = new ProcessStartInfo(browser)
+                {
+                    UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true,
+                    ArgumentList = { "--headless", "--disable-gpu", "--no-first-run", "--disable-background-networking",
+                        "--user-data-dir=" + Path.Combine(folder.FullName,"profile" + width),
+                        "--window-size=" + width + ",800", "--dump-dom", new Uri(file).AbsoluteUri }
+                };
+                using var process = Process.Start(info) ?? throw new Exception("Browser did not launch");
+                var result = process.StandardOutput.ReadToEndAsync();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                try { await process.WaitForExitAsync(timeout.Token); }
+                catch (OperationCanceledException) { process.Kill(true); throw; }
+                var html = await result;
+                if (!html.Contains("<body>BROWSER_OK"))
+                    throw new Exception("Browser check failed: " + html[Math.Max(0,html.Length-350)..]);
+                Console.WriteLine($"Dashboard navigation, themes and meters passed at width {width}");
+            }
+        }
+        finally
+        {
+            try { folder.Delete(true); } catch (IOException) { }
+        }
+    }
+}

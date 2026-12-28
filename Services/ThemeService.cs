@@ -51,13 +51,79 @@ internal static class ThemeService
 
     public static SolidColorBrush Brush(string key) => (SolidColorBrush)Application.Current.Resources[key];
 
-    // Ignore legacy theme.txt: the application always uses the light palette.
-    public static void Initialize()
+    private static int Resolve(string key, int original, string theme)
+    {
+        if (theme == "redwood")
+            return key switch
+            {
+                "RailBrush" or "HeroBrush" or "TextBrush" or "AccentBrush" or "StrongEdgeBrush" => 0x312D2A,
+                "PageBrush" or "WarningSurfaceBrush" => 0xF5F4F2,
+                "PanelBrush" or "AlternateBrush" or "ChartSurfaceBrush" or "OnFillBrush" or
+                    "HeroInkBrush" or "NavInkBrush" or "OnRedBrush" => 0xFFFFFF,
+                "SelectedBrush" or "RaisedBrush" => 0xEBE9E6,
+                "EdgeBrush" or "LineBrush" => 0xD5D1CD,
+                "NavActiveBrush" => 0x564F49,
+                "IconSurfaceBrush" => 0xC74634,
+                "BodyBrush" or "MutedBrush" or "DisabledBrush" => 0x514C47,
+                "LinkBrush" or "FocusBrush" or "DownloadBrush" => 0x00688C,
+                "PositiveBrush" or "SuccessBrush" => 0x436D49,
+                "UploadBrush" => 0xC3782D,
+                _ => original
+            };
+        if (theme == "blue")
+            return original switch
+            {
+                0xC0E1D2 => 0x4688BD,
+                0xE5EEE4 => 0xE6EFF7,
+                0xF6F4E8 => 0xFCFDFF,
+                0x2C3333 => 0x05131F,
+                0x2E4F4F when key is "BodyBrush" or "MutedBrush" or "DisabledBrush" or "LinkBrush" => 0x0B1D30,
+                0x2E4F4F => 0x214E75,
+                0x0E8388 => 0x236BA5,
+                _ => original
+            };
+        if (theme != "dark") return original;
+        return key switch
+        {
+            "PageBrush" or "RailBrush" or "ChartSurfaceBrush" => 0x1A1A1A,
+            "PanelBrush" or "AlternateBrush" or "ErrorSurfaceBrush" => 0x252525,
+            "RaisedBrush" or "SelectedBrush" or "WarningSurfaceBrush" => 0x283E51,
+            "LineBrush" or "EdgeBrush" => 0x405262,
+            "AccentBrush" or "NavActiveBrush" or "PositiveBrush" or "IconSurfaceBrush" => 0x4688BD,
+            "HeroBrush" => 0x234464,
+            "OnFillBrush" or "NavInkBrush" => 0x050F18,
+            "BodyBrush" or "MutedBrush" or "DisabledBrush" => 0xCBD8E3,
+            "StrongEdgeBrush" or "LinkBrush" or "FocusBrush" or "DownloadBrush" => 0x8BC9FF,
+            "SuccessBrush" => 0x87DDB4,
+            "DangerBrush" or "UploadBrush" or "SeriesGoldBrush" => 0xFF94A8,
+            "NegativeBrush" or "CautionBrush" or "ResetBrush" => original,
+            _ => 0xF0F5F9
+        };
+    }
+
+    private static Color ToColor(int rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+
+    public static bool Redwood { get; private set; }
+
+    public static void Initialize(string theme = "mint")
     {
         var resources = Application.Current.Resources;
-        foreach (var (key, rgb) in Palette)
+        Redwood = theme == "redwood";
+        resources["RailMargin"] = Redwood ? new System.Windows.Thickness(0) : new System.Windows.Thickness(12,12,0,12);
+        resources["RailRadius"] = new System.Windows.CornerRadius(Redwood ? 0 : 22);
+        resources["RailPadding"] = Redwood ? new System.Windows.Thickness(0,20,0,0) : new System.Windows.Thickness(12,20,12,20);
+        resources["BrandMargin"] = new System.Windows.Thickness(Redwood ? 16 : 5,0,0,22);
+        resources["MenuPadding"] = new System.Windows.Thickness(Redwood ? 17 : 11,12,11,12);
+        resources["WoodDetail"] = Redwood ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        resources["MenuInk"] = new SolidColorBrush(Redwood ? Color.FromRgb(250,248,245) : ToColor(Resolve("BodyBrush", 0x2E4F4F, theme)));
+        resources["MenuHover"] = new SolidColorBrush(Redwood ? Color.FromRgb(68,63,59) : ToColor(Resolve("PageBrush", 0xE5EEE4, theme)));
+        foreach (var radius in new[] { 8, 10, 11, 12, 13, 14, 16, 18, 19 })
+            resources["Radius" + radius] = new System.Windows.CornerRadius(Redwood ? (radius >= 14 ? 6 : 4) : radius);
+        resources["RuleInkColor"] = theme == "dark" ? Color.FromRgb(135, 221, 180) : Color.FromRgb(73, 118, 93);
+        foreach (var (key, original) in Palette)
         {
-            var color = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+            var rgb = Resolve(key, original, theme);
+            var color = ToColor(rgb);
             resources[key + "Color"] = color;
             if (resources[key] is SolidColorBrush brush && !brush.IsFrozen)
                 brush.Color = color;

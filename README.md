@@ -1,4 +1,4 @@
-# RoutePilot 1.0.35
+# RoutePilot 1.0.36
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -21,6 +21,8 @@ Block adult sites enables the main switch and Local DNS. Packaged builds include
 For additional protection, configure clients to use the displayed Local DNS address exclusively. Local DNS applies manual and family rules first, then sends remaining queries to Cloudflare Families (1.1.1.3 and 1.0.0.3). Test with https://nudity.testcategory.com/ and a normal page. Encrypted names, VPNs, alternate routes and cached sessions can limit coverage.
 
 ## Interface language
+
+Choose **About → General & updates → Appearance** for Mint, Blue, Dark or RedWood. Refresh the LAN dashboard to load the same palette. The two global usage resets are under **Devices → Quota**.
 
 Choose **About → Interface language → العربية** for Modern Standard Arabic or **حول التطبيق ← لغة الواجهة ← English** to switch back. The choice is saved per Windows user. Changing it keeps the current sharing session and quota selections. Device names, domain entries, addresses, diagnostic details from Windows, and existing records retain their original values. Hover over a switch in Website rules for an explanation.
 
@@ -81,7 +83,7 @@ Connect the Ethernet cable before starting ICS. Setup of the private interface m
 
 ## Verification
 
-Run dotnet run --project Tests/TrafficChecks.csproj -c Release for counter, rate and domain checks. The disposable Windows CI runner also registers and removes temporary test filters on an unused interface with documentation addresses, verifies the light-only layout, responsive tables and rounded dropdowns at two sizes and builds the installer. CI also exercises the published executable with a separate working directory and tests nDPI with a loopback QUIC handshake when MsQuic is available. These checks do not measure real client throughput or prove that a specific phone’s traffic follows the sharing route.
+Run dotnet run --project Tests/TrafficChecks.csproj -c Release for counter, rate and domain checks. The disposable Windows CI runner also registers and removes temporary test filters on an unused interface with documentation addresses, verifies all four themes, responsive tables and rounded dropdowns at two sizes and builds the installer. CI also exercises the published executable with a separate working directory and tests nDPI with a loopback QUIC handshake when MsQuic is available. These checks do not measure real client throughput or prove that a specific phone’s traffic follows the sharing route.
 
 ## Website policy tabs
 
@@ -95,6 +97,6 @@ The monitor uses public DNS results, observed DNS, visible TLS names and support
 
 ## Optional LAN dashboard
 
-In About, choose a private IPv4 address on a trusted LAN, a port (8443 by default) and a unique password of 12–128 characters. Enable the dashboard and compare the SHA-256 certificate fingerprint shown on the PC with the certificate presented in the browser before entering credentials. This is a self-signed certificate. Do not sign in if the fingerprint differs. Use the displayed HTTPS URL and username admin. Enable again with a new password to rotate it. Stop web disables automatic startup. Exit stops the server. No port forwarding or public address is needed. Wait for the local HTTPS check and use **Copy HTTPS link**. If the PC connects but the phone cannot, check that both addresses belong to the displayed subnet. On a trusted network only, **Allow LAN in firewall** creates a temporary Windows rule for this executable, local IPv4, TCP port and client subnet on all profiles including Public. Stop web or Exit removes it. Existing explicit deny rules and wireless client isolation can still block access. When sharing, approve the phone in Devices first.
+In About, choose a private IPv4 address on a trusted LAN, a port (8443 by default) and a password of 3–128 characters (digits alone are accepted). The initial password is `admin`. Choose a strong unique password before enabling access. Stopping the dashboard preserves your saved credential. Leave the password blank when updating an existing configuration to keep it. Enable the dashboard and compare the SHA-256 certificate fingerprint shown on the PC with the certificate presented in the browser before entering credentials. This is a self-signed certificate. Do not sign in if the fingerprint differs. Use the displayed HTTPS URL and username admin. Enable again with a new password to rotate it. Stop web disables automatic startup. Exit stops the server. No port forwarding or public address is needed. Wait for the local HTTPS check and use **Copy HTTPS link**. If the PC connects but the phone cannot, check that both addresses belong to the displayed subnet. On a trusted network only, **Allow LAN in firewall** creates a temporary Windows rule for this executable, local IPv4, TCP port and client subnet on all profiles including Public. Stop web or Exit removes it. Existing explicit deny rules and wireless client isolation can still block access. When sharing, approve the phone in Devices first.
 
 The dashboard only accepts requests from the chosen IPv4 subnet and uses 30-minute sessions. It starts independently of sharing and waits if the saved address is missing. Anyone with the password has administrator control of the dashboard, including reports and device access. Prefer a stable management address. Starting or stopping the selected route can interrupt access, especially if ICS reconfigures the listening adapter. Select adapters on the PC first. Windows failures can still require attention on the desktop. Use Refresh to reload the current snapshot. The web UI is in Arabic.

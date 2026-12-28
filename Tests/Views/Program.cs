@@ -150,8 +150,8 @@ internal static class ViewChecks
             throw new InvalidOperationException("Application startup must create exactly one main window");
         var nav = (ListBox)window.FindName("MainTabControl");
         var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking", "About" };
-        if (window.WindowState != WindowState.Maximized || window.FindName("ThemeButton") != null)
-            throw new InvalidOperationException("Expected maximized light-only startup");
+        if (window.WindowState != WindowState.Maximized || window.FindName("ThemeSelector") is not ListBox themes || themes.Items.Count != 4)
+            throw new InvalidOperationException("Expected maximized startup with four themes");
         string[] allowed = ["#FFE5EEE4", "#FFF6F4E8", "#FFC0E1D2", "#FFDC9B9B",
             "#FF2E4F4F", "#FF2C3333", "#FF0E8388", "#FFAE445A", "#FFFA932C", "#FFFFFFFF", "#FF000000"];
         foreach (var key in app.Resources.Keys.OfType<string>().Where(k => k.EndsWith("Brush")))
@@ -217,6 +217,8 @@ internal static class ViewChecks
         foreach (var (starting, running, label) in new[] { (true, false, "Starting…"), (false, true, "Routing active"), (false, false, "Routing off") })
         {
             CallRoute("ShowRouteState", starting, running);
+            if (running && ((SolidColorBrush)badge.Background).Color.ToString() != "#FF176648")
+                throw new InvalidOperationException("Active route needs a green badge");
             if (stateLabel.Text != label) throw new InvalidOperationException("Routing state: " + stateLabel.Text);
         }
         badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -451,78 +453,102 @@ internal static class ViewChecks
         }
         Console.WriteLine("Quota bar labels, widths, thresholds and device typography passed");
         int rendered = 0;
-        foreach (var (language, width, height) in new[] { (1, 1366, 768), (1, 1000, 620), (0, 1366, 768), (0, 1000, 620) })
+        var themeNames = new[] { "mint", "blue", "dark", "redwood" };
+        foreach (int theme in new[] { 1, 2, 3, 0 })
         {
-            selector.SelectedIndex = language;
-            app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            window.Width = width;
-            window.Height = height;
-            for (int i = 0; i < pages.Length; i++)
+            themes.SelectedIndex = theme;
+            var saved = System.Text.Json.JsonSerializer.Deserialize<EngineSettings>(File.ReadAllText(localePath));
+            var rail = (Border)window.FindName("NavigationRail");
+            if (saved.InterfaceTheme != themeNames[theme] || (rail.Margin == new Thickness(0)) != (theme == 3) ||
+                ((SolidColorBrush)rail.Background).Color.ToString() != new[] { "#FFF6F4E8", "#FFFCFDFF", "#FF1A1A1A", "#FF312D2A" }[theme])
+                throw new InvalidOperationException("Theme not applied and saved: " + themeNames[theme]);
+            foreach (var (language, width, height) in new[] { (1, 1366, 768), (1, 1000, 620), (0, 1366, 768), (0, 1000, 620) })
             {
-                nav.SelectedIndex = i;
-                window.UpdateLayout();
-                var view = (Grid)window.FindName(pages[i] + "ContentGrid");
-                if (!badge.IsVisible || badge.ActualWidth < 40) throw new InvalidOperationException("Missing routing indicator");
-                if (!view.IsVisible || view.ActualWidth < 600 || view.ActualHeight < 350)
-                    throw new InvalidOperationException(pages[i] + " has no usable layout");
-                if (pages[i] == "WebsiteBlocking")
+                selector.SelectedIndex = language;
+                app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                window.Width = width;
+                window.Height = height;
+                for (int i = 0; i < pages.Length; i++)
                 {
-                    var policyTabs = (TabControl)window.FindName("PolicyTabs");
-                    if (policyTabs.Items.Count != 3) throw new Exception("Expected three rule scopes");
-                    foreach (int index in new[] {1,2,0})
+                    nav.SelectedIndex = i;
+                    window.UpdateLayout();
+                    var view = (Grid)window.FindName(pages[i] + "ContentGrid");
+                    if (!badge.IsVisible || badge.ActualWidth < 40) throw new InvalidOperationException("Missing routing indicator");
+                    if (!view.IsVisible || view.ActualWidth < 600 || view.ActualHeight < 350)
+                        throw new InvalidOperationException(pages[i] + " has no usable layout");
+                    if (pages[i] == "WebsiteBlocking")
                     {
-                        policyTabs.SelectedIndex = index;
-                        window.UpdateLayout();
-                        if (((FrameworkElement)window.FindName("GlobalRules")).IsVisible != (index == 0) ||
-                            ((FrameworkElement)window.FindName("PolicyDomain")).IsVisible != (index == 1) ||
-                            ((FrameworkElement)window.FindName("DeviceGroups")).IsVisible != (index == 2) ||
-                            ((FrameworkElement)window.FindName("AllDays")).IsVisible != (index == 1))
-                            throw new Exception("Incorrect policy tab " + index);
+                        var policyTabs = (TabControl)window.FindName("PolicyTabs");
+                        if (policyTabs.Items.Count != 3) throw new Exception("Expected three rule scopes");
+                        foreach (int index in new[] {1,2,0})
+                        {
+                            policyTabs.SelectedIndex = index;
+                            window.UpdateLayout();
+                            if (((FrameworkElement)window.FindName("GlobalRules")).IsVisible != (index == 0) ||
+                                ((FrameworkElement)window.FindName("PolicyDomain")).IsVisible != (index == 1) ||
+                                ((FrameworkElement)window.FindName("DeviceGroups")).IsVisible != (index == 2) ||
+                                ((FrameworkElement)window.FindName("AllDays")).IsVisible != (index == 1))
+                                throw new Exception("Incorrect policy tab " + index);
+                        }
                     }
+                    if (pages[i] == "Devices")
+                    {
+                        var deviceTabs = (TabControl)window.FindName("DeviceTabs");
+                        foreach (int tab in new[] { 0, 2, 1 })
+                        {
+                            deviceTabs.SelectedIndex = tab;
+                            window.UpdateLayout();
+                            foreach (string action in new[] { "ResetDeviceTotalsButton", "ResetMonthlyUsageButton" })
+                                if (((Button)window.FindName(action)).IsVisible != (tab == 1))
+                                    throw new Exception("Reset action outside quota: " + action);
+                            if (((FrameworkElement)window.FindName("DeviceAdminActions")).IsVisible != (tab == 0) ||
+                                ((FrameworkElement)window.FindName("QuotaControls")).IsVisible != (tab == 1) ||
+                                ((FrameworkElement)window.FindName("BandwidthControls")).IsVisible != (tab == 2))
+                                throw new Exception("Incorrect devices page " + tab);
+                            CheckVisibleTableWidths(window);
+                        }
+                        foreach (var name in new[] { "ManagementDeviceQuotaUnitCombo", "ManagementQuotaPeriodCombo" })
+                        {
+                            var combo = (ComboBox)window.FindName(name);
+                            combo.ApplyTemplate();
+                            var toggle = (System.Windows.Controls.Primitives.ToggleButton)combo.Template.FindName("DropDownToggle", combo);
+                            toggle.ApplyTemplate();
+                            var arrow = (Border)toggle.Template.FindName("ArrowButtonBorder", toggle);
+                            if (toggle.ActualWidth < combo.ActualWidth - 5 || !arrow.IsHitTestVisible)
+                                throw new InvalidOperationException(name + " must open across its full width");
+                            if (arrow.CornerRadius.TopRight <= 0 || arrow.CornerRadius.BottomRight <= 0)
+                                throw new InvalidOperationException(name + " square arrow edge");
+                        }
+                    }
+                    if (pages[i] == "Devices") ((TabControl)window.FindName("DeviceTabs")).SelectedIndex = 0;
+                    if (pages[i] is "Reports" or "About")
+                    {
+                        var tabs = (TabControl)window.FindName(pages[i] + "Tabs");
+                        for (int tab = 0; tab < tabs.Items.Count; tab++)
+                        {
+                            tabs.SelectedIndex = tab;
+                            window.UpdateLayout();
+                            if (pages[i] == "About")
+                            {
+                                string[] fields = tab switch { 0 => ["AboutTitle"], 2 => ["WebPasswordHint"], 3 => ["PrivacyBody", "CreditsBody"], _ => [] };
+                                foreach (var name in fields)
+                                {
+                                    var text = (TextBlock)window.FindName(name);
+                                    if (!text.IsVisible || string.IsNullOrWhiteSpace(text.Text) ||
+                                        ((SolidColorBrush)text.Foreground).Color == ThemeService.Brush("PanelBrush").Color)
+                                        throw new InvalidOperationException("Unreadable About text: " + name);
+                                }
+                            }
+                            CheckVisibleTableWidths(window);
+                        }
+                        tabs.SelectedIndex = 0;
+                    }
+                    CheckVisibleTableWidths(window);
+                    var frame = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                    frame.Render((Visual)window.Content);
+                    rendered++;
+                    Console.WriteLine($"{themeNames[theme]} {UiLanguage.Current.Direction} {width} {pages[i]} rendered");
                 }
-                if (pages[i] == "Devices")
-                {
-                    var deviceTabs = (TabControl)window.FindName("DeviceTabs");
-                    foreach (int tab in new[] { 0, 2, 1 })
-                    {
-                        deviceTabs.SelectedIndex = tab;
-                        window.UpdateLayout();
-                        if (((FrameworkElement)window.FindName("DeviceAdminActions")).IsVisible != (tab == 0) ||
-                            ((FrameworkElement)window.FindName("QuotaControls")).IsVisible != (tab == 1) ||
-                            ((FrameworkElement)window.FindName("BandwidthControls")).IsVisible != (tab == 2))
-                            throw new Exception("Incorrect devices page " + tab);
-                        CheckVisibleTableWidths(window);
-                    }
-                    foreach (var name in new[] { "ManagementDeviceQuotaUnitCombo", "ManagementQuotaPeriodCombo" })
-                    {
-                        var combo = (ComboBox)window.FindName(name);
-                        combo.ApplyTemplate();
-                        var toggle = (System.Windows.Controls.Primitives.ToggleButton)combo.Template.FindName("DropDownToggle", combo);
-                        toggle.ApplyTemplate();
-                        var arrow = (Border)toggle.Template.FindName("ArrowButtonBorder", toggle);
-                        if (toggle.ActualWidth < combo.ActualWidth - 5 || !arrow.IsHitTestVisible)
-                            throw new InvalidOperationException(name + " must open across its full width");
-                        if (arrow.CornerRadius.TopRight <= 0 || arrow.CornerRadius.BottomRight <= 0)
-                            throw new InvalidOperationException(name + " square arrow edge");
-                    }
-                }
-                if (pages[i] == "Devices") ((TabControl)window.FindName("DeviceTabs")).SelectedIndex = 0;
-                if (pages[i] is "Reports" or "About")
-                {
-                    var tabs = (TabControl)window.FindName(pages[i] + "Tabs");
-                    for (int tab = 0; tab < tabs.Items.Count; tab++)
-                    {
-                        tabs.SelectedIndex = tab;
-                        window.UpdateLayout();
-                        CheckVisibleTableWidths(window);
-                    }
-                    tabs.SelectedIndex = 0;
-                }
-                CheckVisibleTableWidths(window);
-                var frame = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-                frame.Render((Visual)window.Content);
-                rendered++;
-                Console.WriteLine($"Light {UiLanguage.Current.Direction} {width} {pages[i]} rendered");
             }
         }
         nav.SelectedIndex = 2;

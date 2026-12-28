@@ -200,6 +200,13 @@ public partial class MainWindow : Window
         SsidBox.Text = "XLR";
         PasswordBox.Password = "20012001";
         LoadEngineSettings();
+        ThemeSelector.SelectedIndex = _engineSettings.InterfaceTheme switch { "blue" => 1, "dark" => 2, "redwood" => 3, _ => 0 };
+        ApplyTheme();
+        ThemeSelector.SelectionChanged += (_, _) =>
+        {
+            ApplyTheme();
+            SaveEngineSettings();
+        };
         LanguageSelector.SelectedIndex = _engineSettings.InterfaceLanguage == "ar" ? 1 : 0;
         ApplyLanguage();
         LanguageSelector.SelectionChanged += (_, _) =>
@@ -557,6 +564,13 @@ public partial class MainWindow : Window
         }
         try { _trayIconImage?.Dispose(); } catch { }
         _trayIconImage = null;
+    }
+
+    private void ApplyTheme()
+    {
+        _engineSettings.InterfaceTheme = ThemeSelector.SelectedIndex switch { 1 => "blue", 2 => "dark", 3 => "redwood", _ => "mint" };
+        ThemeService.Initialize(_engineSettings.InterfaceTheme);
+        WindowTitleBarTheme.Apply(this);
     }
 
     private bool _mirroredColumns;

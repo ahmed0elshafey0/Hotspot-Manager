@@ -34,6 +34,10 @@ internal sealed class LanDashboard : IAsyncDisposable
     internal static bool Private(IPAddress address) => address.GetAddressBytes() is
         [10,_,_,_] or [192,168,_,_] or [172, >= 16 and <= 31,_,_];
 
+    internal const string InitialPassword = "admin";
+    internal static bool ValidPassword(string? password) =>
+        password is { Length: >= 3 and <= 128 } && !string.IsNullOrWhiteSpace(password);
+
     internal static string CreateCredential(string password)
     {
         var salt = RandomNumberGenerator.GetBytes(16);
@@ -74,7 +78,7 @@ internal sealed class LanDashboard : IAsyncDisposable
 
     private sealed record Login(string Username,string Password);
 
-    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute)
+    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null)
     {
         var ip = lan.Address;
         bool loopback = IPAddress.IsLoopback(ip) && ip.Equals(IPAddress.Loopback);
@@ -113,7 +117,8 @@ internal sealed class LanDashboard : IAsyncDisposable
             if (req.Method == "GET" && req.Path == "/")
             {
                 res.ContentType = "text/html; charset=utf-8";
-                await res.WriteAsync(html);
+                var palette = theme?.Invoke() switch { "blue" => "blue", "dark" => "dark", "redwood" => "redwood", _ => "mint" };
+                await res.WriteAsync(html.Replace("data-theme=\"mint\"", $"data-theme=\"{palette}\""));
                 return;
             }
             if (req.Method != "POST" || req.Headers.Origin.ToString() != origin || !req.HasJsonContentType())
@@ -130,7 +135,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                         _attempts.Enqueue(now);
                     }
                     var login = await req.ReadFromJsonAsync<Login>();
-                    if (login?.Username != "admin" || login.Password is not { Length: >= 12 and <= 128 } ||
+                    if (login?.Username != "admin" || !ValidPassword(login.Password) ||
                         !CryptographicOperations.FixedTimeEquals(Hash(login.Password,secret[..16]),secret[16..]))
                     { res.StatusCode=401; return; }
                     var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
