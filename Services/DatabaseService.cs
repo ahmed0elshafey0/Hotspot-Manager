@@ -49,6 +49,9 @@ public sealed class DatabaseService
                 UploadBytes INTEGER NOT NULL DEFAULT 0,
                 EndReason TEXT NOT NULL DEFAULT ''
             );
+            CREATE INDEX IF NOT EXISTS IX_Devices_NormalizedMac ON Devices(UPPER(MacAddress));
+            CREATE INDEX IF NOT EXISTS IX_DeviceSessions_Start ON DeviceSessions(StartedUtc);
+            CREATE INDEX IF NOT EXISTS IX_Usage_NormalizedTime ON UsageRecords(UPPER(DeviceId),RecordedAtUtc);
             CREATE INDEX IF NOT EXISTS IX_DeviceSessions_Device_Start ON DeviceSessions(DeviceMac, StartedUtc);
             CREATE INDEX IF NOT EXISTS IX_UsageRecords_Time ON UsageRecords(RecordedAtUtc);
             CREATE INDEX IF NOT EXISTS IX_UsageRecords_Device_Time ON UsageRecords(DeviceId, RecordedAtUtc);
@@ -575,7 +578,14 @@ public sealed class DatabaseService
         command.ExecuteNonQuery();
     }
 
-    public List<ConnectionSessionReportRow> GetSessionReports(int limit = 1000)
+    private static void BindReportRange(SqliteCommand command, DateTime? from, DateTime? to, string? mac)
+    {
+        command.Parameters.AddWithValue("$start", from?.Date.ToUniversalTime().ToString("O") ?? "");
+        command.Parameters.AddWithValue("$end", to?.Date.AddDays(1).ToUniversalTime().ToString("O") ?? "Z");
+        command.Parameters.AddWithValue("$device", string.IsNullOrWhiteSpace(mac) ? (object)DBNull.Value : mac);
+    }
+
+    public List<ConnectionSessionReportRow> GetSessionReports(int limit = 1000, DateTime? from = null, DateTime? to = null, string? mac = null)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
@@ -583,8 +593,11 @@ public sealed class DatabaseService
             SELECT s.Id, COALESCE(NULLIF(d.DisplayName,''),NULLIF(d.DetectedName,''),s.DeviceMac), s.DeviceMac, s.IpAddress,
                    s.StartedUtc, COALESCE(s.EndedUtc,''), s.DownloadBytes, s.UploadBytes, s.EndReason
             FROM DeviceSessions s LEFT JOIN Devices d ON UPPER(d.MacAddress)=UPPER(s.DeviceMac)
-            ORDER BY s.Id DESC LIMIT $limit;
+            WHERE s.StartedUtc >= $start AND s.StartedUtc < $end
+              AND ($device IS NULL OR UPPER(s.DeviceMac)=UPPER($device))
+            ORDER BY s.StartedUtc DESC, s.Id DESC LIMIT $limit;
             """;
+        BindReportRange(command, from, to, mac);
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 5000));
         using var reader = command.ExecuteReader();
         var rows = new List<ConnectionSessionReportRow>();
@@ -601,44 +614,53 @@ public sealed class DatabaseService
         return rows;
     }
 
-    public List<EventReportRow> GetEventReports(int limit = 2000)
+    public List<EventReportRow> GetEventReports(int limit = 2000, DateTime? from = null, DateTime? to = null, string? mac = null)
     {
         using var connection = Open(); using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT e.Id,e.TimestampUtc,COALESCE(NULLIF(d.DisplayName,''),NULLIF(d.DetectedName,''),COALESCE(e.DeviceMac,'Hotspot')),
                    COALESCE(e.DeviceMac,''),e.EventType,e.Details
             FROM AppEvents e LEFT JOIN Devices d ON UPPER(d.MacAddress)=UPPER(e.DeviceMac)
-            ORDER BY e.Id DESC LIMIT $limit;
+            WHERE e.TimestampUtc >= $start AND e.TimestampUtc < $end
+              AND ($device IS NULL OR UPPER(e.DeviceMac)=UPPER($device))
+            ORDER BY e.TimestampUtc DESC, e.Id DESC LIMIT $limit;
             """;
+        BindReportRange(command, from, to, mac);
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 10000));
         using var reader=command.ExecuteReader(); var rows=new List<EventReportRow>();
         while(reader.Read()) rows.Add(new EventReportRow { Id=reader.GetInt64(0), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), EventType=reader.GetString(4), Details=reader.GetString(5) });
         return rows;
     }
 
-    public List<SiteVisitReportRow> GetSiteVisitReports(int limit = 2000)
+    public List<SiteVisitReportRow> GetSiteVisitReports(int limit = 2000, DateTime? from = null, DateTime? to = null, string? mac = null)
     {
         using var connection = Open(); using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT v.Id,v.TimestampUtc,COALESCE(NULLIF(d.DisplayName,''),NULLIF(d.DetectedName,''),v.DeviceMac),v.DeviceMac,v.Domain,v.DetectionMethod,v.Outcome
             FROM SiteVisits v LEFT JOIN Devices d ON UPPER(d.MacAddress)=UPPER(v.DeviceMac)
-            ORDER BY v.Id DESC LIMIT $limit;
+            WHERE v.TimestampUtc >= $start AND v.TimestampUtc < $end
+              AND ($device IS NULL OR UPPER(v.DeviceMac)=UPPER($device))
+            ORDER BY v.TimestampUtc DESC, v.Id DESC LIMIT $limit;
             """;
+        BindReportRange(command, from, to, mac);
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 10000));
         using var reader=command.ExecuteReader(); var rows=new List<SiteVisitReportRow>();
         while(reader.Read()) rows.Add(new SiteVisitReportRow { Id=reader.GetInt64(0), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), Domain=reader.GetString(4), DetectionMethod=reader.GetString(5), Outcome=reader.GetString(6) });
         return rows;
     }
 
-    public List<QuotaAlertReportRow> GetQuotaAlertReports(int limit = 1000)
+    public List<QuotaAlertReportRow> GetQuotaAlertReports(int limit = 1000, DateTime? from = null, DateTime? to = null, string? mac = null)
     {
         using var connection = Open(); using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT q.Id,q.TimestampUtc,COALESCE(NULLIF(d.DisplayName,''),NULLIF(d.DetectedName,''),COALESCE(q.DeviceMac,'Global hotspot')),
                    COALESCE(q.DeviceMac,''),q.Period,q.ThresholdPercent,q.UsedBytes,q.LimitBytes,q.Message
             FROM QuotaAlerts q LEFT JOIN Devices d ON UPPER(d.MacAddress)=UPPER(q.DeviceMac)
-            ORDER BY q.Id DESC LIMIT $limit;
+            WHERE q.TimestampUtc >= $start AND q.TimestampUtc < $end
+              AND ($device IS NULL OR UPPER(q.DeviceMac)=UPPER($device))
+            ORDER BY q.TimestampUtc DESC, q.Id DESC LIMIT $limit;
             """;
+        BindReportRange(command, from, to, mac);
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 5000));
         using var reader=command.ExecuteReader(); var rows=new List<QuotaAlertReportRow>();
         while(reader.Read()) rows.Add(new QuotaAlertReportRow { Id=reader.GetInt64(0), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), Period=reader.GetString(4), Level=reader.GetInt32(5)+"%", Used=FormatBytes(reader.GetInt64(6)), Limit=FormatBytes(reader.GetInt64(7)), Message=reader.GetString(8) });
@@ -652,7 +674,7 @@ public sealed class DatabaseService
             ? fromLocalDate.Value.Date.ToUniversalTime()
             : toLocalDate.HasValue
                 ? toLocalDate.Value.Date.AddDays(1 - effectiveDays).ToUniversalTime()
-                : DateTime.UtcNow.AddDays(-effectiveDays);
+                : DateTime.Today.AddDays(1-effectiveDays).ToUniversalTime();
         var untilUtc = toLocalDate.HasValue ? toLocalDate.Value.Date.AddDays(1).ToUniversalTime() : (DateTime?)null;
         using var connection = Open(); using var command = connection.CreateCommand();
         command.CommandText = """
@@ -661,7 +683,7 @@ public sealed class DatabaseService
             WHERE u.RecordedAtUtc >= $since
               AND ($until IS NULL OR u.RecordedAtUtc < $until)
               AND ($mac IS NULL OR UPPER(u.DeviceId)=UPPER($mac))
-            GROUP BY u.DeviceId ORDER BY (SUM(u.BytesReceived)+SUM(u.BytesSent)) DESC LIMIT 100;
+            GROUP BY u.DeviceId ORDER BY (SUM(u.BytesReceived)+SUM(u.BytesSent)) DESC;
             """;
         command.Parameters.AddWithValue("$since", sinceUtc.ToString("O"));
         command.Parameters.AddWithValue("$until", untilUtc.HasValue ? untilUtc.Value.ToString("O") : (object)DBNull.Value);

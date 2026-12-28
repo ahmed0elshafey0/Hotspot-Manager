@@ -718,6 +718,10 @@ internal static class ViewChecks
             throw new InvalidOperationException("Lost refusal during visit merge");
         Console.WriteLine("Routing indicator and blocked visit merge passed");
         db.RecordSiteVisit(clientB, "two.example", DateTime.UtcNow);
+        var date = visitTime.ToLocalTime().Date;
+        if (db.GetSiteVisitReports(1, date.AddDays(-1), date.AddDays(1), clientA).Single().MacAddress != clientA ||
+            db.GetSiteVisitReports(1, date.AddDays(-3), date.AddDays(-2), clientA).Count != 0)
+            throw new InvalidOperationException("Report filters must precede row limits");
         if (db.ClearSiteVisits(clientA) != 1 || !db.GetSiteVisitReports().Any(v => v.MacAddress == clientB))
             throw new InvalidOperationException("Per-device visit deletion failed");
         db.ClearSiteVisits(null);

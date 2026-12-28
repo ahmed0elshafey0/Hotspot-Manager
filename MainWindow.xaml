@@ -1287,7 +1287,7 @@
             </Border>
             <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius10}" Padding="10" Margin="0,0,0,10">
                 <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [SearchReports], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" FontWeight="SemiBold" Margin="2,0,0,4"/>
                     <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,4"/>
@@ -1302,7 +1302,15 @@
                     <StackPanel Grid.Row="1" Grid.Column="5" Orientation="Horizontal">
                         <Button Content="{Binding [Clear], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ClearReportFilters_Click" Padding="12,6" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" ToolTip="{Binding [ClearAllReportFilters], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                     </StackPanel>
-                    <ui:StatusLabel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="6" x:Name="ReportFilterStatusText" Visibility="Collapsed" Foreground="{DynamicResource DangerBrush}" Margin="2,6,0,0" TextWrapping="Wrap"/>
+                    <WrapPanel Grid.Row="2" Grid.ColumnSpan="6" Margin="0,6,0,0">
+                        <Button Tag="0" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick0], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                        <Button Tag="1" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick1], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                        <Button Tag="2" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick2], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                        <Button Tag="3" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick3], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                        <Button Tag="4" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick4], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                        <Button Tag="5" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick5], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                    </WrapPanel>
+                    <ui:StatusLabel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="6" x:Name="ReportFilterStatusText" Visibility="Collapsed" Foreground="{DynamicResource DangerBrush}" Margin="2,6,0,0" TextWrapping="Wrap"/>
                 </Grid>
             </Border>
             <TabControl x:Name="ReportsTabs" Grid.Row="3" Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" SelectionChanged="ReportsTabs_SelectionChanged">

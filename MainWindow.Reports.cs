@@ -69,15 +69,9 @@ public partial class MainWindow : Window
         {
             // Keep source rows in memory so search/filter operations are immediate and CSV
             // exports use exactly the same filtered records shown in each report grid.
-            _allSessionReportRows = _database.GetSessionReports(5000);
-            _allEventReportRows = _database.GetEventReports(10000);
-            _allSiteVisitReportRows = _database.GetSiteVisitReports(10000);
-            _allQuotaAlertReportRows = _database.GetQuotaAlertReports(5000);
-            _allUsageByDeviceReportRows = _database.GetUsageByDevice(30);
-            _hourlyUsageReportRows = _database.GetHourlyUsage(24);
+            ReloadDateSensitiveReportData();
             PopulateReportDeviceFilter();
             PopulateReportValueFilter();
-            ReloadDateSensitiveReportData();
             ApplyReportFilters();
 
             var todayLocalStart = DateTime.Now.Date;
@@ -117,8 +111,33 @@ public partial class MainWindow : Window
         var to = ReportToDatePicker?.SelectedDate?.Date;
         if (from.HasValue && to.HasValue && from.Value > to.Value) return;
         var mac = GetReportDeviceFilterMac();
+        _allSessionReportRows = _database.GetSessionReports(5000, from, to, mac);
+        _allEventReportRows = _database.GetEventReports(10000, from, to, mac);
+        _allSiteVisitReportRows = _database.GetSiteVisitReports(10000, from, to, mac);
+        _allQuotaAlertReportRows = _database.GetQuotaAlertReports(5000, from, to, mac);
         _allUsageByDeviceReportRows = _database.GetUsageByDevice(30, mac, from, to);
         _hourlyUsageReportRows = _database.GetHourlyUsage(24, mac, from, to);
+    }
+
+    private void ReportPeriod_Click(object sender, RoutedEventArgs e)
+    {
+        var today = DateTime.Today;
+        var month = new DateTime(today.Year, today.Month, 1);
+        var (from, to) = ((FrameworkElement)sender).Tag switch
+        {
+            "1" => (today.AddDays(-1), today.AddDays(-1)),
+            "2" => (today.AddDays(-6), today),
+            "3" => (today.AddDays(-29), today),
+            "4" => (month, today),
+            "5" => (month.AddMonths(-1), month.AddDays(-1)),
+            _ => (today, today)
+        };
+        _initializingReportFilters = true;
+        try { ReportFromDatePicker.SelectedDate = from; ReportToDatePicker.SelectedDate = to; }
+        finally { _initializingReportFilters = false; }
+        ReloadDateSensitiveReportData();
+        PopulateReportValueFilter(selectAll: true);
+        ApplyReportFilters();
     }
 
     private void ClearReportFilters_Click(object sender, RoutedEventArgs e)
