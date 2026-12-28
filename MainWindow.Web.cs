@@ -155,7 +155,7 @@ public partial class MainWindow
                     c.Days != 0 && c.Start == c.End ||
                     !NetworkPolicy.TryRate(c.Down ?? "0",out var d) || !NetworkPolicy.TryRate(c.Up ?? "0",out var u) ||
                     c.Days == 0 && d+u==0 && clients.Length == 0 || c.Days != 0 && d+u!=0) throw new ArgumentException();
-                var site = c.Domain == "*" && c.Days != 0 && clients.Length == 0 ? "*" : NormalizeWebsiteDomain(c.Domain ?? "");
+                var site = NormalizeWebsiteDomain(c.Domain ?? "");
                 StorePolicy(new(Guid.NewGuid(), site,clients,c.Days,c.Start,c.End,(double)d,(double)u));
                 break;
             case "start":

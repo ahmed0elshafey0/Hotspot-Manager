@@ -8,8 +8,7 @@ public sealed record SiteRule(Guid Id, string Domain, string[] Clients, int Days
 {
     public bool Limited => Down > 0 || Up > 0;
     public bool AppliesTo(string mac) => Clients.Length == 0 || Clients.Contains(mac, StringComparer.OrdinalIgnoreCase);
-    public bool Matches(string host) => host.Equals(Domain, StringComparison.OrdinalIgnoreCase) ||
-        host.EndsWith("." + Domain, StringComparison.OrdinalIgnoreCase) || NetworkPolicy.MatchesAppHost(Domain, host);
+    public bool Matches(string host) => NetworkPolicy.MatchesSite(Domain, host);
 
     public bool Active(DateTime local)
     {

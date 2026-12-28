@@ -513,6 +513,17 @@ using (var monitor = new L2HotspotTrafficMonitor())
         rule.Active(monday.AddHours(25)) && !rule.Active(monday.AddHours(26)), "Overnight and end-exclusive schedule");
     var work = rule with { Start = 480, End = 960 };
     Check(work.Active(monday.AddHours(8)) && !work.Active(monday.AddHours(16)) && !work.Active(monday.AddHours(33)), "Weekday schedule");
+    var groupRule = rule with { Days = 0, Clients = [macA, macB] };
+    var allSchedule = work with { Id = Guid.NewGuid(), Clients = [], Domain = "facebook.com" };
+    var preferences = new EngineSettings { SiteRules = [groupRule, allSchedule] };
+    preferences.DeviceBlockGroups[macA] = false;
+    var active = preferences.ActiveSiteRules(monday.AddHours(8));
+    Check(active.Single(r => r.Id == groupRule.Id).Clients.SequenceEqual([macB]), "Pause one device in a shared rule");
+    Check(active.Single(r => r.Id == allSchedule.Id).Matches("video.fbcdn.net"), "Scheduled app family remains global");
+    preferences.DeviceBlockGroups[macB] = false;
+    Check(preferences.ActiveSiteRules(monday.AddHours(16)).Length == 0, "Paused groups must never become all-device rules");
+    preferences.DeviceBlockGroups[macA] = true;
+    Check(preferences.ActiveSiteRules(monday.AddHours(16)).Single().Clients.SequenceEqual([macA]), "Resume original device rules");
     var sites = new SitePolicy();
     sites.Clients([(macA,aIp),(macB,bIp)]);
     sites.Configure([rule], new() { [rule.Domain] = [server] });

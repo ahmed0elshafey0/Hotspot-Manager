@@ -421,6 +421,20 @@
         <Style x:Key="AddressCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
             <Setter Property="FlowDirection" Value="LeftToRight"/>
         </Style>
+        <SolidColorBrush x:Key="RuleGreen" Color="#49765D"/>
+        <SolidColorBrush x:Key="CellDivider" Color="#2E4F4F" Opacity="0.11"/>
+        <Style x:Key="PolicyText" TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Inactive}" Value="True"><Setter Property="Foreground" Value="{StaticResource RuleGreen}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Blocking}" Value="True"><Setter Property="Foreground" Value="{DynamicResource NegativeBrush}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FullMembership" TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource NegativeBrush}"/>
+        </Style>
+        <Style x:Key="FullStatusText" TargetType="TextBlock" BasedOn="{StaticResource PolicyText}">
+            <Setter Property="ToolTip" Value="{Binding Status, Converter={x:Static ui:UiLanguage.Current}}"/>
+        </Style>
         <Style x:Key="ReportDataGridStyle" TargetType="DataGrid">
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="IsReadOnly" Value="True"/>
@@ -430,7 +444,9 @@
             <Setter Property="Background" Value="{DynamicResource PageBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
-            <Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="GridLinesVisibility" Value="All"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource CellDivider}"/>
+            <Setter Property="VerticalGridLinesBrush" Value="{StaticResource CellDivider}"/>
             <Setter Property="RowHeight" Value="36"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
@@ -824,7 +840,7 @@
                 <ui:StatusLabel x:Name="DeviceCountText" Text="{Binding [0Devices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                 <ui:StatusLabel x:Name="TrafficEngineStatusText" Text="{Binding [PacketMeterOFF], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                 <DataGrid x:Name="DevicesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False"
-                                  Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="None" RowHeight="38"
+                                  Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="All" HorizontalGridLinesBrush="{StaticResource CellDivider}" VerticalGridLinesBrush="{StaticResource CellDivider}" RowHeight="38"
                                   HeadersVisibility="Column" RowBackground="{DynamicResource PanelBrush}" AlternatingRowBackground="{DynamicResource AlternateBrush}"
                                   SelectionUnit="FullRow" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                             <DataGrid.CellStyle>
@@ -935,10 +951,16 @@
         <Grid x:Name="DevicesContentGrid" Grid.Row="1" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" CornerRadius="19" Padding="16" Margin="0,0,0,12">
+            <TabControl x:Name="DeviceTabs" Background="Transparent" BorderThickness="0" SelectionChanged="DeviceTabChanged" SelectedIndex="0" Margin="0,0,0,6">
+                <TabItem Header="{Binding [Overview], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource HeaderTabItemStyle}" Padding="13,7"/>
+                <TabItem Header="{Binding [Quota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource HeaderTabItemStyle}" Padding="13,7"/>
+                <TabItem Header="{Binding [RPBandwidth], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource HeaderTabItemStyle}" Padding="13,7"/>
+            </TabControl>
+            <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" CornerRadius="19" Padding="16" Margin="0,0,0,12">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -946,13 +968,14 @@
                         <TextBlock Text="{Binding [Clients], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="16" FontWeight="SemiBold"/>
                         <ui:StatusLabel x:Name="ManagementDeviceCountText" Text="{Binding [0Devices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource WarningBrush}" Margin="12,3,0,0" ToolTip="{Binding [NewDevicesStartWithInternetOFF], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <WrapPanel x:Name="DeviceAdminActions" Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="{Binding [Rename], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RenameManagementDevice_Click" Padding="9,6" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Margin="0,0,8,0"/>
                         <Button Content="{Binding [Export], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ExportDevices_Click" ToolTip="{Binding [SaveAllDevicesQuotasAndUsage], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
                         <Button Content="{Binding [Import], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ImportDevices_Click" ToolTip="{Binding [MergeDevicesAndQuotasFromA], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
                         <Button Content="{Binding [Refresh], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RefreshManagementDevices_Click" Padding="12,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
                         <Button Content="{Binding [DeleteSelected], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="DeleteSelectedDevice_Click" Padding="12,7" Background="{DynamicResource CautionBrush}" Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource CautionBrush}" Margin="0,0,8,0" ToolTip="{Binding [DeleteTheSelectedDeviceRecordAnd], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                         <Button Content="{Binding [ClearAll], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="DeleteAllDevices_Click" Padding="12,7" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}" ToolTip="{Binding [DeleteAllSavedDeviceRecordsAnd], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                    </StackPanel>
+                    </WrapPanel>
                     <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="DeviceSearchBox" Style="{StaticResource ThemedTextBoxStyle}" Grid.Column="0" Height="36" Padding="9,6" VerticalContentAlignment="Center"
@@ -971,10 +994,10 @@
                     </Grid>
                 </Grid>
             </Border>
-            <DataGrid x:Name="AllDevicesGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+            <DataGrid x:Name="AllDevicesGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                       SelectionMode="Single" SelectionUnit="FullRow" CanUserAddRows="False"
                       SelectionChanged="AllDevicesGrid_SelectionChanged"
-                      Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="None" RowHeight="38"
+                      Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="All" HorizontalGridLinesBrush="{StaticResource CellDivider}" VerticalGridLinesBrush="{StaticResource CellDivider}" RowHeight="38"
                       HeadersVisibility="Column" RowBackground="{DynamicResource PanelBrush}" AlternatingRowBackground="{DynamicResource AlternateBrush}"
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <DataGrid.CellStyle>
@@ -1011,13 +1034,13 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="{Binding [LiveSpeed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding SpeedText}" MinWidth="34" Width="1.35*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
-                    <DataGridTextColumn Header="{Binding [BandwidthLimit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding BandwidthLimitText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
-                    <DataGridTextColumn Header="{Binding [Quota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding QuotaText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.3*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
-                    <DataGridTextColumn Header="{Binding [Session], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding UsageText}" MinWidth="34" Width="0.95*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
-                    <DataGridTextColumn Header="{Binding [Monthly], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="MonthlyBytes" Binding="{Binding MonthlyUsageText}" MinWidth="34" Width="0.95*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
-                    <DataGridTextColumn Header="{Binding [Total], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding TotalUsageText}" MinWidth="34" Width="1*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
-                    <DataGridTemplateColumn Header="{Binding [InternetONOFF], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="70" Width="1.05*">
+                    <DataGridTextColumn x:Name="SpeedColumn" Visibility="Collapsed" Header="{Binding [LiveSpeed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding SpeedText}" MinWidth="34" Width="1.35*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn x:Name="LimitColumn" Visibility="Collapsed" Header="{Binding [BandwidthLimit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding BandwidthLimitText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn x:Name="QuotaColumn" Visibility="Collapsed" Header="{Binding [Quota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding QuotaText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.3*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn x:Name="SessionColumn" Visibility="Collapsed" Header="{Binding [Session], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding UsageText}" MinWidth="34" Width="0.95*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn x:Name="MonthlyColumn" Visibility="Collapsed" Header="{Binding [Monthly], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="MonthlyBytes" Binding="{Binding MonthlyUsageText}" MinWidth="34" Width="0.95*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn x:Name="TotalColumn" Visibility="Collapsed" Header="{Binding [Total], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding TotalUsageText}" MinWidth="34" Width="1*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTemplateColumn x:Name="AccessColumn" Header="{Binding [InternetONOFF], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="70" Width="1.05*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <ToggleButton VerticalAlignment="Center" IsChecked="{Binding InternetEnabled, Mode=OneWay}" Click="ToggleDeviceInternet_Click"
@@ -1050,12 +1073,12 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
-            <Border Grid.Row="2" MaxHeight="230" Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="12" Margin="0,12,0,0">
+            <Border Grid.Row="3" MaxHeight="230" Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="12" Margin="0,12,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <ui:StatusLabel x:Name="ManagementDetailsText" Grid.Row="0" Text="{Binding [SelectADeviceToViewIts], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
                                Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                    <Grid x:Name="BandwidthControls" Visibility="Collapsed" Grid.Row="1" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{Binding [DownloadMbps], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="ManagementDownloadLimitBox" Grid.Column="1" Text="0" Margin="0,0,12,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="{Binding [0MeansUnlimitedDownloadSpeed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
@@ -1065,7 +1088,7 @@
                         <TextBlock Grid.Column="5" Text="{Binding [0UnlimitedLimitsAreApproximate], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0,0,0"/>
                     </Grid>
-                    <Grid Grid.Row="2" Margin="0,0,0,10">
+                    <Grid x:Name="QuotaControls" Visibility="Collapsed" Grid.Row="2" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="72"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="108"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{Binding [DeviceQuota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="ManagementDeviceQuotaBox" Grid.Column="1" Text="50" Margin="0,0,8,0" Style="{StaticResource ThemedTextBoxStyle}"/>
@@ -1079,11 +1102,8 @@
                             <ComboBoxItem Tag="Session" Content="{Binding [Session], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="Daily" Content="{Binding [Daily], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="Weekly" Content="{Binding [Weekly], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="Monthly" Content="{Binding [Monthly], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                         </ComboBox>
                         <Button Grid.Column="5" Content="{Binding [SetQuota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SetDeviceQuota_Click" Padding="9,6" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
-                        <Button Grid.Column="6" Content="{Binding [Rename], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RenameManagementDevice_Click" Padding="9,6" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Margin="0,0,8,0"/>
-                        <ui:StatusLabel Grid.Column="7" Grid.ColumnSpan="2" x:Name="ManagementStatusText" Text="{Binding [SelectADeviceToManageIts], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
-                                   Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="8,0,0,0"/>
                     </Grid>
-                    <Grid Grid.Row="3" Margin="0,0,0,0">
+                    <Grid x:Name="QuotaResetControls" Visibility="Collapsed" Grid.Row="3" Margin="0,0,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Button Style="{StaticResource ResetButtonStyle}" Grid.Column="0" x:Name="ResetDeviceSessionButton" Content="{Binding [ResetDeviceSession], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ResetDeviceSession_Click" IsEnabled="False"
                                 Padding="10,6"
@@ -1092,6 +1112,8 @@
                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </Grid>
 
+                    <ui:StatusLabel Grid.Row="4" x:Name="ManagementStatusText" Text="{Binding [SelectADeviceToManageIts], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
+                                   Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="8,0,0,0"/>
                 </Grid></ScrollViewer>
             </Border>
         </Grid>
@@ -1348,13 +1370,13 @@
             </DockPanel>
             <DataGrid x:Name="WebsiteBlockRulesGrid" RowHeight="48" Grid.Row="3" Style="{StaticResource ReportDataGridStyle}" Margin="0,0,0,0">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Domain}" MinWidth="34" Width="1.65*" ElementStyle="{StaticResource AddressCellStyle}"/>
+                    <DataGridTextColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Domain}" MinWidth="34" Width="1.65*" ElementStyle="{StaticResource PolicyText}"/>
                     <DataGridTemplateColumn Header="IPv4 / IPv6" Width="2*" MinWidth="130">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <TextBlock TextAlignment="Center" FlowDirection="LeftToRight" Text="{Binding ResolvedAddresses}" ToolTip="{Binding ResolvedAddresses}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
                         </DataTemplate></DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Status, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.5*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                    <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding RuleStatus, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.5*" ElementStyle="{StaticResource FullStatusText}"/>
                     <DataGridTemplateColumn Header="{Binding [Actions], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="146" Width="1.8*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
@@ -1369,12 +1391,34 @@
             </DataGrid>
 
                 </Grid>
+                <Grid x:Name="DeviceGroups" Grid.Row="1" Visibility="Collapsed">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="4,4,4,10">
+                        <TextBlock Text="{Binding [RPChooseDevice], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ComboBox x:Name="DevicePicker" Width="300" MinHeight="36" SelectionChanged="AddDeviceGroup" Style="{StaticResource ThemedComboBoxStyle}">
+                            <ComboBox.ItemTemplate><DataTemplate><TextBlock><Run Text="{Binding DeviceType, Mode=OneWay}"/> · <Run Text="{Binding MacAddress, Mode=OneWay}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                    <DataGrid x:Name="DeviceGroupList" Grid.Row="1" RowHeight="48" Style="{StaticResource ReportDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                            <DataGridTextColumn Header="{Binding [IPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Ip}" Width="*" ElementStyle="{StaticResource AddressCellStyle}"/>
+                            <DataGridTextColumn Header="{Binding [MACAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Mac}" Width="1.35*" ElementStyle="{StaticResource AddressCellStyle}"/>
+                            <DataGridTextColumn Header="{Binding [RPRules], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Count}" Width="*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                            <DataGridTemplateColumn Header="{Binding [Actions], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Width="1.8*"><DataGridTemplateColumn.CellTemplate><DataTemplate><WrapPanel VerticalAlignment="Center" HorizontalAlignment="Center"><Button Click="ToggleGroup" Padding="10,4" Margin="2" Foreground="{DynamicResource OnFillBrush}">
+            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource ThemedButtonStyle}">
+                <Setter Property="Content" Value="{Binding [RPDisabled], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><Setter Property="Background" Value="{StaticResource RuleGreen}"/>
+                <Style.Triggers><DataTrigger Binding="{Binding Enabled}" Value="True"><Setter Property="Content" Value="{Binding [RPGroupOn], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><Setter Property="Background" Value="{DynamicResource NegativeBrush}"/></DataTrigger></Style.Triggers>
+            </Style></Button.Style></Button><Button Content="{Binding [RPEdit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EditGroup" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/></WrapPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
                 <ScrollViewer x:Name="PolicyEditor" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                     <Border Background="{DynamicResource PanelBrush}" Padding="12" CornerRadius="14">
                     <StackPanel>
+                        <WrapPanel x:Name="DeviceRuleHeading" Visibility="Collapsed"><Button Content="{Binding [RPBack], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="BackToGroups" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/><TextBlock x:Name="DeviceRuleTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,4"/></WrapPanel>
                         <WrapPanel><TextBlock Text="{Binding [RPSite], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyDomain" Width="230" Text="" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/>
-                            <CheckBox x:Name="ScheduleGlobal" VerticalAlignment="Center" Margin="8" Content="{Binding [RPWhole], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="PolicyScopeChanged"/>
                         </WrapPanel>
                         <StackPanel x:Name="ScheduleFields">
                             <WrapPanel x:Name="PolicyDays"><CheckBox Content="{Binding [RPDay0], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay1], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay2], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay3], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay4], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay5], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay6], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/></WrapPanel>
@@ -1389,20 +1433,21 @@
                         <TextBlock x:Name="PolicyNote" VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel>
                         <TextBlock x:Name="PolicyHealth" TextWrapping="Wrap" Margin="6,3" Foreground="{DynamicResource WarningBrush}"/>
                     </StackPanel></Border>
-                    <ItemsControl x:Name="PolicyList" Margin="0,8">
-                        <ItemsControl.ItemTemplate><DataTemplate>
-                            <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Margin="0,3" Padding="10">
-                            <DockPanel><WrapPanel DockPanel.Dock="Right"><Button Content="{Binding [RPEdit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EditPolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPSwitch], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="TogglePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPRemove], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RemovePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/></WrapPanel>
-                            <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Domain}" FontWeight="SemiBold"/><TextBlock Text="{Binding Details}" TextWrapping="Wrap"/></StackPanel></DockPanel>
-                            </Border>
-                        </DataTemplate></ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <DataGrid x:Name="PolicyList" MinHeight="88" RowHeight="Auto" Margin="0,8" Style="{StaticResource ReportDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Domain}" Width="1.2*" ElementStyle="{StaticResource PolicyText}"/>
+                            <DataGridTextColumn Header="{Binding [RPGlobal], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding FullBlock}" Width="*" ElementStyle="{StaticResource FullMembership}"/>
+                            <DataGridTextColumn Header="{Binding [Details], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Details}" Width="1.6*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
+                            <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Status}" Width="*" ElementStyle="{StaticResource PolicyText}"/>
+                            <DataGridTemplateColumn Header="{Binding [Actions], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Width="2*"><DataGridTemplateColumn.CellTemplate><DataTemplate><WrapPanel VerticalAlignment="Center" HorizontalAlignment="Center"><Button Content="{Binding [RPEdit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EditPolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/><Button Content="{Binding [RPSwitch], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="TogglePolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/><Button Content="{Binding [RPRemove], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RemovePolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/></WrapPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
         </Grid>
                 <!-- Kept as a non-visible data source for the existing adapter selection logic. -->
-        <DataGrid x:Name="AdaptersGrid" ColumnHeaderStyle="{StaticResource CenteredHeaderStyle}" AutoGeneratingColumn="CenterAdapterColumn" IsReadOnly="True" Visibility="Collapsed"/>
+        <DataGrid GridLinesVisibility="All" HorizontalGridLinesBrush="{StaticResource CellDivider}" VerticalGridLinesBrush="{StaticResource CellDivider}" x:Name="AdaptersGrid" ColumnHeaderStyle="{StaticResource CenteredHeaderStyle}" AutoGeneratingColumn="CenterAdapterColumn" IsReadOnly="True" Visibility="Collapsed"/>
         <TextBlock x:Name="AdapterCountText" Visibility="Collapsed"/>
         <TextBlock x:Name="SelectedAdapterText" Visibility="Collapsed"/>
             <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">

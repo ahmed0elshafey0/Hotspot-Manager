@@ -110,6 +110,10 @@ internal static class NetworkPolicy
         };
     }
 
+    internal static bool MatchesSite(string domain, string host) =>
+        host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase) || MatchesAppHost(domain, host);
+
     public static bool MatchesAppHost(string domain, string host)
     {
         bool Under(string root) => host.Equals(root, StringComparison.OrdinalIgnoreCase) ||
@@ -182,7 +186,7 @@ internal sealed class WebsiteAddressCache
 
     public bool Observe(string domain, string host, DateTime now)
     {
-        if (!NetworkPolicy.MatchesAppHost(domain, host)) return false;
+        if (!NetworkPolicy.MatchesSite(domain, host)) return false;
         foreach (var pair in _observed.Where(x => x.Value <= now).ToArray()) _observed.Remove(pair.Key);
         return _observed.Count < 64 && _observed.TryAdd(host, now.AddMinutes(1));
     }

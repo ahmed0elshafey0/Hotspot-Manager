@@ -104,6 +104,9 @@ public partial class MainWindow : Window
         public bool IsEnabled { get; init; }
         public string ResolvedAddresses { get; init; } = "—";
         public string Status { get; init; } = string.Empty;
+        public bool Inactive => !IsEnabled;
+        public bool Blocking { get; init; }
+        public string RuleStatus => Blocking ? "Blocked" : Status;
         public string ToggleLabel => IsEnabled ? "Disable" : "Enable";
     }
 
@@ -155,6 +158,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DevicePicker.ItemsSource = _allDevices;
         LoadUpdatePreferences();
         Title = $"RoutePilot v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         UpdateCurrentVersionText.Message = $"Installed version: {CurrentAppVersion()}";
@@ -574,7 +578,7 @@ public partial class MainWindow : Window
         // A mirrored WPF DataGrid can retain a stale horizontal extent when a hidden
         // tab is resized. Keep the scrolling surface LTR and mirror the visual order
         // of columns, preserving user widths, sorting, keys and the source collection.
-        foreach (var grid in new[] { WebsiteBlockRulesGrid, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid,
+        foreach (var grid in new[] { WebsiteBlockRulesGrid, DeviceGroupList, PolicyList, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid,
             SessionsReportGrid, EventsReportGrid, SiteVisitsReportGrid, QuotaAlertsReportGrid,
             UsageByDeviceReportGrid, TopDomainsReportGrid })
         {
@@ -2018,6 +2022,7 @@ public partial class MainWindow : Window
         }
 
         ReconcileRows(_allDevices, persisted);
+        if (DeviceGroups.IsVisible) ShowPolicies();
         UpdateSelectedDetails();
         UpdateManagementSummary();
     }
@@ -2038,6 +2043,16 @@ public partial class MainWindow : Window
     }
 
     private string? _editingMac;
+    private void DeviceTabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccessColumn == null || e.Source != DeviceTabs) return;
+        var tab = DeviceTabs.SelectedIndex;
+        DeviceAdminActions.Visibility = AccessColumn.Visibility = VisibleIf(tab == 0);
+        BandwidthControls.Visibility = SpeedColumn.Visibility = LimitColumn.Visibility = VisibleIf(tab == 2);
+        QuotaControls.Visibility = QuotaResetControls.Visibility = QuotaColumn.Visibility =
+            SessionColumn.Visibility = MonthlyColumn.Visibility = TotalColumn.Visibility = VisibleIf(tab == 1);
+    }
+
     private void AllDevicesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device)

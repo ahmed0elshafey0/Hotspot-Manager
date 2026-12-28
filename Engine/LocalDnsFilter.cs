@@ -88,9 +88,7 @@ internal sealed class LocalDnsFilter : IDisposable
 
     internal Func<IPAddress,string,bool>? ClientDenied { get; set; }
 
-    internal static bool Deny(string host, string[] rules) => rules.Any(r =>
-        host.Equals(r, StringComparison.OrdinalIgnoreCase) ||
-        host.EndsWith("." + r, StringComparison.OrdinalIgnoreCase) || NetworkPolicy.MatchesAppHost(r, host));
+    internal static bool Deny(string host, string[] rules) => rules.Any(r => NetworkPolicy.MatchesSite(r, host));
 
     internal static byte[] ErrorReply(byte[] query, int nameLength, byte code)
     {

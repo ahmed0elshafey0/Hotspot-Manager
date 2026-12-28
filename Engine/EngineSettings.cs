@@ -11,6 +11,28 @@ public enum NotificationKind
 public sealed class EngineSettings
 {
     public List<SiteRule> SiteRules { get; set; } = [];
+    // A device can remain in the editor even before its first rule is added.
+    public Dictionary<string, bool> DeviceBlockGroups { get; set; } = [];
+
+    public bool DeviceBlocksEnabled(string mac) => DeviceBlockGroups.GetValueOrDefault(mac, true);
+
+    public SiteRule[] ActiveSiteRules(DateTime now)
+    {
+        if (!WebsiteFiltersEnabled) return [];
+        var result = new List<SiteRule>();
+        foreach (var rule in SiteRules.Where(r => r.Domain != "*" && r.Active(now)))
+        {
+            if (rule.Days != 0 || rule.Limited || rule.Clients.Length == 0)
+                result.Add(rule);
+            else
+            {
+                var clients = rule.Clients.Where(DeviceBlocksEnabled).ToArray();
+                if (clients.Length > 0) result.Add(rule with { Clients = clients });
+            }
+        }
+        return result.ToArray();
+    }
+
     public int WebPort { get; set; } = 8443;
     public string? WebAddress { get; set; }
     public string? WebCredential { get; set; }

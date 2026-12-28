@@ -1,4 +1,4 @@
-# RoutePilot 1.0.28
+# RoutePilot 1.0.29
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -73,7 +73,9 @@ Run dotnet run --project Tests/TrafficChecks.csproj -c Release for counter, rate
 
 ## Website policy tabs
 
-Full blocking retains the existing global list. Device blocks accept multiple saved MAC addresses. Schedules use the PC clock and selected start days, with an exclusive end (Monday 22:00–02:00 includes early Tuesday). Leave All devices checked or select multiple clients. A full-list schedule gates enabled global domains only. Any enabled window may open that list. No enabled full-list schedules means normal continuous blocking. Family DNS and other switches retain their independent state. The master switch pauses the site rules. Overlapping blocks take precedence over speed limits. Disable an existing global domain before using only a device rule for it.
+Enabled full blocks apply continuously while filtering is active. Scheduled rules add blocks during the selected days and local hours, including overnight windows. All-device schedules use the same domain, app-profile, DNS and destination filters as full blocks. Device-specific schedules affect only their selected clients. Upgrading converts legacy full-list windows into individual schedules for the then-enabled domains. Disable a full rule to use only the schedule for that site.
+
+Device blocks → choose a device → Edit opens its rules. The group switch pauses that device’s private block list and preserves its individual switches. Devices has separate Overview, Quota and Bandwidth pages, all sharing the selected client.
 
 Site speeds are approximate Mbps per client, independently for download and upload. Zero leaves that direction uncapped. Server addresses share a per-device budget for the rule. Windows forwarding filters drop packets in short intervals, so bursts and retransmissions are possible. The monitor uses public DNS results, observed DNS, visible TLS names and supported nDPI names. Devices need a known, unambiguous current IP mapped to their MAC. Address changes, cached responses, encryption, private relays and VPNs may delay or defeat matching. Shared hosting can affect other sites. Verify with two approved devices and an unrelated site. Local DNS refusals require using RoutePilot as the resolver.
 

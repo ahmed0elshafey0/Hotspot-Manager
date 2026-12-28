@@ -44,7 +44,7 @@ small,.muted{color:#506b68}small,bdi{overflow-wrap:anywhere}summary{cursor:point
 <section id="sites" hidden>
 <div class="row between"><h2>فلاتر المواقع</h2><button id="master"></button></div>
 <form id="add">
-<div class="row"><select id="kind" aria-label="نوع القاعدة"><option value="global">الحظر الكلي</option><option value="window">جدولة قائمة الحظر الكلي</option><option value="schedule">جدولة الحظر</option><option value="device">حظر لأجهزة محددة</option><option value="speed">سرعة المواقع</option></select>
+<div class="row"><select id="kind" aria-label="نوع القاعدة"><option value="global">الحظر الكلي</option><option value="schedule">جدولة الحظر</option><option value="device">حظر لأجهزة محددة</option><option value="speed">سرعة المواقع</option></select>
 <label style="flex:1;min-width:170px"><input id="domain" placeholder="example.com" aria-label="النطاق" required></label></div>
 <div id="scope" hidden><p>اختر الأجهزة. ترك الاختيار فارغًا يطبّق الجدولة أو السرعة على الجميع.</p><div class="row" id="choices"></div></div>
 <div id="hours" hidden><div class="row" id="days"></div><div class="row"><label>من<input type="time" id="start" value="08:00"></label><label>إلى<input type="time" id="end" value="16:00"></label>بتوقيت الكمبيوتر</div></div>
@@ -151,7 +151,7 @@ function render(){
  if(!s.visits.length)node($('history'),'p','لا توجد زيارات مسجلة.')
 }
 $('kind').onchange=()=>{
- const k=$('kind').value;$('scope').hidden=k==='global'||k==='window';$('domain').disabled=k==='window';$('hours').hidden=k!=='schedule'&&k!=='window';$('rates').hidden=k!=='speed'
+ const k=$('kind').value;$('scope').hidden=k==='global';$('hours').hidden=k!=='schedule';$('rates').hidden=k!=='speed'
 };
 $('add').onsubmit=e=>{
  e.preventDefault();const kind=$('kind').value,domain=$('domain').value;
@@ -159,8 +159,7 @@ $('add').onsubmit=e=>{
  const clients=selected('choices'),minutes=id=>$(id).valueAsNumber/60000;
  if(kind==='global')return send({action:'global',domain});
  const data={action:'add',domain,clients};
- if(kind==='window'){data.domain='*';data.clients=[]}
- if(kind==='schedule'||kind==='window')Object.assign(data,{days:selected('days').reduce((n,d)=>n+Number(d),0),start:minutes('start'),end:minutes('end')});
+ if(kind==='schedule')Object.assign(data,{days:selected('days').reduce((n,d)=>n+Number(d),0),start:minutes('start'),end:minutes('end')});
  if(kind==='speed')Object.assign(data,{down:$('down').value,up:$('up').value});
  send(data)
 }

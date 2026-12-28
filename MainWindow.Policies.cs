@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using HotspotManager.Engine;
 using HotspotManager.Services;
+using HotspotManager.Models;
 using CheckBox = System.Windows.Controls.CheckBox;
 
 namespace HotspotManager;
@@ -11,7 +12,9 @@ namespace HotspotManager;
 public partial class MainWindow
 {
     private sealed record ClientChoice(string Mac, string Label);
-    private sealed record PolicyRow(Guid Id, string Domain, string Details);
+    private sealed record PolicyRow(Guid Id, string Domain, string Details, string Status, string FullBlock, bool Blocking, bool Inactive);
+    private sealed record GroupRow(string Mac, string Name, string Ip, int Count, bool Enabled);
+    private string? _policyMac;
     private Guid? _editingRule;
     private int _policyMinute = -1;
     private Dictionary<string,IPAddress[]> _siteAddresses = new();
@@ -19,30 +22,56 @@ public partial class MainWindow
     private static string T(string en,string ar) => UiLanguage.Current.Arabic ? ar : en;
     private static int RuleTab(SiteRule r) => r.Limited ? 3 : r.Days != 0 ? 1 : 2;
     private static Visibility VisibleIf(bool test) => test ? Visibility.Visible : Visibility.Collapsed;
-    private bool GlobalWindow(DateTime now)
-    {
-        var windows = _engineSettings.SiteRules.Where(r => r.Enabled && r.Domain == "*").ToArray();
-        return windows.Length == 0 || windows.Any(r => r.Active(now));
-    }
-
     private void PolicyTabChanged(object sender, SelectionChangedEventArgs e)
     {
         if (PolicyEditor == null || e.Source != PolicyTabs) return;
-        var tab = PolicyTabs.SelectedIndex;
-        GlobalRules.Visibility = VisibleIf(tab == 0);
-        PolicyEditor.Visibility = VisibleIf(tab > 0);
-        if (tab <= 0) return;
-        ScheduleFields.Visibility = ScheduleGlobal.Visibility = VisibleIf(tab == 1);
-        SpeedFields.Visibility = VisibleIf(tab == 3);
-        EveryClient.Visibility = VisibleIf(tab != 2);
-        NewPolicy(sender,e);
+        _policyMac = null;
+        OpenPolicyPage();
     }
 
-    private void PolicyScopeChanged(object sender, RoutedEventArgs e)
+    private void OpenPolicyPage()
     {
-        PolicyDomain.IsEnabled = ScheduleGlobal.IsChecked != true;
-        ScopeFields.Visibility = VisibleIf(PolicyDomain.IsEnabled);
+        var tab = PolicyTabs.SelectedIndex;
+        bool groups = tab == 2 && _policyMac == null;
+        GlobalRules.Visibility = VisibleIf(tab == 0);
+        DeviceGroups.Visibility = VisibleIf(groups);
+        PolicyEditor.Visibility = VisibleIf(tab > 0 && !groups);
+        DeviceRuleHeading.Visibility = VisibleIf(tab == 2 && !groups);
+        ScheduleFields.Visibility = VisibleIf(tab == 1);
+        SpeedFields.Visibility = VisibleIf(tab == 3);
+        ScopeFields.Visibility = VisibleIf(tab != 2);
+        if (tab > 0) FillPolicy(null);
+    }
+
+    private void PolicyScopeChanged(object sender, RoutedEventArgs e) =>
         PolicyClients.Visibility = VisibleIf(EveryClient.IsChecked != true);
+
+    private void AddDeviceGroup(object sender, SelectionChangedEventArgs e)
+    {
+        if (DevicePicker.SelectedItem is not DeviceRow device) return;
+        _engineSettings.DeviceBlockGroups.TryAdd(device.MacAddress, true);
+        DevicePicker.SelectedIndex = -1;
+        SaveEngineSettings();
+        ShowPolicies();
+    }
+
+    private void EditGroup(object sender, RoutedEventArgs e)
+    {
+        _policyMac = ((GroupRow)((FrameworkElement)sender).DataContext).Mac;
+        OpenPolicyPage();
+    }
+
+    private void BackToGroups(object sender, RoutedEventArgs e)
+    {
+        _policyMac = null;
+        OpenPolicyPage();
+    }
+
+    private void ToggleGroup(object sender, RoutedEventArgs e)
+    {
+        var group = (GroupRow)((FrameworkElement)sender).DataContext;
+        _engineSettings.DeviceBlockGroups[group.Mac] = !group.Enabled;
+        PoliciesChanged();
     }
 
     private void NewPolicy(object sender, RoutedEventArgs e) => FillPolicy(null);
@@ -50,8 +79,7 @@ public partial class MainWindow
     {
         _editingRule = rule?.Id;
         PolicyNote.Text = "";
-        ScheduleGlobal.IsChecked = rule?.Domain == "*";
-        PolicyDomain.Text = rule?.Domain is "*" or null ? "" : rule.Domain;
+        PolicyDomain.Text = rule?.Domain ?? "";
         EveryClient.IsChecked = PolicyTabs.SelectedIndex != 2 && (rule?.Clients.Length ?? 0) == 0;
         PolicyClients.ItemsSource = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType)
             .Select(d => new ClientChoice(d.MacAddress,$"{d.DeviceType}   ·   {d.MacAddress}   ·   {d.IpAddress}")).ToList();
@@ -70,30 +98,64 @@ public partial class MainWindow
     {
         if (PolicyList == null || PolicyTabs.SelectedIndex < 1) return;
         var now = DateTime.Now;
-        PolicyList.ItemsSource = _engineSettings.SiteRules.Where(r => RuleTab(r) == PolicyTabs.SelectedIndex).Select(r =>
+        var tab = PolicyTabs.SelectedIndex;
+        if (tab == 2)
+        {
+            if (_policyMac == null)
+            {
+                var deviceRules = _engineSettings.SiteRules.Where(r => RuleTab(r) == 2).ToArray();
+                DeviceGroupList.ItemsSource = _engineSettings.DeviceBlockGroups.Keys.Concat(deviceRules.SelectMany(r => r.Clients))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Select(mac =>
+                    {
+                        var device = _allDevices.FirstOrDefault(d => d.MacAddress == mac);
+                        return new GroupRow(mac, device?.DeviceType ?? "—", device?.IpAddress ?? "—",
+                            deviceRules.Count(r => r.AppliesTo(mac)), _engineSettings.DeviceBlocksEnabled(mac));
+                    }).OrderBy(g => g.Name).ThenBy(g => g.Mac).ToList();
+                return;
+            }
+            var current = _allDevices.FirstOrDefault(d => d.MacAddress == _policyMac);
+            DeviceRuleTitle.Text = $"{current?.DeviceType} · {_policyMac}";
+        }
+        var fullRules = _databaseReady ? _database.GetWebsiteBlockRules() : [];
+        PolicyList.ItemsSource = _engineSettings.SiteRules.Where(r => RuleTab(r) == tab && (tab != 2 || r.AppliesTo(_policyMac!))).Select(r =>
         {
             var who = r.Clients.Length == 0 ? T("All devices","كل الأجهزة") :
                 string.Join(", ",r.Clients.Select(mac => _allDevices.FirstOrDefault(d => d.MacAddress == mac && !d.IsUnknown)?.DeviceType ?? mac));
             var days = string.Join(" ",Enumerable.Range(0,7).Where(i => (r.Days & 1<<i) != 0).Select(i => UiLanguage.Current["RPDay"+i]));
             var hours = r.Days == 0 ? "" : $" · {days} {r.Start/60:00}:{r.Start%60:00} – {r.End/60:00}:{r.End%60:00}";
             var speed = r.Limited ? $" · ↓ {r.Down} ↑ {r.Up} Mbps" : "";
-            var status = !r.Enabled ? T("Disabled","معطّلة") : !_engineSettings.WebsiteFiltersEnabled ? T("Paused","متوقفة") :
+            var inactive = !r.Enabled || tab == 2 && !_engineSettings.DeviceBlocksEnabled(_policyMac!);
+            var status = inactive ? T("Disabled","معطّلة") : !_engineSettings.WebsiteFiltersEnabled ? T("Paused","متوقفة") :
                 !r.Active(now) ? T("Outside hours","خارج الموعد") : _trafficMonitor?.IsRunning != true ? T("Saved","محفوظة") :
-                r.Domain != "*" && (_siteAddresses.GetValueOrDefault(r.Domain)?.Length ?? 0)==0 ? T("Waiting for traffic","بانتظار حركة الشبكة") : T("Active","نشطة");
-            return new PolicyRow(r.Id,r.Domain == "*" ? UiLanguage.Current["RPWhole"] : r.Domain,$"{status} · {who}{hours}{speed}");
+                r.Limited ? T("Rate limited","السرعة محدّدة") : T("Blocked","محظور");
+            var members = fullRules.Where(f => NetworkPolicy.MatchesSite(f.Domain, r.Domain)).ToArray();
+            var membership = members.Length == 0 ? "" : UiLanguage.Current["RPGlobal"];
+            if (members.Length > 0 && !members.Any(f => f.IsEnabled))
+                membership += " · " + UiLanguage.Current["RPDisabled"];
+            return new PolicyRow(r.Id,r.Domain,$"{who}{hours}{speed}",status,
+                membership,status == T("Blocked","محظور"), inactive);
         }).ToList();
     }
 
-    private SiteRule SelectedRule(object sender) => _engineSettings.SiteRules.Single(r => r.Id == ((PolicyRow)((FrameworkElement)sender).DataContext).Id);
+    private SiteRule SelectedRule(object sender) =>
+        _engineSettings.SiteRules.Single(r => r.Id == ((PolicyRow)((FrameworkElement)sender).DataContext).Id);
+
+    private SiteRule DetachDeviceRule(SiteRule rule)
+    {
+        if (PolicyTabs.SelectedIndex != 2 || _policyMac == null || rule.Clients.Length <= 1) return rule;
+        int index = _engineSettings.SiteRules.FindIndex(r => r.Id == rule.Id);
+        _engineSettings.SiteRules[index] = rule with { Clients = rule.Clients.Where(mac => mac != _policyMac).ToArray() };
+        return rule with { Id = Guid.NewGuid(), Clients = [_policyMac] };
+    }
     private void EditPolicy(object sender, RoutedEventArgs e) => FillPolicy(SelectedRule(sender));
     private void TogglePolicy(object sender, RoutedEventArgs e)
     {
-        var r = SelectedRule(sender);
+        var r = DetachDeviceRule(SelectedRule(sender));
         StorePolicy(r with { Enabled = !r.Enabled });
     }
     private void RemovePolicy(object sender, RoutedEventArgs e)
     {
-        _engineSettings.SiteRules.Remove(SelectedRule(sender));
+        _engineSettings.SiteRules.Remove(DetachDeviceRule(SelectedRule(sender)));
         PoliciesChanged();
     }
 
@@ -118,8 +180,8 @@ public partial class MainWindow
         try
         {
             int tab = PolicyTabs.SelectedIndex;
-            var domain = ScheduleGlobal.IsChecked == true ? "*" : NormalizeWebsiteDomain(PolicyDomain.Text);
-            var clients = EveryClient.IsChecked == true || domain == "*" ? Array.Empty<string>() :
+            var domain = NormalizeWebsiteDomain(PolicyDomain.Text);
+            string[] clients = tab == 2 && _policyMac != null ? [_policyMac] : EveryClient.IsChecked == true ? [] :
                 PolicyClients.SelectedItems.Cast<ClientChoice>().Select(c => c.Mac).ToArray();
             if (domain != "*" && EveryClient.IsChecked != true && clients.Length == 0)
                 throw new ArgumentException(T("Select at least one device.","اختَر جهازًا واحدًا على الأقل."));
@@ -137,6 +199,9 @@ public partial class MainWindow
             if (tab == 3 && (!NetworkPolicy.TryRate(PolicyDown.Text,out down) || !NetworkPolicy.TryRate(PolicyUp.Text,out up) || down+up == 0))
                 throw new ArgumentException(T("Use 0.01–10000 Mbps in at least one direction.","أدخل سرعة من 0.01 إلى 10000 في اتجاه واحد على الأقل."));
             var old = _engineSettings.SiteRules.FirstOrDefault(r => r.Id == _editingRule);
+            if (tab == 2 && _engineSettings.SiteRules.Any(r => RuleTab(r) == 2 && r.Id != old?.Id && r.Domain == domain && r.AppliesTo(_policyMac!)))
+                throw new ArgumentException(T("This device already has a rule for this domain.","توجد قاعدة لهذا النطاق على هذا الجهاز بالفعل."));
+            if (old != null) old = DetachDeviceRule(old);
             StorePolicy(new(old?.Id ?? Guid.NewGuid(),domain,clients,days,start,end,(double)down,(double)up,old?.Enabled ?? true));
             PolicyNote.Text = domain != "*" && _databaseReady && _database.GetWebsiteBlockRules().Any(r => r.IsEnabled && r.Domain == domain)
                 ? T("Saved. Disable the full block for this site to narrow its scope.","تم الحفظ. عطّل الحظر الكلي لهذا الموقع لتخصيص النطاق.")
@@ -160,15 +225,13 @@ public partial class MainWindow
             _ = RefreshWebsiteBlockRulesAsync();
         }
         PolicyHealth.Text = _trafficMonitor?.EnforcementError ??
-            T("Full blocks take priority. A schedule for the full list controls its enabled domains only.",
-              "الحظر الكلي له الأولوية. جدول القائمة الكاملة يتحكم في نطاقاتها المفعلة فقط.");
+            T("Full blocks take priority. Schedules add blocks during their selected hours.",
+              "الحظر الكلي له الأولوية. تُطبّق قواعد الجدولة في أوقاتها المحددة.");
     }
 
-    private async Task RefreshPoliciesAsync(bool enabled, CancellationToken token)
+    private async Task RefreshPoliciesAsync(SiteRule[] active, CancellationToken token)
     {
         int version = ++_policyVersion;
-        var now = DateTime.Now;
-        var active = _engineSettings.SiteRules.Where(r => enabled && r.Domain != "*" && r.Active(now)).ToArray();
         var monitor = _trafficMonitor;
         monitor?.Sites.Configure(active,_siteAddresses);
         ShowPolicies();

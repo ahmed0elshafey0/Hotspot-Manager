@@ -141,7 +141,7 @@ public partial class MainWindow : Window
         return host;
     }
 
-    private readonly Dictionary<long, WebsiteAddressCache> _websiteCaches = new();
+    private readonly Dictionary<string, WebsiteAddressCache> _websiteCaches = new();
     private readonly SemaphoreSlim _websiteDnsSlots = new(8);
     private Action<string>? _observeWebsiteHost;
     private Action<string, IPAddress[]>? _acceptAppDns;
@@ -191,28 +191,38 @@ public partial class MainWindow : Window
         try
         {
             var enabled = _engineSettings.WebsiteFiltersEnabled;
-            var scoped = RefreshPoliciesAsync(enabled, token);
-            var inWindow = GlobalWindow(DateTime.Now);
             var rules = _database.GetWebsiteBlockRules();
-            var now = DateTime.UtcNow;
-            _trafficMonitor?.ConfigureFilters(_engineSettings, rules.Where(r => enabled && inWindow && r.IsEnabled)
-                .Select(r => r.Domain).ToArray(), _icsSourceAdapterId ?? _selectedAdapter?.Id ??
-                (AdapterSelector.SelectedItem as AdapterRow)?.Id);
-            var activeIds = rules.Where(r => enabled && inWindow && r.IsEnabled).Select(r => r.Id).ToHashSet();
-            foreach (var id in _websiteCaches.Keys.Where(id => !activeIds.Contains(id)).ToArray())
-                _websiteCaches.Remove(id);
-            var addresses = rules.ToDictionary(r => r.Id, r => ParseCached(r.ResolvedIpv4Addresses));
-            foreach (var id in activeIds)
+            // Expand old whole-list windows once. Full blocks now always take precedence.
+            var legacyWindows = _engineSettings.SiteRules.Where(r => r.Domain == "*").ToArray();
+            foreach (var window in legacyWindows)
             {
-                if (!_websiteCaches.TryGetValue(id, out var cache))
-                    _websiteCaches[id] = cache = new WebsiteAddressCache(addresses[id], now);
-                addresses[id] = cache.Current(now);
+                _engineSettings.SiteRules.Remove(window);
+                foreach (var site in rules.Where(r => r.IsEnabled))
+                    _engineSettings.SiteRules.Add(window with { Id = Guid.NewGuid(), Domain = site.Domain });
             }
-            var partial = new HashSet<long>();
+            if (legacyWindows.Length > 0) SaveEngineSettings();
+            var activeRules = _engineSettings.ActiveSiteRules(DateTime.Now);
+            var scoped = RefreshPoliciesAsync(activeRules.Where(r => r.Clients.Length > 0 || r.Limited).ToArray(), token);
+            var scheduled = activeRules.Where(r => !r.Limited && r.Clients.Length == 0).Select(r => r.Domain);
+            var domains = rules.Where(r => enabled && r.IsEnabled).Select(r => r.Domain)
+                .Concat(scheduled).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var now = DateTime.UtcNow;
+            _trafficMonitor?.ConfigureFilters(_engineSettings, domains.ToArray(), _icsSourceAdapterId ?? _selectedAdapter?.Id ??
+                (AdapterSelector.SelectedItem as AdapterRow)?.Id);
+            foreach (var domain in _websiteCaches.Keys.Where(d => !domains.Contains(d)).ToArray())
+                _websiteCaches.Remove(domain);
+            var addresses = rules.ToDictionary(r => r.Domain, r => ParseCached(r.ResolvedIpv4Addresses), StringComparer.OrdinalIgnoreCase);
+            foreach (var domain in domains)
+            {
+                if (!_websiteCaches.TryGetValue(domain, out var cache))
+                    _websiteCaches[domain] = cache = new WebsiteAddressCache(addresses.GetValueOrDefault(domain) ?? [], now);
+                addresses[domain] = cache.Current(now);
+            }
+            var partial = new HashSet<string>();
             void Publish(bool pending)
             {
                 token.ThrowIfCancellationRequested();
-                var targets = rules.Where(r => enabled && inWindow && r.IsEnabled).SelectMany(r => addresses[r.Id]).Distinct().ToArray();
+                var targets = domains.SelectMany(domain => addresses[domain]).Distinct().ToArray();
                 var active = _trafficMonitor?.IsRunning == true;
                 string? error = null;
                 if (active)
@@ -224,10 +234,11 @@ public partial class MainWindow : Window
                 WebsiteBlockRulesGrid.ItemsSource = rules.Select(r => new WebsiteBlockRuleDisplayRow
                 {
                     Id = r.Id, Domain = r.Domain, IsEnabled = r.IsEnabled,
-                    ResolvedAddresses = addresses[r.Id].Count == 0 ? "—" : string.Join(", ", addresses[r.Id].Select(ip => ip.ToString()).Order()),
-                    Status = !r.IsEnabled ? "Disabled" : !enabled || !inWindow ? "Paused" : pending ? "Resolving…" :
-                        addresses[r.Id].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
-                        error != null ? "Check filter status" : partial.Contains(r.Id) ? "Partial DNS / cached" : "IP rules loaded"
+                    Blocking = enabled && r.IsEnabled && active && error == null && addresses[r.Domain].Count > 0,
+                    ResolvedAddresses = addresses[r.Domain].Count == 0 ? "—" : string.Join(", ", addresses[r.Domain].Select(ip => ip.ToString()).Order()),
+                    Status = !r.IsEnabled ? "Disabled" : !enabled ? "Paused" : pending ? "Resolving…" :
+                        addresses[r.Domain].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
+                        error != null ? "Check filter status" : partial.Contains(r.Domain) ? "Partial DNS / cached" : "IP rules loaded"
                 }).ToList();
                 FilterWebsiteRows();
                 WebsiteBlockStatusText.Message = error ?? $"{rules.Count} rules · {targets.Length} addresses · " +
@@ -235,8 +246,8 @@ public partial class MainWindow : Window
             }
 
             // Remove disabled rules immediately, before asynchronous DNS completes.
-            Publish(enabled && inWindow);
-            if (!enabled || !inWindow)
+            Publish(enabled);
+            if (!enabled)
             {
                 await scoped;
                 if (!token.IsCancellationRequested) _lastWebsiteBlockRefreshUtc = DateTime.UtcNow;
@@ -245,17 +256,17 @@ public partial class MainWindow : Window
             // Resolve matching client queries independently through Windows. Never trust
             // a packet-supplied destination as a request to install a machine-wide block.
             bool refreshing = true;
-            async Task LearnAsync(long id, string host, Action<string> owner)
+            async Task LearnAsync(string domain, string host, Action<string> owner)
             {
                 try
                 {
                     var found = await ResolveWebsiteHostAsync(host, CancellationToken.None);
                     if (_exitCleanupCompleted || _observeWebsiteHost != owner || found == null ||
-                        !_websiteCaches.TryGetValue(id, out var cache)) return;
+                        !_websiteCaches.TryGetValue(domain, out var cache)) return;
                     cache.Remember(found, DateTime.UtcNow);
                     var updated = cache.Current(DateTime.UtcNow);
-                    if (updated.SetEquals(addresses[id])) return;
-                    addresses[id] = updated;
+                    if (updated.SetEquals(addresses[domain])) return;
+                    addresses[domain] = updated;
                     Publish(refreshing);
                 }
                 catch (Exception ex)
@@ -266,37 +277,38 @@ public partial class MainWindow : Window
             }
             void Observe(string host)
             {
-                foreach (var rule in rules.Where(r => r.IsEnabled))
-                    if (_websiteCaches[rule.Id].Observe(rule.Domain, host, DateTime.UtcNow))
-                        _ = LearnAsync(rule.Id, host, Observe);
+                foreach (var domain in domains)
+                    if (_websiteCaches[domain].Observe(domain, host, DateTime.UtcNow))
+                        _ = LearnAsync(domain, host, Observe);
             }
             _observeWebsiteHost = Observe;
             _acceptAppDns = (host, answers) =>
             {
                 var changed = false;
-                foreach (var rule in rules.Where(r => r.IsEnabled && NetworkPolicy.MatchesAppHost(r.Domain, host)))
+                foreach (var domain in domains.Where(d => NetworkPolicy.MatchesSite(d, host)))
                 {
-                    var cache = _websiteCaches[rule.Id];
+                    var cache = _websiteCaches[domain];
                     cache.Remember(answers, DateTime.UtcNow);
                     var current = cache.Current(DateTime.UtcNow);
-                    if (current.SetEquals(addresses[rule.Id])) continue;
-                    addresses[rule.Id] = current;
+                    if (current.SetEquals(addresses[domain])) continue;
+                    addresses[domain] = current;
                     changed = true;
                 }
                 if (changed) Publish(refreshing);
             };
-            await Task.WhenAll(rules.Where(r => r.IsEnabled).Select(async rule =>
+            await Task.WhenAll(domains.Select(async domain =>
             {
-                var results = await Task.WhenAll(NetworkPolicy.Hosts(rule.Domain)
+                var results = await Task.WhenAll(NetworkPolicy.Hosts(domain)
                     .Select(host => ResolveWebsiteHostAsync(host, token)));
                 token.ThrowIfCancellationRequested();
                 var fresh = results.SelectMany(x => x ?? Array.Empty<IPAddress>()).Where(NetworkPolicy.Usable).ToHashSet();
-                if (results.Any(x => x == null) || fresh.Count == 0) partial.Add(rule.Id);
-                var cache = _websiteCaches[rule.Id];
+                if (results.Any(x => x == null) || fresh.Count == 0) partial.Add(domain);
+                var cache = _websiteCaches[domain];
                 cache.Remember(fresh, DateTime.UtcNow);
-                addresses[rule.Id] = cache.Current(DateTime.UtcNow);
+                addresses[domain] = cache.Current(DateTime.UtcNow);
                 // Only persist current resolver results. Short-lived learned addresses stay in memory.
-                if (!fresh.SetEquals(ParseCached(rule.ResolvedIpv4Addresses)))
+                var rule = rules.FirstOrDefault(r => r.Domain == domain);
+                if (rule != null && !fresh.SetEquals(ParseCached(rule.ResolvedIpv4Addresses)))
                     _database.UpdateWebsiteBlockRuleResolvedAddresses(rule.Id, fresh.Select(ip => ip.ToString()));
                 Publish(true);
             }));

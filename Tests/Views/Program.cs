@@ -17,7 +17,7 @@ internal static class ViewChecks
 {
     private static readonly string[] TableNames = ["HomeConnectedDevicesGrid", "DevicesGrid", "AllDevicesGrid",
         "SessionsReportGrid", "EventsReportGrid", "SiteVisitsReportGrid", "QuotaAlertsReportGrid",
-        "UsageByDeviceReportGrid", "TopDomainsReportGrid", "WebsiteBlockRulesGrid"];
+        "UsageByDeviceReportGrid", "TopDomainsReportGrid", "WebsiteBlockRulesGrid", "DeviceGroupList", "PolicyList"];
 
     private static T FindVisual<T>(DependencyObject root) where T : DependencyObject
     {
@@ -37,6 +37,9 @@ internal static class ViewChecks
         foreach (var name in names)
         {
             var table = (DataGrid)window.FindName(name);
+            if (table.GridLinesVisibility != DataGridGridLinesVisibility.All ||
+                table.HorizontalGridLinesBrush.Opacity > 0.15 || table.VerticalGridLinesBrush.Opacity > 0.15)
+                throw new InvalidOperationException(name + " missing subtle cell dividers");
             if (table.HorizontalScrollBarVisibility != ScrollBarVisibility.Auto || table.Columns.Any(column => !column.Width.IsStar))
                 throw new InvalidOperationException(name + " initial width/scroll behavior");
             var header = new System.Windows.Controls.Primitives.DataGridColumnHeader { Style = table.ColumnHeaderStyle };
@@ -423,14 +426,25 @@ internal static class ViewChecks
                         policyTabs.SelectedIndex = index;
                         window.UpdateLayout();
                         if (((FrameworkElement)window.FindName("GlobalRules")).IsVisible != (index == 0) ||
-                            ((FrameworkElement)window.FindName("PolicyDomain")).IsVisible != (index != 0) ||
-                            ((FrameworkElement)window.FindName("PolicyClients")).IsVisible != (index == 2) ||
+                            ((FrameworkElement)window.FindName("PolicyDomain")).IsVisible != (index == 1 || index == 3) ||
+                            ((FrameworkElement)window.FindName("DeviceGroups")).IsVisible != (index == 2) ||
                             ((FrameworkElement)window.FindName("SpeedFields")).IsVisible != (index == 3))
                             throw new Exception("Incorrect policy tab " + index);
                     }
                 }
                 if (pages[i] == "Devices")
                 {
+                    var deviceTabs = (TabControl)window.FindName("DeviceTabs");
+                    foreach (int tab in new[] { 0, 2, 1 })
+                    {
+                        deviceTabs.SelectedIndex = tab;
+                        window.UpdateLayout();
+                        if (((FrameworkElement)window.FindName("DeviceAdminActions")).IsVisible != (tab == 0) ||
+                            ((FrameworkElement)window.FindName("QuotaControls")).IsVisible != (tab == 1) ||
+                            ((FrameworkElement)window.FindName("BandwidthControls")).IsVisible != (tab == 2))
+                            throw new Exception("Incorrect devices page " + tab);
+                        CheckVisibleTableWidths(window);
+                    }
                     foreach (var name in new[] { "ManagementDeviceQuotaUnitCombo", "ManagementQuotaPeriodCombo" })
                     {
                         var combo = (ComboBox)window.FindName(name);
@@ -444,6 +458,7 @@ internal static class ViewChecks
                             throw new InvalidOperationException(name + " square arrow edge");
                     }
                 }
+                if (pages[i] == "Devices") ((TabControl)window.FindName("DeviceTabs")).SelectedIndex = 0;
                 if (pages[i] == "Reports")
                 {
                     var tabs = (TabControl)window.FindName("ReportsTabs");
@@ -517,7 +532,7 @@ internal static class ViewChecks
         CheckVisibleTableWidths(window);
         var initialWidths = devices.Columns.Select(column => column.Width).ToArray();
         typeof(MainWindow).GetMethod("FreezeResponsiveColumnsForResize", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { devices });
-        if (devices.Columns.Any(column => !column.Width.IsAbsolute)) throw new InvalidOperationException("Resize must preserve neighbouring columns");
+        if (devices.Columns.Any(column => column.Visibility == Visibility.Visible && !column.Width.IsAbsolute)) throw new InvalidOperationException("Resize must preserve neighbouring columns");
         devices.Columns[0].Width = new DataGridLength(devices.ActualWidth + 200);
         // DataGrid defers column remeasurement to a dispatcher operation.
         window.Dispatcher.Invoke(() => window.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);

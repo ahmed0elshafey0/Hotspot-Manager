@@ -83,7 +83,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         foreach (var profile in _appProfiles)
             if (profile == FamilyDomains.Profile ? FamilyDomains.Current.Matches(host) :
-                NetworkPolicy.MatchesAppHost(profile, host)) return profile;
+                NetworkPolicy.MatchesSite(profile, host)) return profile;
         return null;
     }
     private volatile string? _appError;
@@ -103,7 +103,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         if (!IsRunning || _stopRequested) return;
         bool enabled = settings.WebsiteFiltersEnabled;
         _visitRules = enabled ? rules : [];
-        var profiles = enabled ? rules.Select(NetworkPolicy.Profile).Where(p => p.Length > 0).Distinct().ToArray() : [];
+        var profiles = enabled ? rules.Select(d => NetworkPolicy.Profile(d) is { Length: > 0 } app ? app : d).Distinct().ToArray() : [];
         if (enabled && settings.BlockAdultSites) profiles = [.. profiles, FamilyDomains.Profile];
         _inspectPorts = enabled && (Sites.Enabled || profiles.Length > 0 || settings.ReduceQuicDiscovery || settings.LimitEncryptedDns);
         lock (_websiteAddressesGate)
@@ -115,7 +115,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 CleanupApp();
             }
             if ((Sites.Enabled || profiles.Length > 0) && settings.UseNdpi)
-                _classifier ??= new NativeClassifier(ApplyNativeMatch) { FamilyEnabled = () => FamilyActive, ScopedHost = Sites.Interested };
+                _classifier ??= new NativeClassifier(ApplyNativeMatch) { FamilyEnabled = () => FamilyActive, ScopedHost = host => Sites.Interested(host) || ActiveProfile(host) != null };
             else
             {
                 _classifier?.Dispose();
@@ -195,9 +195,14 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             if (_stopRequested || _classifier != classifier ||
                 !Volatile.Read(ref _activeByMac).TryGetValue(mac, out var runtime) ||
                 !runtime.ClientIps.Contains(client) || ShouldBlock(runtime)) return;
-            if (Sites.Enabled && host != null && Sites.Learn(mac,host,[server],Environment.TickCount64))
-                RecordAttempt(mac,client.ToString(),host,quic ? "QUIC / nDPI · Website rule" : "TLS / nDPI · Website rule","Rule match");
-            if (!_appProfiles.Contains(profile)) return;
+            var matchedHost = host ?? profile;
+            if (Sites.Enabled && Sites.Learn(mac,matchedHost,[server],Environment.TickCount64))
+                RecordAttempt(mac,client.ToString(),matchedHost,quic ? "QUIC / nDPI · Website rule" : "TLS / nDPI · Website rule","Rule match");
+            if (!_appProfiles.Contains(profile))
+            {
+                if (host == null || ActiveProfile(host) is not { } match) return;
+                profile = match;
+            }
             try
             {
                 ApplyMatchedFilter(mac, client, server, profile, host, quic ? "QUIC / nDPI" : "TLS / nDPI");
