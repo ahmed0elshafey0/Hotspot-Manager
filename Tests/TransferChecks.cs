@@ -15,6 +15,27 @@ internal sealed class TransferChecks(bool range) : HttpMessageHandler
         return Task.FromResult(response);
     }
 
+    private sealed class FaultStream(CancellationTokenSource? pause) : MemoryStream([1,2])
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            if (Position==0) return base.ReadAsync(buffer, token);
+            pause?.Cancel();
+            token.ThrowIfCancellationRequested();
+            throw new IOException("Connection lost");
+        }
+    }
+
+    private sealed class FaultHandler(CancellationTokenSource? pause) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var content = new StreamContent(new FaultStream(pause));
+            content.Headers.ContentLength = 4;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content=content });
+        }
+    }
+
     internal static async Task Run()
     {
         var uri = new Uri("https://example.invalid/test");
@@ -25,6 +46,27 @@ internal sealed class TransferChecks(bool range) : HttpMessageHandler
         var path = Path.GetTempFileName();
         try
         {
+            if (GitHubUpdateService.IsTrusted(release) ||
+                !GitHubUpdateService.IsTrusted(release with { AssetUri = new Uri("https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/download/v1.0.37/Setup_1.0.37.exe") }))
+                throw new Exception("Release origin");
+            foreach (var pause in new[]{true,false})
+            {
+                File.WriteAllBytes(path,[]);
+                using var source = new CancellationTokenSource();
+                using var broken = new HttpClient(new FaultHandler(pause ? source : null));
+                var observer = new Progress<GitHubUpdateService.Transfer>();
+                try
+                {
+                    await GitHubUpdateService.ReceiveAsync(broken,release,path,observer,source.Token);
+                    throw new Exception("Fault ignored");
+                }
+                catch (OperationCanceledException) when (pause && source.IsCancellationRequested) { }
+                catch (IOException) when (!pause) { }
+                if (!File.ReadAllBytes(path).SequenceEqual(new byte[]{1,2})) throw new Exception("Partial lost");
+                using var retry = new HttpClient(new TransferChecks(true));
+                await GitHubUpdateService.ReceiveAsync(retry,release,path,observer,default);
+                if (!File.ReadAllBytes(path).SequenceEqual(new byte[]{1,2,3,4})) throw new Exception("Retry failed");
+            }
             foreach (var range in new[] {true,false})
             {
                 using var client = new HttpClient(new TransferChecks(range));

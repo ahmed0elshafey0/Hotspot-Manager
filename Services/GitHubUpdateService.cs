@@ -74,7 +74,21 @@ public sealed class GitHubUpdateService
         return Path.Combine(folder, $"Setup_{r.Version}.exe");
     }
 
-    private static string Partial(ReleaseInfo r) => Destination(r) + "." + r.Sha256 + ".part";
+    private static string Partial(ReleaseInfo r)
+    {
+        if (r.Sha256.Length != 64 || !r.Sha256.All(Uri.IsHexDigit)) throw new InvalidDataException("Invalid SHA-256.");
+        return Destination(r) + "." + r.Sha256 + ".part";
+    }
+
+    internal static bool IsTrusted(ReleaseInfo release) =>
+        release.Tag == $"v{release.Version}" && release.Version.Build >= 0 && release.Version.Revision < 0 &&
+        release.AssetUri.OriginalString == $"https://github.com/{Repository}/releases/download/{release.Tag}/Setup_{release.Version}.exe" &&
+        release.Size is > 0 and <= 536870912 && release.Sha256.Length == 64 && release.Sha256.All(Uri.IsHexDigit);
+
+    internal static bool IsInstallCandidate(ReleaseInfo release, string path, Version current) =>
+        IsTrusted(release) && release.Version > current && path == Destination(release) &&
+        File.Exists(path) && new FileInfo(path).Length == release.Size;
+
     public static bool CanResume(ReleaseInfo r) => File.Exists(Partial(r));
     public static void Discard(ReleaseInfo r) => File.Delete(Partial(r));
 
@@ -86,9 +100,7 @@ public sealed class GitHubUpdateService
         if (!await Gate.WaitAsync(0, token)) throw new InvalidOperationException("An update is already downloading.");
         try
         {
-            if (release.Tag != $"v{release.Version}" ||
-                release.AssetUri.OriginalString != $"https://github.com/{Repository}/releases/download/{release.Tag}/Setup_{release.Version}.exe" ||
-                release.Size is <= 0 or > 536870912 || release.Sha256.Length != 64 || !release.Sha256.All(Uri.IsHexDigit))
+            if (!IsTrusted(release))
                 throw new InvalidDataException("Invalid release metadata.");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(45));
@@ -96,6 +108,16 @@ public sealed class GitHubUpdateService
             if (!MatchesManifest(manifest, release)) throw new InvalidDataException("Release checksums disagree.");
             var temp = Partial(release);
             var path = Destination(release);
+            if (File.Exists(path) && new FileInfo(path).Length == release.Size)
+            {
+                await using var file = File.OpenRead(path);
+                var existing = await SHA256.HashDataAsync(file, token);
+                if (CryptographicOperations.FixedTimeEquals(existing, Convert.FromHexString(release.Sha256)))
+                {
+                    File.Delete(temp);
+                    return path;
+                }
+            }
             try
             {
                 await ReceiveAsync(Client, release, temp, progress, token);
@@ -137,6 +159,7 @@ public sealed class GitHubUpdateService
         if (response.Content.Headers.ContentLength is long length && length != release.Size - offset)
             throw new InvalidDataException("Installer size changed.");
         await using var input = await response.Content.ReadAsStreamAsync(idle.Token);
+        token.ThrowIfCancellationRequested();
         await using var output = new FileStream(temp, offset == 0 ? FileMode.Create : FileMode.Append,
             FileAccess.Write, FileShare.None, 81920, true);
         var clock = System.Diagnostics.Stopwatch.StartNew();

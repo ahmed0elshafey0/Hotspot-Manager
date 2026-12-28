@@ -82,7 +82,7 @@ internal sealed class LanDashboard : IAsyncDisposable
 
     private sealed record Login(string Username,string Password);
 
-    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null)
+    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null)
     {
         var ip = lan.Address;
         bool loopback = IPAddress.IsLoopback(ip) && ip.Equals(IPAddress.Loopback);
@@ -129,7 +129,7 @@ internal sealed class LanDashboard : IAsyncDisposable
             { res.StatusCode = 403; return; }
             try
             {
-                var now = Environment.TickCount64;
+                var now = clock?.Invoke() ?? Environment.TickCount64;
                 if (req.Path == "/login")
                 {
                     lock (_attempts)
@@ -159,7 +159,9 @@ internal sealed class LanDashboard : IAsyncDisposable
                 var auth = req.Headers.Authorization.ToString();
                 lock (_sessions)
                 {
-                    if (!_sessions.TryGetValue(auth,out var session) || session.Until <= now) { res.StatusCode=401; return; }
+                    foreach (var key in _sessions.Where(pair=>pair.Value.Until<=now).Select(pair=>pair.Key).ToArray())
+                        _sessions.Remove(key);
+                    if (!_sessions.ContainsKey(auth)) { res.StatusCode=401; return; }
                     if (req.Path == "/logout") { _sessions.Remove(auth); res.StatusCode=204; return; }
                 }
                 if (req.Path == "/sessions")

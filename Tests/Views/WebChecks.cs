@@ -27,9 +27,10 @@ internal static class WebChecks
             throw new Exception("Web password limits");
         var password = "123";
         int actions = 0;
-        string? saved = null;
+        string saved = null;
+        long tick = 0;
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
-            command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; });
+            command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick));
         await dash.StartAsync();
         if (dash.Url.AbsoluteUri != origin + "/" || !dash.Subnet.Contains(IPAddress.Loopback) ||
             dash.Subnet.Contains(IPAddress.Parse("192.168.1.201")))
@@ -70,7 +71,20 @@ internal static class WebChecks
         if (saved == null || saved=="abc" || (await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized ||
             (await client.PostAsJsonAsync("/login",login)).StatusCode!=HttpStatusCode.Unauthorized)
             throw new Exception("Credential rotation");
-        (await client.PostAsJsonAsync("/login",new { username="admin",password="abc" })).EnsureSuccessStatusCode();
+        var rotated = await client.PostAsJsonAsync("/login",new { username="admin",password="abc" });
+        rotated.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Authorization = new("Bearer",
+            (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString());
+        Interlocked.Exchange(ref tick, 1799999);
+        (await client.PostAsJsonAsync("/api",query)).EnsureSuccessStatusCode();
+        Interlocked.Increment(ref tick);
+        if ((await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized)
+            throw new Exception("Session expiry");
+        for (int i=0;i<8;i++)
+            if ((await client.PostAsJsonAsync("/login",new {username="unknown",password="abc"})).StatusCode!=HttpStatusCode.Unauthorized)
+                throw new Exception("Login rejection");
+        if ((await client.PostAsJsonAsync("/login",login)).StatusCode!=HttpStatusCode.TooManyRequests)
+            throw new Exception("Rate limit");
         Console.WriteLine("Local HTTPS, credential, origin and logout checks passed");
     }
 }

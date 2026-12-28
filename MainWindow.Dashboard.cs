@@ -59,7 +59,7 @@ public partial class MainWindow : Window
         };
         HomeConnectedDevicesEmptyText.Visibility = connected == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        if (_databaseReady && (forceChartRefresh || DateTime.UtcNow - _lastHomeChartsRefreshUtc >= TimeSpan.FromSeconds(30)))
+        if (_databaseReady && (forceChartRefresh || IsVisible && MainTabControl.SelectedIndex == 0 && DateTime.UtcNow - _lastHomeChartsRefreshUtc >= TimeSpan.FromSeconds(30)))
         {
             RefreshHomeChartData();
             _lastHomeChartsRefreshUtc = DateTime.UtcNow;

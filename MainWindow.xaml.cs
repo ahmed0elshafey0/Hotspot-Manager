@@ -164,6 +164,14 @@ public partial class MainWindow : Window
         Title = $"RoutePilot v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         UpdateCurrentVersionText.Message = $"Installed version: {CurrentAppVersion()}";
         InitializeTrayIcon();
+        PreviewKeyDown += (_, key) =>
+        {
+            if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+            var index = (int)key.Key - (int)System.Windows.Input.Key.D1;
+            if (index is <0 or >5) return;
+            MainTabControl.SelectedIndex = index;
+            key.Handled = true;
+        };
         Closing += MainWindow_Closing;
         SourceInitialized += (_, _) => WindowTitleBarTheme.Apply(this);
         AdaptersGrid.ItemsSource = _adapters;
@@ -355,8 +363,18 @@ public partial class MainWindow : Window
             "Install update", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
         if (_availableUpdate == null || _exiting) return;
-        if (_availableUpdate.Version <= CurrentAppVersion() ||
-            IOPath.GetFileName(_downloadedUpdatePath) != $"Setup_{_availableUpdate.Version}.exe") return;
+        try
+        {
+            if (!GitHubUpdateService.IsInstallCandidate(_availableUpdate, _downloadedUpdatePath, CurrentAppVersion()))
+                throw new InvalidDataException(T("Installer metadata changed. Retry the download.","تغيّرت بيانات المثبّت. أعد التنزيل."));
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Message = ex.Message;
+            InstallUpdateButton.Visibility = Visibility.Collapsed;
+            DownloadUpdateButton.Visibility = Visibility.Visible;
+            return;
+        }
         var path = _downloadedUpdatePath;
         var digest = _availableUpdate.Sha256;
         await ExitCoreAsync(() =>
@@ -3169,8 +3187,13 @@ public partial class MainWindow : Window
         EnsureDeviceQuotaPeriods(saveWhenChanged: true);
         UpdateMonthlyUsageFooter();
         CheckDeviceQuotaWarnings();
-        if (MainTabControl.SelectedIndex == 4) UpdateAppStatus();
-        if (MainTabControl.SelectedIndex == 3 && DateTime.UtcNow - _lastReportsRefreshUtc >= TimeSpan.FromSeconds(10))
+        if (_trayIcon != null)
+        {
+            var label = $"RoutePilot · {RoutingIndicatorText.Text} · {FormatUsage(_quotaState.MonthlyUsedBytes)}";
+            if (_trayIcon.Text != label && label.Length < 64) _trayIcon.Text = label;
+        }
+        if (MainTabControl.SelectedIndex == 4 && IsVisible) UpdateAppStatus();
+        if (IsVisible && MainTabControl.SelectedIndex == 3 && DateTime.UtcNow - _lastReportsRefreshUtc >= TimeSpan.FromSeconds(10))
             RefreshReportsData();
         if (_databaseReady && _engineSettings.WebsiteFiltersEnabled && _websiteRefresh == null && DateTime.UtcNow - _lastWebsiteBlockRefreshUtc >= TimeSpan.FromMinutes(1))
             _ = RefreshWebsiteBlockRulesAsync();

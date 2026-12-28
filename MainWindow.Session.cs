@@ -170,7 +170,7 @@ public partial class MainWindow
             }
         }
         if (settings.InternetAdapterId == null) return;
-        if (settings.RestoreRouting && settings.ResumeSharing)
+        if (settings.RestoreRouting && settings.ResumeSharing && settings.TargetAdapterId != null)
         {
             var revision = _routeRevision;
             for (int attempt = 0; attempt < 12; attempt++)
@@ -196,6 +196,7 @@ public partial class MainWindow
             settings.ResumeSharing = false;
             SaveEngineSettings();
         }
+        var exactPair = source != null && target != null;
         var canResume = RestoreRouteSelection(source, target);
         if (!resume) return;
         if (settings.EthernetMode && source != null && target != null && IsUsableInternetSource(source) &&
@@ -204,10 +205,11 @@ public partial class MainWindow
             GatewayIpBox.Text.Trim() == (settings.GatewayAddress ?? "").Trim())
         {
             var route = WebRoute();
-            await RunRouteChangeAsync(() => StartWiredAsync(route));
+            try { await RunRouteChangeAsync(() => StartWiredAsync(route)); }
+            catch (Exception ex) { RoutingStatusText.Message = ex.Message; }
             return;
         }
-        if (!canResume)
+        if (!canResume || !exactPair)
         {
             GoToRouting_Click(this, e);
             return;
