@@ -165,7 +165,8 @@ public partial class MainWindow : Window
             foreach (var r in _allEventReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
             foreach (var r in _allSiteVisitReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
             foreach (var r in _allQuotaAlertReportRows) if (!string.IsNullOrWhiteSpace(r.MacAddress)) map[r.MacAddress] = PreferReportName(map, r.MacAddress, r.DeviceName);
-            foreach (var item in map.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+            foreach (var item in map.OrderBy(kv => kv.Value == kv.Key || DeviceRow.UnknownName(kv.Value))
+                .ThenBy(kv => kv.Value, StringComparer.CurrentCultureIgnoreCase).ThenBy(kv => kv.Key))
                 ReportDeviceFilterCombo.Items.Add(new ComboBoxItem { Content = $"{item.Value} ({item.Key})", Tag = item.Key });
             ReportDeviceFilterCombo.SelectedIndex = 0;
             if (!string.IsNullOrWhiteSpace(selectedMac))

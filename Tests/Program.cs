@@ -583,7 +583,9 @@ using (var monitor = new L2HotspotTrafficMonitor())
     Check(work.Active(monday.AddHours(8)) && !work.Active(monday.AddHours(16)) && !work.Active(monday.AddHours(33)), "Weekday schedule");
     var groupRule = rule with { Days = 0, Clients = [macA, macB] };
     var allSchedule = work with { Id = Guid.NewGuid(), Clients = [], Domain = "facebook.com" };
-    var preferences = new EngineSettings { SiteRules = [groupRule, allSchedule] };
+    var retiredSpeed = groupRule with { Id = Guid.NewGuid(), Down = 2 };
+    var preferences = new EngineSettings { SiteRules = [groupRule, allSchedule, retiredSpeed] };
+    Check(!preferences.ActiveSiteRules(monday.AddHours(8)).Any(r => r.Limited), "Legacy site rates must stay inactive");
     preferences.DeviceBlockGroups[macA] = false;
     var active = preferences.ActiveSiteRules(monday.AddHours(8));
     Check(active.Single(r => r.Id == groupRule.Id).Clients.SequenceEqual([macB]), "Pause one device in a shared rule");

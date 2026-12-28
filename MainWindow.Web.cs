@@ -188,7 +188,7 @@ public partial class MainWindow
                 _ = RefreshWebsiteBlockRulesAsync();
                 break;
             case "switch":
-                var rule = _engineSettings.SiteRules.Single(r => r.Id == c.Rule);
+                var rule = _engineSettings.SiteRules.Single(r => !r.Limited && r.Id == c.Rule);
                 StorePolicy(rule with { Enabled = c.Enabled });
                 break;
             case "add":
@@ -196,13 +196,12 @@ public partial class MainWindow
                 if (clients.Any(mac => !_allDevices.Any(d => d.MacAddress == mac)) ||
                     c.Days is < 0 or > 127 || c.Start is < 0 or > 1439 || c.End is < 0 or > 1439 ||
                     c.Days != 0 && c.Start == c.End ||
-                    !NetworkPolicy.TryRate(c.Down ?? "0",out var d) || !NetworkPolicy.TryRate(c.Up ?? "0",out var u) ||
-                    c.Days == 0 && d+u==0 && clients.Length == 0 || c.Days != 0 && d+u!=0) throw new ArgumentException();
+                    c.Down != null || c.Up != null || c.Days == 0 && clients.Length == 0) throw new ArgumentException();
                 var site = NormalizeWebsiteDomain(c.Domain ?? "");
-                if (c.Days == 0 && d + u == 0 && _engineSettings.SiteRules.Any(existing =>
+                if (c.Days == 0 && _engineSettings.SiteRules.Any(existing =>
                     RuleTab(existing) == 2 && existing.Domain == site && clients.Any(existing.AppliesTo)))
                     throw new ArgumentException("Duplicate device rule");
-                StorePolicy(new(Guid.NewGuid(), site,clients,c.Days,c.Start,c.End,(double)d,(double)u));
+                StorePolicy(new(Guid.NewGuid(), site,clients,c.Days,c.Start,c.End,0,0));
                 break;
             case "start":
                 if (c.Route != WebRoute() || _ethernetSharingActive || _startingRoute || _managedHotspot != null ||
@@ -225,13 +224,13 @@ public partial class MainWindow
         return new {
             status = RoutingIndicatorText.Text, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
-            clients = _allDevices.Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
+            clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
                 deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),
                 online = d.IsOnline, access = d.InternetEnabled, spent = d.QuotaExceeded, monthly = d.MonthlyUsageText,
-                quota = d.QuotaText, down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText }).ToArray(),
+                quota = d.QuotaText, d.QuotaPercent, down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText }).ToArray(),
             global = full.Select(r => new {r.Id,r.Domain,enabled=r.IsEnabled}).ToArray(),
-            policies = _engineSettings.SiteRules.Select(r => new {
-                r.Id, r.Domain, r.Enabled, r.Clients, r.Days, r.Start, r.End, r.Limited, r.Down, r.Up,
+            policies = _engineSettings.SiteRules.Where(r => !r.Limited).Select(r => new {
+                r.Id, r.Domain, r.Enabled, r.Clients, r.Days, r.Start, r.End,
                 inWindow = r.Active(now),
                 full = full.Any(f => f.IsEnabled && NetworkPolicy.MatchesSite(f.Domain,r.Domain)),
                 paused = RuleTab(r) == 2 ? r.Clients.Where(m => !_engineSettings.DeviceBlocksEnabled(m)).ToArray() : Array.Empty<string>()

@@ -1,4 +1,4 @@
-# RoutePilot 1.0.33
+# RoutePilot 1.0.34
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -89,7 +89,9 @@ Enabled full blocks apply continuously while filtering is active. Scheduled rule
 
 Device blocks → choose a device → Edit opens its rules. The group switch pauses that device’s private block list and preserves its individual switches. Devices has separate Overview, Quota and Bandwidth pages, all sharing the selected client.
 
-Site speeds are approximate Mbps per client, independently for download and upload. Zero leaves that direction uncapped. Server addresses share a per-device budget for the rule. Windows forwarding filters drop packets in short intervals, so bursts and retransmissions are possible. The monitor uses public DNS results, observed DNS, visible TLS names and supported nDPI names. Devices need a known, unambiguous current IP mapped to their MAC. Address changes, cached responses, encryption, private relays and VPNs may delay or defeat matching. Shared hosting can affect other sites. Verify with two approved devices and an unrelated site. Local DNS refusals require using RoutePilot as the resolver.
+The quota percentage uses the current quota cycle. Green is below 50%, orange starts at 50% and red at 80%. Existing site speed rules are ignored.
+
+The monitor uses public DNS results, observed DNS, visible TLS names and supported nDPI names. Devices need a known, unambiguous current IP mapped to their MAC. Address changes, cached responses, encryption, private relays and VPNs may delay or defeat matching. Shared hosting can affect other sites. Verify with two approved devices and an unrelated site. Local DNS refusals require using RoutePilot as the resolver.
 
 ## Optional LAN dashboard
 

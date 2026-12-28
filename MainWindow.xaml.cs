@@ -158,7 +158,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        DevicePicker.ItemsSource = _allDevices;
+        DevicePicker.ItemsSource = CreateDeviceView(_allDevices, item =>
+            ((DeviceRow)item).MatchesSearch(DevicePickerSearch.Text.Trim()));
         LoadUpdatePreferences();
         Title = $"RoutePilot v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         UpdateCurrentVersionText.Message = $"Installed version: {CurrentAppVersion()}";
@@ -1326,6 +1327,7 @@ public partial class MainWindow : Window
                     CanControlInternet = _trafficMonitor?.IsRunning == true,
                     QuotaExceeded = snapshot.QuotaExceeded,
                     QuotaText = FormatQuota(snapshot),
+                    QuotaPercent = snapshot.QuotaPercent,
                     DownloadLimitMbps = snapshot.DownloadLimitMbps,
                     UploadLimitMbps = snapshot.UploadLimitMbps
                 });
@@ -1978,6 +1980,7 @@ public partial class MainWindow : Window
         var view = new ListCollectionView(rows);
         view.SortDescriptions.Add(new(nameof(DeviceRow.IsUnknown), ListSortDirection.Ascending));
         view.SortDescriptions.Add(new(nameof(DeviceRow.DeviceType), ListSortDirection.Ascending));
+        view.SortDescriptions.Add(new(nameof(DeviceRow.MacAddress), ListSortDirection.Ascending));
         view.IsLiveSorting = true;
         if (filter != null)
         {
@@ -2012,13 +2015,7 @@ public partial class MainWindow : Window
     {
         if (item is not DeviceRow device) return false;
         var search = DeviceSearchBox?.Text?.Trim() ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(search) &&
-            !(device.DeviceType.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-              device.IpAddress.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-              device.MacAddress.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-              device.DetectedName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-              device.UserAlias.Contains(search, StringComparison.OrdinalIgnoreCase)))
-            return false;
+        if (!device.MatchesSearch(search)) return false;
 
         var filter = (DeviceFilterComboBox?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All devices";
         return filter switch
@@ -2058,6 +2055,7 @@ public partial class MainWindow : Window
             saved.DownloadTotalText = FormatUsage(snapshot.LifetimeReceivedBytes);
             saved.UploadTotalText = FormatUsage(snapshot.LifetimeSentBytes);
             saved.SpeedText = online && meterOn ? FormatSpeed(snapshot.DownloadKbps, snapshot.UploadKbps) : "—";
+            saved.QuotaPercent = snapshot.QuotaPercent;
             saved.QuotaText = FormatQuotaForDevice(snapshot, saved.MacAddress);
             saved.QuotaExceeded = snapshot.QuotaExceeded;
             saved.InternetEnabled = snapshot.InternetEnabled && !snapshot.QuotaExceeded;
@@ -3276,6 +3274,7 @@ public partial class MainWindow : Window
                 row.SpeedHistory.Add(snapshot.DownloadKbps + snapshot.UploadKbps);
                 while (row.SpeedHistory.Count > 30) row.SpeedHistory.RemoveAt(0);
             }
+            row.QuotaPercent = snapshot.QuotaPercent;
             row.QuotaText = _devices.Contains(row) ? FormatQuota(snapshot) : FormatQuotaForDevice(snapshot, row.MacAddress);
             row.DownloadLimitMbps = snapshot.DownloadLimitMbps;
             row.UploadLimitMbps = snapshot.UploadLimitMbps;

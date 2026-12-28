@@ -11,7 +11,12 @@ namespace HotspotManager;
 
 public partial class MainWindow
 {
-    private sealed record ClientChoice(string Mac, string Label);
+    private sealed class ClientChoice(DeviceRow device)
+    {
+        public DeviceRow Device { get; } = device;
+        public bool Chosen { get; set; }
+    }
+    private List<ClientChoice> _scheduleClients = [];
     private sealed record PolicyRow(Guid Id, string Domain, string Details, string Status, string FullBlock, bool Blocking, bool Inactive, string ToggleLabel, bool FullDisabled);
     private sealed record GroupRow(string Mac, string Name, string Ip, int Count, bool Enabled);
     private string? _policyMac;
@@ -20,7 +25,7 @@ public partial class MainWindow
     private Dictionary<string,IPAddress[]> _siteAddresses = new();
     private int _policyVersion;
     private static string T(string en,string ar) => UiLanguage.Current.Arabic ? ar : en;
-    private static int RuleTab(SiteRule r) => r.Limited ? 3 : r.Days != 0 ? 1 : 2;
+    private static int RuleTab(SiteRule r) => r.Limited ? -1 : r.Days != 0 ? 1 : 2;
     private static Visibility VisibleIf(bool test) => test ? Visibility.Visible : Visibility.Collapsed;
     private void PolicyTabChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -38,19 +43,41 @@ public partial class MainWindow
         PolicyEditor.Visibility = VisibleIf(tab > 0 && !groups);
         DeviceRuleHeading.Visibility = VisibleIf(tab == 2 && !groups);
         ScheduleFields.Visibility = VisibleIf(tab == 1);
-        SpeedFields.Visibility = VisibleIf(tab == 3);
+        PolicyEditor.ScrollToTop();
+        RuleDetailsColumn.Visibility = VisibleIf(tab == 1);
         ScopeFields.Visibility = VisibleIf(tab != 2);
         if (tab > 0) FillPolicy(null);
     }
 
     private void PolicyScopeChanged(object sender, RoutedEventArgs e) =>
-        PolicyClients.Visibility = VisibleIf(EveryClient.IsChecked != true);
+        SchedulePicker.Visibility = VisibleIf(EveryClient.IsChecked != true);
+
+    private void DevicePickerSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (DevicePicker?.ItemsSource is System.Windows.Data.ListCollectionView view) view.Refresh();
+    }
+
+    private void FilterScheduleClients(object sender, TextChangedEventArgs e)
+    {
+        if (PolicyClients == null) return;
+        string term = ScheduleSearch.Text.Trim();
+        PolicyClients.ItemsSource = _scheduleClients.Where(c => c.Device.MatchesSearch(term)).ToList();
+    }
+
+    private void SelectAllDays(object sender, RoutedEventArgs e)
+    {
+        foreach (var day in PolicyDays.Children.OfType<CheckBox>()) day.IsChecked = AllDays.IsChecked;
+    }
+
+    private void SyncDays(object sender, RoutedEventArgs e) =>
+        AllDays.IsChecked = PolicyDays.Children.OfType<CheckBox>().All(day => day.IsChecked == true);
 
     private void AddDeviceGroup(object sender, SelectionChangedEventArgs e)
     {
         if (DevicePicker.SelectedItem is not DeviceRow device) return;
         _engineSettings.DeviceBlockGroups.TryAdd(device.MacAddress, true);
         DevicePicker.SelectedIndex = -1;
+        DevicePickerSearch.Clear();
         SaveEngineSettings();
         ShowPolicies();
     }
@@ -81,15 +108,14 @@ public partial class MainWindow
         PolicyNote.Text = "";
         PolicyDomain.Text = rule?.Domain ?? "";
         EveryClient.IsChecked = PolicyTabs.SelectedIndex != 2 && (rule?.Clients.Length ?? 0) == 0;
-        PolicyClients.ItemsSource = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType)
-            .Select(d => new ClientChoice(d.MacAddress,$"{d.DeviceType}   ·   {d.MacAddress}   ·   {d.IpAddress}")).ToList();
-        foreach (ClientChoice item in PolicyClients.Items)
-            if (rule?.Clients.Contains(item.Mac) == true) PolicyClients.SelectedItems.Add(item);
+        ScheduleSearch.Clear();
+        _scheduleClients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress)
+            .Select(d => new ClientChoice(d) { Chosen = rule?.AppliesTo(d.MacAddress) == true && rule.Clients.Length > 0 }).ToList();
+        PolicyClients.ItemsSource = _scheduleClients;
+        AllDays.IsChecked = (rule?.Days ?? 127) == 127;
         for (int i=0;i<7;i++) ((CheckBox)PolicyDays.Children[i]).IsChecked = ((rule?.Days ?? 127) & (1<<i)) != 0;
         PolicyStart.Text = TimeSpan.FromMinutes(rule?.Start ?? 480).ToString(@"hh\:mm");
         PolicyEnd.Text = TimeSpan.FromMinutes(rule?.End ?? 960).ToString(@"hh\:mm");
-        PolicyDown.Text = (rule?.Down ?? 2).ToString(CultureInfo.InvariantCulture);
-        PolicyUp.Text = (rule?.Up ?? 0).ToString(CultureInfo.InvariantCulture);
         PolicyScopeChanged(this,new());
         ShowPolicies();
     }
@@ -110,7 +136,7 @@ public partial class MainWindow
                         var device = _allDevices.FirstOrDefault(d => d.MacAddress == mac);
                         return new GroupRow(mac, device?.DeviceType ?? "—", device?.IpAddress ?? "—",
                             deviceRules.Count(r => r.AppliesTo(mac)), _engineSettings.DeviceBlocksEnabled(mac));
-                    }).OrderBy(g => g.Name).ThenBy(g => g.Mac).ToList();
+                    }).OrderBy(g => DeviceRow.UnknownName(g.Name)).ThenBy(g => g.Name).ThenBy(g => g.Mac).ToList();
                 if (DeviceGroupList.ItemsSource is not List<GroupRow> previous || !previous.SequenceEqual(groups))
                     DeviceGroupList.ItemsSource = groups;
                 return;
@@ -123,20 +149,19 @@ public partial class MainWindow
         {
             var who = r.Clients.Length == 0 ? T("All devices","كل الأجهزة") :
                 string.Join(", ",r.Clients.Select(mac => _allDevices.FirstOrDefault(d => d.MacAddress == mac && !d.IsUnknown)?.DeviceType ?? mac));
-            var days = string.Join(" ",Enumerable.Range(0,7).Where(i => (r.Days & 1<<i) != 0).Select(i => UiLanguage.Current["RPDay"+i]));
+            var days = r.Days == 127 ? UiLanguage.Current["RPAllDays"] : string.Join(" ",Enumerable.Range(0,7).Where(i => (r.Days & 1<<i) != 0).Select(i => UiLanguage.Current["RPDay"+i]));
             var hours = r.Days == 0 ? "" : $" · {days} {r.Start/60:00}:{r.Start%60:00} – {r.End/60:00}:{r.End%60:00}";
-            var speed = r.Limited ? $" · ↓ {r.Down} ↑ {r.Up} Mbps" : "";
             var disabled = !r.Enabled || tab == 2 && !_engineSettings.DeviceBlocksEnabled(_policyMac!);
             var inactive = disabled || !_engineSettings.WebsiteFiltersEnabled || !r.Active(now);
             var status = disabled ? T("Disabled","معطّلة") : !_engineSettings.WebsiteFiltersEnabled ? T("Paused","متوقفة") :
                 !r.Active(now) ? T("Outside hours","خارج الموعد") :
-                r.Limited ? T("Rate limited","السرعة محدّدة") : T("Blocked","محظور");
+                T("Blocked","محظور");
             var members = fullRules.Where(f => NetworkPolicy.MatchesSite(f.Domain, r.Domain)).ToArray();
             var membership = members.Length == 0 ? "" : UiLanguage.Current["RPGlobal"];
             bool fullDisabled = members.Length > 0 && !members.Any(f => f.IsEnabled);
             if (fullDisabled) membership += " · " + UiLanguage.Current["RPDisabled"];
-            return new PolicyRow(r.Id,r.Domain,$"{who}{hours}{speed}",status,
-                membership, !r.Limited && !inactive, inactive,
+            return new PolicyRow(r.Id,r.Domain,$"{who}{hours}",status,
+                membership, !inactive, inactive,
                 UiLanguage.Display(r.Enabled ? "Disable" : "Enable"), fullDisabled);
         }).ToList();
     }
@@ -186,11 +211,10 @@ public partial class MainWindow
             int tab = PolicyTabs.SelectedIndex;
             var domain = NormalizeWebsiteDomain(PolicyDomain.Text);
             string[] clients = tab == 2 && _policyMac != null ? [_policyMac] : EveryClient.IsChecked == true ? [] :
-                PolicyClients.SelectedItems.Cast<ClientChoice>().Select(c => c.Mac).ToArray();
+                _scheduleClients.Where(c => c.Chosen).Select(c => c.Device.MacAddress).ToArray();
             if (domain != "*" && EveryClient.IsChecked != true && clients.Length == 0)
                 throw new ArgumentException(T("Select at least one device.","اختَر جهازًا واحدًا على الأقل."));
             int days = 0, start = 0, end = 0;
-            decimal down = 0, up = 0;
             if (tab == 1)
             {
                 for (int i=0;i<7;i++) if (((CheckBox)PolicyDays.Children[i]).IsChecked == true) days |= 1<<i;
@@ -200,13 +224,11 @@ public partial class MainWindow
                 start = a.Hour * 60 + a.Minute;
                 end = b.Hour * 60 + b.Minute;
             }
-            if (tab == 3 && (!NetworkPolicy.TryRate(PolicyDown.Text,out down) || !NetworkPolicy.TryRate(PolicyUp.Text,out up) || down+up == 0))
-                throw new ArgumentException(T("Use 0.01–10000 Mbps in at least one direction.","أدخل سرعة من 0.01 إلى 10000 في اتجاه واحد على الأقل."));
             var old = _engineSettings.SiteRules.FirstOrDefault(r => r.Id == _editingRule);
             if (tab == 2 && _engineSettings.SiteRules.Any(r => RuleTab(r) == 2 && r.Id != old?.Id && r.Domain == domain && r.AppliesTo(_policyMac!)))
                 throw new ArgumentException(T("This device already has a rule for this domain.","توجد قاعدة لهذا النطاق على هذا الجهاز بالفعل."));
             if (old != null) old = DetachDeviceRule(old);
-            StorePolicy(new(old?.Id ?? Guid.NewGuid(),domain,clients,days,start,end,(double)down,(double)up,old?.Enabled ?? true));
+            StorePolicy(new(old?.Id ?? Guid.NewGuid(),domain,clients,days,start,end,0,0,old?.Enabled ?? true));
             PolicyNote.Text = domain != "*" && _databaseReady && _database.GetWebsiteBlockRules().Any(r => r.IsEnabled && NetworkPolicy.MatchesSite(r.Domain, domain))
                 ? T("Saved. Disable the full block for this site to narrow its scope.","تم الحفظ. عطّل الحظر الكلي لهذا الموقع لتخصيص النطاق.")
                 : T("Saved","تم الحفظ");
@@ -216,7 +238,7 @@ public partial class MainWindow
 
     private void TickPolicies()
     {
-        if (_engineSettings.SiteRules.Count == 0)
+        if (!_engineSettings.SiteRules.Any(r => !r.Limited))
         {
             PolicyHealth.Text = "";
             return;

@@ -13,7 +13,7 @@ article,form,details,.panel{background:#fffefa;border:1px solid #d6e5dc;border-r
 h1,h2,p{margin:0 0 12px}h1{font-size:24px}h2{font-size:18px}
 input,button,select{font:inherit;border:1px solid #c6dbd1;border-radius:11px;padding:8px 13px;max-width:100%;background:white;color:inherit}
 button{border:0;color:white;background:#185954;font-weight:600;cursor:pointer}button:hover{filter:brightness(.9)}
-button:disabled{opacity:.5;cursor:default}.soft,nav button{background:#dbece4;color:#184441}.red{background:#ae445a}.blocked{color:#ae445a}.disabled{color:#49765d}.green{background:#49765d}
+button:disabled{opacity:.5;cursor:default}.soft,nav button{background:#dbece4;color:#184441}.red{background:#ae445a}.blocked{color:#ae445a}.disabled{color:#49765d}.green{background:#49765d}.medium{color:#b65b16}#choices[hidden],#choices label[hidden]{display:none}#deviceSearch{direction:inherit}
 nav button[aria-selected=true]{background:#164d49;color:white}nav{margin:22px 0}label{display:grid;gap:5px;margin:8px 0;min-width:0}
 input{direction:ltr;width:100%}input[type=checkbox]{width:auto;accent-color:#165954}
 small,.muted{color:#506b68}small,bdi{overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}
@@ -44,11 +44,10 @@ small,.muted{color:#506b68}small,bdi{overflow-wrap:anywhere}summary{cursor:point
 <section id="sites" hidden>
 <div class="row between"><h2>فلاتر المواقع</h2><button id="master"></button></div>
 <form id="add">
-<div class="row"><select id="kind" aria-label="نوع القاعدة"><option value="global">الحظر الكلي</option><option value="schedule">جدولة الحظر</option><option value="device">حظر لأجهزة محددة</option><option value="speed">سرعة المواقع</option></select>
+<div class="row"><select id="kind" aria-label="نوع القاعدة"><option value="global">الحظر الكلي</option><option value="schedule">جدولة الحظر</option><option value="device">حظر لأجهزة محددة</option></select>
 <label style="flex:1;min-width:170px"><input id="domain" placeholder="example.com" aria-label="النطاق" required></label></div>
-<div id="scope" hidden><p>اختر الأجهزة. ترك الاختيار فارغًا يطبّق الجدولة أو السرعة على الجميع.</p><div class="row" id="choices"></div></div>
-<div id="hours" hidden><div class="row" id="days"></div><div class="row"><label>من<input type="time" id="start" value="08:00"></label><label>إلى<input type="time" id="end" value="16:00"></label>بتوقيت الكمبيوتر</div></div>
-<div id="rates" class="row" hidden><label>تنزيل Mbps<input id="down" type="number" min="0" step=".01" value="2"></label><label>رفع Mbps<input id="up" type="number" min="0" step=".01" value="0"></label></div>
+<div id="scope" hidden><p>اختر الأجهزة. تُطبّق الجدولة على الجميع عند ترك الاختيار فارغًا.</p><input type="search" id="deviceSearch" dir="auto" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث عن جهاز"><div class="row" id="choices"></div></div>
+<div id="hours" hidden><label class="row"><input type="checkbox" id="allDays" checked>كل الأيام</label><div class="row" id="days"></div><div class="row"><label>من<input type="time" id="start" value="08:00"></label><label>إلى<input type="time" id="end" value="16:00"></label>بتوقيت الكمبيوتر</div></div>
 <button>إضافة قاعدة</button></form><div id="rules"></div></section>
 <section id="history" hidden></section><section id="usage" hidden></section>
 </section>
@@ -65,6 +64,14 @@ function check(parent,text,value,selected=false){
  const label=node(parent,'label','','row'),box=node(label,'input','');box.type='checkbox';box.value=value;box.checked=selected;node(label,'bdi',text)
 }
 dayNames.forEach((d,i)=>check($('days'),d,1<<i,true));
+const dayBoxes=Array.from($('days').querySelectorAll('input'));
+$('allDays').onchange=()=>dayBoxes.forEach(box=>box.checked=$('allDays').checked);
+$('days').onchange=()=>$('allDays').checked=dayBoxes.every(box=>box.checked);
+function filterChoices(){
+ const term=$('deviceSearch').value.trim().toLowerCase();
+ for(const label of $('choices').children)label.hidden=!label.textContent.toLowerCase().includes(term);
+}
+$('deviceSearch').oninput=filterChoices;
 function loginView(on){$('login').hidden=on;$('app').hidden=$('tools').hidden=!on;if(!on){token='';state=null;$('pass').value=''}}
 async function post(path,data){
  const response=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)});
@@ -109,12 +116,13 @@ function render(){
  toggle($('master'),s.master);$('master').onclick=()=>send({action:'master',enabled:!s.master});
  const picked=new Set(Array.from($('choices').querySelectorAll('input:checked'),el=>el.value));
  for(const id of ['devices' ,'choices','rules','history','usage'])$(id).replaceChildren();
- for(const c of s.clients.sort((a,b)=>Number(b.online)-Number(a.online)||a.name.localeCompare(b.name))){
-  check($('choices'),c.name+' · '+c.mac,c.mac,picked.has(c.mac));
+ for(const c of s.clients){
+  check($('choices'),c.name+' · '+c.ip+' · '+c.mac,c.mac,picked.has(c.mac));
   const card=node($('devices'),'article',''),top=node(card,'div','','row between');
   node(top,'bdi',c.name);node(top,'small',c.online?'متصل':'غير متصل',c.online?'pill':'');
   node(card,'small',c.ip+' · '+c.mac).dir='ltr';
   node(card,'p','الشهر · '+c.monthly+'  /  '+c.quota);
+  if(c.quotaPercent!=null)node(card,'bdi','استهلاك الحصة '+c.quotaPercent+'%',c.quotaPercent>=80?'blocked':c.quotaPercent>=50?'medium':'disabled');
   node(card,'p',c.speed,'muted').dir='ltr';
   const access=button(card,'',()=>send({action:'access',mac:c.mac,enabled:!c.access}));
   toggle(access,c.access);access.textContent+=' الإنترنت';
@@ -129,20 +137,20 @@ function render(){
   for(const [v,t] of Object.entries({Session:'الجلسة',Daily:'يومي',Weekly:'أسبوعي',Monthly:'شهري'}))node(cycle,'option',t).value=v;
   button(panel,'حفظ الحصة',()=>send({action:'quota',mac:c.mac,value:Number(q.value),period:cycle.value}))
  }
+ filterChoices();
  const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
  for(const r of [...s.global,...s.policies]){
   const card=node($('rules'),'article','','row between'),info=node(card,'div','');
   const paused=r.paused||[];
   const off=!r.enabled||!s.master||r.inWindow===false||(paused.length>0&&paused.length===r.clients.length);
-  const color=off?'disabled':r.limited?'':'blocked';
+  const color=off?'disabled':'blocked';
   node(info,'bdi',r.domain,color);
   node(info,'strong',!r.enabled?' · معطّلة':!s.master?' · متوقفة':r.inWindow===false?' · خارج الموعد':
-       off?' · معطّلة':r.limited?' · سرعة محددة':' · محظور',color);
+       off?' · معطّلة':' · محظور',color);
   if(r.full)node(info,'div','الحظر الكلي','blocked');
   if(paused.length)node(info,'small','قواعد الجهاز متوقفة على '+paused.join(' · '),'disabled');
   node(info,'p',r.clients?.length?r.clients.join(' · '):'كل الأجهزة','muted');
   if(r.days)node(info,'small',dayNames.filter((_,i)=>r.days&(1<<i)).join('، ')+' '+clock(r.start)+' – '+clock(r.end));
-  if(r.limited)node(info,'small','↓ '+r.down+' ↑ '+r.up+' Mbps');
   const controls=node(card,'div','','row');
   button(controls,'حذف',()=>{if(confirm('حذف القاعدة؟ '+r.domain))send(r.clients?{action:'remove',rule:r.id}:{action:'remove',id:r.id})},'soft');
   toggle(button(controls,'',()=>send(r.clients?{action:'switch',rule:r.id,enabled:!r.enabled}:{action:'global',id:r.id,enabled:!r.enabled})),r.enabled)
@@ -161,7 +169,7 @@ function render(){
  if(!s.visits.length)node($('history'),'p','لا توجد زيارات مسجلة.')
 }
 $('kind').onchange=()=>{
- const k=$('kind').value;$('scope').hidden=k==='global';$('hours').hidden=k!=='schedule';$('rates').hidden=k!=='speed'
+ const k=$('kind').value;$('scope').hidden=k==='global';$('hours').hidden=k!=='schedule'
 };
 $('add').onsubmit=e=>{
  e.preventDefault();const kind=$('kind').value,domain=$('domain').value;
@@ -169,8 +177,8 @@ $('add').onsubmit=e=>{
  const clients=selected('choices'),minutes=id=>$(id).valueAsNumber/60000;
  if(kind==='global')return send({action:'global',domain});
  const data={action:'add',domain,clients};
+ if(kind==='schedule'&&!selected('days').length){$('alert').textContent='اختر يومًا واحدًا على الأقل.';return}
  if(kind==='schedule')Object.assign(data,{days:selected('days').reduce((n,d)=>n+Number(d),0),start:minutes('start'),end:minutes('end')});
- if(kind==='speed')Object.assign(data,{down:$('down').value,up:$('up').value});
  send(data)
 }
 </script>

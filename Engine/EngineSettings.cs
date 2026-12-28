@@ -28,9 +28,9 @@ public sealed class EngineSettings
     {
         if (!WebsiteFiltersEnabled) return [];
         var result = new List<SiteRule>();
-        foreach (var rule in SiteRules.Where(r => r.Domain != "*" && r.Active(now)))
+        foreach (var rule in SiteRules.Where(r => !r.Limited && r.Domain != "*" && r.Active(now)))
         {
-            if (rule.Days != 0 || rule.Limited || rule.Clients.Length == 0)
+            if (rule.Days != 0 || rule.Clients.Length == 0)
                 result.Add(rule);
             else
             {

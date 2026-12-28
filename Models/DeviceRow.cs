@@ -53,6 +53,32 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public bool QuotaExceeded { get => _quotaExceeded; set => Set(ref _quotaExceeded, value); }
     private string _quotaText = "Not set";
     public string QuotaText { get => _quotaText; set => Set(ref _quotaText, value); }
+    private int? _quotaPercent;
+    public int? QuotaPercent
+    {
+        get => _quotaPercent;
+        set
+        {
+            if (value == _quotaPercent) return;
+            Set(ref _quotaPercent, value);
+            PropertyChanged?.Invoke(this, new(nameof(QuotaBand)));
+        }
+    }
+    public string QuotaBand => QuotaPercent switch
+    {
+        null => "None",
+        >= 80 => "High",
+        >= 50 => "Medium",
+        _ => "Low"
+    };
+
+    public bool MatchesSearch(string term) => term.Length == 0 ||
+        DeviceType.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+        IpAddress.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+        MacAddress.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+        DetectedName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+        UserAlias.Contains(term, StringComparison.OrdinalIgnoreCase);
+
     private double _downloadLimitMbps;
     public double DownloadLimitMbps { get => _downloadLimitMbps; set => Set(ref _downloadLimitMbps, value); }
     private double _uploadLimitMbps;
@@ -62,7 +88,10 @@ public sealed class DeviceRow : INotifyPropertyChanged
         : $"↓ {(DownloadLimitMbps <= 0 ? "∞" : DownloadLimitMbps.ToString("0.##", CultureInfo.CurrentCulture) + " Mbps")} / ↑ {(UploadLimitMbps <= 0 ? "∞" : UploadLimitMbps.ToString("0.##", CultureInfo.CurrentCulture) + " Mbps")}";
 
     public bool CanToggleInternet => CanControlInternet && !QuotaExceeded;
-    public bool IsUnknown => string.IsNullOrWhiteSpace(DeviceType) || DeviceType.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
+    public bool IsUnknown => UnknownName(DeviceType);
+    public static bool UnknownName(string name) => string.IsNullOrWhiteSpace(name) || name == "—" ||
+        name.Trim().Equals("Unknown", StringComparison.OrdinalIgnoreCase) ||
+        name.Trim().Equals("Unknown device", StringComparison.OrdinalIgnoreCase);
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string name = "")
@@ -104,6 +133,7 @@ public sealed class DeviceRow : INotifyPropertyChanged
         CanControlInternet = source.CanControlInternet;
         QuotaExceeded = source.QuotaExceeded;
         QuotaText = source.QuotaText;
+        QuotaPercent = source.QuotaPercent;
         DownloadLimitMbps = source.DownloadLimitMbps;
         UploadLimitMbps = source.UploadLimitMbps;
     }

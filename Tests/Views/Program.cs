@@ -436,15 +436,15 @@ internal static class ViewChecks
                 if (pages[i] == "WebsiteBlocking")
                 {
                     var policyTabs = (TabControl)window.FindName("PolicyTabs");
-                    if (policyTabs.Items.Count != 4) throw new Exception("Expected four rule scopes");
-                    foreach (int index in new[] {1,2,3,0})
+                    if (policyTabs.Items.Count != 3) throw new Exception("Expected three rule scopes");
+                    foreach (int index in new[] {1,2,0})
                     {
                         policyTabs.SelectedIndex = index;
                         window.UpdateLayout();
                         if (((FrameworkElement)window.FindName("GlobalRules")).IsVisible != (index == 0) ||
-                            ((FrameworkElement)window.FindName("PolicyDomain")).IsVisible != (index == 1 || index == 3) ||
+                            ((FrameworkElement)window.FindName("PolicyDomain")).IsVisible != (index == 1) ||
                             ((FrameworkElement)window.FindName("DeviceGroups")).IsVisible != (index == 2) ||
-                            ((FrameworkElement)window.FindName("SpeedFields")).IsVisible != (index == 3))
+                            ((FrameworkElement)window.FindName("AllDays")).IsVisible != (index == 1))
                             throw new Exception("Incorrect policy tab " + index);
                     }
                 }
@@ -504,6 +504,16 @@ internal static class ViewChecks
             new() { MacAddress = "02:00:00:00:00:02", DeviceType = "Zed" },
             new() { MacAddress = "02:00:00:00:00:03", DeviceType = "Ahmed", MonthlyBytes = used }
         } });
+        var quotaSample = new DeviceTrafficSnapshot { QuotaEnabled = true, QuotaBytes = 1000 };
+        var quotaDevice = new DeviceRow();
+        foreach (var (used, expected, band) in new[] { (499, 49, "Low"), (500, 50, "Medium"), (800, 80, "High"), (1001, 100, "High") })
+        {
+            quotaSample.QuotaUsedBytes = used;
+            quotaDevice.UpdateFrom(new DeviceRow { QuotaPercent = quotaSample.QuotaPercent });
+            if (quotaDevice.QuotaPercent != expected || quotaDevice.QuotaBand != band) throw new Exception("Quota display boundary");
+        }
+        quotaSample.QuotaEnabled = false;
+        if (quotaSample.QuotaPercent != null) throw new Exception("Disabled quota should not display a percentage");
         Scan(1);
         var first = (DeviceRow)devices.Items[0];
         if (first.DeviceType != "Ahmed" || !((DeviceRow)devices.Items[2]).IsUnknown)
@@ -523,6 +533,11 @@ internal static class ViewChecks
         nav.SelectedIndex = 4;
         ((TabControl)window.FindName("PolicyTabs")).SelectedIndex = 2;
         var picker = (ComboBox)window.FindName("DevicePicker");
+        var findDevice = (TextBox)window.FindName("DevicePickerSearch");
+        if (picker.Items[0] != first || !((DeviceRow)picker.Items[2]).IsUnknown)
+            throw new Exception("Device picker must sort named clients first");
+        findDevice.Text = "ahM";
+        if (picker.Items.Count != 1 || picker.Items[0] != first) throw new Exception("Device search");
         picker.SelectedItem = first;
         var groups = (DataGrid)window.FindName("DeviceGroupList");
         var policyGrid = (DataGrid)window.FindName("PolicyList");
@@ -562,6 +577,21 @@ internal static class ViewChecks
         ClickRow(groups, DeviceGroup(), 1);
         if (!DisabledSite()) throw new Exception("Resuming device rules lost an individual preference");
         ClickRow(policyGrid, DeviceSite(), 2);
+        scopes.SelectedIndex = 0;
+        nav.SelectedIndex = 2;
+        nav.SelectedIndex = 4;
+        scopes.SelectedIndex = 1;
+        var allDays = (CheckBox)window.FindName("AllDays");
+        var days = ((WrapPanel)window.FindName("PolicyDays")).Children.Cast<CheckBox>().ToArray();
+        foreach (bool select in new[] { false, true })
+        {
+            allDays.IsChecked = select;
+            allDays.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (days.Length != 7 || days.Any(d => d.IsChecked != select)) throw new Exception("All days selection");
+        }
+        days[0].IsChecked = false;
+        days[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (allDays.IsChecked != false) throw new Exception("Day selection sync");
         scopes.SelectedIndex = 0;
         nav.SelectedIndex = 2;
         Console.WriteLine("Device selection, scoped editor, group resume and rule actions passed");

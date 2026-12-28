@@ -26,6 +26,10 @@ public sealed class DeviceTrafficSnapshot
 
     public long SessionTotalBytes => SaturatingAdd(SessionReceivedBytes, SessionSentBytes);
     public long LifetimeTotalBytes => SaturatingAdd(LifetimeReceivedBytes, LifetimeSentBytes);
+    public int? QuotaPercent => !QuotaEnabled || QuotaBytes <= 0
+        ? null
+        : (int)(100m * Math.Clamp(QuotaUsedBytes, 0L, QuotaBytes) / QuotaBytes);
+
     public bool QuotaExceeded => QuotaEnabled && QuotaBytes > 0 && QuotaUsedBytes >= QuotaBytes;
 
     private static long SaturatingAdd(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;

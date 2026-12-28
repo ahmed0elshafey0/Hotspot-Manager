@@ -202,7 +202,7 @@ public partial class MainWindow : Window
             }
             if (legacyWindows.Length > 0) SaveEngineSettings();
             var activeRules = _engineSettings.ActiveSiteRules(DateTime.Now);
-            var scoped = RefreshPoliciesAsync(activeRules.Where(r => r.Clients.Length > 0 || r.Limited).ToArray(), token);
+            var scoped = RefreshPoliciesAsync(activeRules.Where(r => r.Clients.Length > 0).ToArray(), token);
             var domains = _engineSettings.GlobalDomains(rules.Where(r => r.IsEnabled).Select(r => r.Domain), activeRules);
             var now = DateTime.UtcNow;
             _trafficMonitor?.ConfigureFilters(_engineSettings, domains.ToArray(), _icsSourceAdapterId ?? _selectedAdapter?.Id ??
