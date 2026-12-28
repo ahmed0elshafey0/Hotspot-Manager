@@ -36,6 +36,8 @@ public partial class MainWindow : Window
 {
     private async void WebsiteFiltersToggle_Click(object sender, RoutedEventArgs e)
     {
+        if (sender == AdultSitesToggle && AdultSitesToggle.IsChecked == true)
+            WebsiteFiltersToggle.IsChecked = true;
         _engineSettings.WebsiteFiltersEnabled = WebsiteFiltersToggle.IsChecked == true;
         if (sender == LocalDnsToggle && LocalDnsToggle.IsChecked != true)
             AdultSitesToggle.IsChecked = QuicToggle.IsChecked = SecureDnsToggle.IsChecked = false;

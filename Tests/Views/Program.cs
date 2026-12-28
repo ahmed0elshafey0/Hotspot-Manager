@@ -337,7 +337,10 @@ internal static class ViewChecks
         bool HasToast(string title) => window.OwnedWindows.Cast<Window>().Any(toast => toast.Title == title);
         var adult = (ToggleButton)window.FindName("AdultSitesToggle");
         var dnsToggle = (ToggleButton)window.FindName("LocalDnsToggle");
+        SetSwitch(master, false);
         SetSwitch(adult, true);
+        if (master.IsChecked != true || adult.Parent is not WrapPanel panel || panel.Children[panel.Children.Count - 1] != adult)
+            throw new InvalidOperationException("Adult filter must be last and enable filtering");
         if (dnsToggle.IsChecked != true || !System.Text.Json.JsonSerializer.Deserialize<EngineSettings>(File.ReadAllText(localePath))!.BlockAdultSites)
             throw new InvalidOperationException("Family DNS must persist and enable Local DNS");
         SetSwitch(dnsToggle, false);

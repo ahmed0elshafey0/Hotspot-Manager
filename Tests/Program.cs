@@ -265,6 +265,10 @@ static byte[] DnsPacket(bool reply)
     if (reply) record.CopyTo(packet, 40 + question.Length);
     return packet;
 }
+var familyList = new FamilyDomains(["# header", "restricted.example", "com", "bad name.example"]);
+Check(familyList.Count == 1 && familyList.Matches("WWW.restricted.EXAMPLE.") &&
+    !familyList.Matches("notrestricted.example") && !familyList.Matches("restricted.example.org"),
+    "Local family matching requires a complete domain boundary");
 var tracker = new AppDnsTracker();
 tracker.SetResolvers([]);
 var replyPacket = DnsPacket(true);

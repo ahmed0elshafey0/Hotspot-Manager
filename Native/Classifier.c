@@ -47,6 +47,16 @@ static const char *classify_udp(struct ndpi_detection_module_struct *ctx, const 
                 (unsigned)strlen(flow->host_server_name), &match));
         }
     }
+    // Bound and validate the optional domain before writing a single line to the private pipe.
+    static char domain[260];
+    if (!strcmp(answer, "other") && flow->host_server_name[0]) {
+        const char *name = (const char *)flow->host_server_name;
+        size_t len = strlen(name);
+        if (len <= 253 && len == strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-")) {
+            snprintf(domain, sizeof(domain), "host:%s", name);
+            answer = domain;
+        }
+    }
     ndpi_free_flow(flow);
     return answer;
 }

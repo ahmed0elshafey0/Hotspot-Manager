@@ -1,4 +1,4 @@
-# RoutePilot 1.0.24
+# RoutePilot 1.0.25
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -10,7 +10,9 @@ Per-device packet metering requires Npcap via SharpPcap. Setup checks the Npcap 
 
 Search domains matches any part of a saved domain, ignoring case. Clear restores all rows. Search never changes active policies.
 
-Block adult sites enables Local DNS. With website filters on, manual rules apply first and remaining queries are sent to Cloudflare Families (1.1.1.3 and 1.0.0.3), which also filters malicious domains. Both failures return a DNS error. The normal upstream is restored when the switch or the master filter is off. Any independent filtering on that upstream remains in effect. Local DNS stays available until explicitly stopped. Only devices using the displayed DNS address exclusively are covered. Check the counters and use https://nudity.testcategory.com/ to test. Private DNS, VPNs and cached results can bypass this protection.
+Block adult sites enables the main switch and Local DNS. Packaged builds include HaGeZi’s NSFW domain list as separate GPLv3 data under Family, refreshed with builds when the pinned snapshot changes. Local matching covers visible TLS server names, correlated plain DNS replies from recognized resolvers, and supported QUIC names with nDPI. Matches can temporarily block a shared IP for the observed client and affect unrelated sites. Counts indicate requests, not confirmed drops. Packaged builds require Scripts/Prepare-Filters.ps1 for this data.
+
+For additional protection, configure clients to use the displayed Local DNS address exclusively. Local DNS applies manual and family rules first, then sends remaining queries to Cloudflare Families (1.1.1.3 and 1.0.0.3). Test with https://nudity.testcategory.com/ and a normal page. Encrypted names, VPNs, alternate routes and cached sessions can limit coverage.
 
 ## Interface language
 

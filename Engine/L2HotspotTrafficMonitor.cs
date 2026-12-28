@@ -50,10 +50,17 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private long _helloMatches, _udp443Seen, _dnsMatches;
     private volatile bool _inspectPorts;
     private volatile string[] _appProfiles = [];
+    private bool FamilyActive => _appProfiles.Contains(FamilyDomains.Profile);
+    private long _familyHits;
+    private string? FamilyStatus => !FamilyActive ? null : FamilyDomains.Current.Count == 0
+        ? "Local family list unavailable"
+        : $"Adult domains {FamilyDomains.Current.Count} · Filter requests {Interlocked.Read(ref _familyHits)}";
+
     private string? ActiveProfile(string host)
     {
         foreach (var profile in _appProfiles)
-            if (NetworkPolicy.MatchesAppHost(profile, host)) return profile;
+            if (profile == FamilyDomains.Profile ? FamilyDomains.Current.Matches(host) :
+                NetworkPolicy.MatchesAppHost(profile, host)) return profile;
         return null;
     }
     private volatile string? _appError;
@@ -61,7 +68,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public string AppStatus => !IsRunning ? "" : _appError ?? (_appProfiles.Length == 0 ? "" :
         $"Temporary app filters: {_blocker?.AppBlockCount ?? 0} (client/server pairs, up to 2 minutes)");
     public string AdvancedStatus => !IsRunning ? "" : string.Join("   •   ", new[] {
-        _dnsError ?? _localDns?.Status, _classifier?.Status,
+        FamilyStatus, _dnsError ?? _localDns?.Status, _classifier?.Status,
         _inspectPorts ? $"Session observations: UDP 443 {Interlocked.Read(ref _udp443Seen)} · SNI {Interlocked.Read(ref _helloMatches)} · DNS replies {Interlocked.Read(ref _dnsMatches)}" : null
     }.Where(s => !string.IsNullOrWhiteSpace(s)));
 
@@ -73,6 +80,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         if (!IsRunning || _stopRequested) return;
         bool enabled = settings.WebsiteFiltersEnabled;
         var profiles = enabled ? rules.Select(NetworkPolicy.Profile).Where(p => p.Length > 0).Distinct().ToArray() : [];
+        if (enabled && settings.BlockAdultSites) profiles = [.. profiles, FamilyDomains.Profile];
         _inspectPorts = enabled && (profiles.Length > 0 || settings.ReduceQuicDiscovery || settings.LimitEncryptedDns);
         lock (_websiteAddressesGate)
         {
@@ -83,7 +91,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 CleanupApp();
             }
             if (profiles.Length > 0 && settings.UseNdpi)
-                _classifier ??= new NativeClassifier(ApplyNativeMatch);
+                _classifier ??= new NativeClassifier(ApplyNativeMatch) { FamilyEnabled = () => FamilyActive };
             else
             {
                 _classifier?.Dispose();
@@ -133,7 +141,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             if (!_appProfiles.Contains(profile) || _stopRequested || _classifier != classifier ||
                 !Volatile.Read(ref _activeByMac).TryGetValue(mac, out var runtime) ||
                 !runtime.ClientIps.Contains(client) || ShouldBlock(runtime)) return;
-            try { _blocker?.BlockApp(mac, client, server, profile, Environment.TickCount64); }
+            try
+            {
+                _blocker?.BlockApp(mac, client, server, profile, Environment.TickCount64);
+                if (profile == FamilyDomains.Profile) Interlocked.Increment(ref _familyHits);
+            }
             catch (Exception ex) { _appError = "nDPI filter failed. " + ex.Message; }
         }
     }
@@ -504,6 +516,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                             try
                             {
                                 blocker.BlockApp(sourceMac, pair.Client, pair.Server, profile, Environment.TickCount64);
+                                if (profile == FamilyDomains.Profile) Interlocked.Increment(ref _familyHits);
                                 _appError = null;
                             }
                             catch (Exception ex) { _appError = "Could not apply app filter. " + ex.Message; }
@@ -512,11 +525,31 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 }
             }
 
-            if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient) is { } answer)
+            if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient, FamilyActive) is { } answer)
             {
                 if (ActiveProfile(answer.Host) != null)
                     Interlocked.Increment(ref _dnsMatches);
-                AppResolved?.Invoke(answer.Host, answer.Addresses);
+                if (!sourceIsClient && FamilyActive && FamilyDomains.Current.Matches(answer.Host))
+                {
+                    // Only an answer correlated with this device and its resolver can trigger a block.
+                    lock (_websiteAddressesGate)
+                    {
+                        if (FamilyActive && !_stopRequested && runtime.ClientIps.Contains(answer.Client) &&
+                            _blocker is { } gate)
+                        {
+                            try
+                            {
+                                foreach (var server in answer.Addresses.Where(ip => ip.AddressFamily == answer.Client.AddressFamily))
+                                {
+                                    gate.BlockApp(destinationMac, answer.Client, server, FamilyDomains.Profile, Environment.TickCount64);
+                                    Interlocked.Increment(ref _familyHits);
+                                }
+                            }
+                            catch (Exception ex) { _appError = "Could not apply app filter. " + ex.Message; }
+                        }
+                    }
+                }
+                else AppResolved?.Invoke(answer.Host, answer.Addresses);
             }
 
             // Per-client bandwidth is enforced with short directional WFP policer windows.

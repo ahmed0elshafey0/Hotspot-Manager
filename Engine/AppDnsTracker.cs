@@ -19,7 +19,7 @@ internal sealed class AppDnsTracker
     }
     private static int U16(ReadOnlySpan<byte> data, int pos) => BinaryPrimitives.ReadUInt16BigEndian(data.Slice(pos, 2));
 
-    internal (string Host, IPAddress[] Addresses)? Observe(byte[] frame, int ip, string mac, bool outbound)
+    internal (string Host, IPAddress[] Addresses, IPAddress Client)? Observe(byte[] frame, int ip, string mac, bool outbound, bool family = false)
     {
         if (ip < 0 || frame.Length - ip < 20) return null;
         var v6 = frame[ip] >> 4 == 6;
@@ -44,7 +44,7 @@ internal sealed class AppDnsTracker
         int pos = 12;
         var host = Name(data, ref pos);
         if (host == null || pos + 4 > data.Length || U16(data, pos + 2) != 1 ||
-            !(NetworkPolicy.MatchesAppHost("instagram.com", host) || NetworkPolicy.MatchesAppHost("tiktok.com", host) || NetworkPolicy.MatchesAppHost("facebook.com", host) ||
+            !((family && FamilyDomains.Current.Matches(host)) || NetworkPolicy.MatchesAppHost("instagram.com", host) || NetworkPolicy.MatchesAppHost("tiktok.com", host) || NetworkPolicy.MatchesAppHost("facebook.com", host) ||
               NetworkPolicy.MatchesAppHost("linkedin.com", host))) return null;
         int type = U16(data, pos);
         if (type != 1 && type != 28) return null;
@@ -94,7 +94,7 @@ internal sealed class AppDnsTracker
             }
             pos += bytes;
         }
-        return result.Count == 0 ? null : (host, result.ToArray());
+        return result.Count == 0 ? null : (host, result.ToArray(), key.Client);
     }
 
     internal static bool PublicDestination(IPAddress ip)
@@ -137,5 +137,52 @@ internal sealed class AppDnsTracker
             }
         }
         return null;
+    }
+}
+
+// Separate, read-only domain data. Never match substrings or resolve the whole list.
+internal sealed class FamilyDomains
+{
+    internal const string Profile = "#family";
+    private static readonly Lazy<FamilyDomains> Installed = new(() =>
+        Load(System.IO.Path.GetDirectoryName(Environment.ProcessPath!)!));
+    internal static FamilyDomains Current => Installed.Value;
+    private readonly HashSet<string> _domains = new(StringComparer.OrdinalIgnoreCase);
+    internal int Count => _domains.Count;
+    internal static FamilyDomains Load(string root)
+    {
+        try
+        {
+            var file = System.IO.Path.Combine(root, "Family", "nsfw-onlydomains.txt");
+            if (new System.IO.FileInfo(file).Length <= 16000000)
+                return new FamilyDomains(System.IO.File.ReadLines(file));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
+        return new FamilyDomains([]);
+    }
+
+    internal FamilyDomains(IEnumerable<string> lines)
+    {
+        foreach (var raw in lines)
+        {
+            string name = raw.Trim().TrimEnd('.');
+            if (name.Length is < 3 or > 253 || !name.Contains('.') || name.StartsWith('.') ||
+                !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-')) continue;
+            _domains.Add(name);
+        }
+    }
+
+    internal bool Matches(string host)
+    {
+        if (Count == 0 || host.Length > 254) return false;
+        host = host.TrimEnd('.');
+        if (host.Equals("nudity.testcategory.com", StringComparison.OrdinalIgnoreCase)) return true;
+        while (true)
+        {
+            if (_domains.Contains(host)) return true;
+            int dot = host.IndexOf('.');
+            if (dot < 0 || !host.AsSpan(dot + 1).Contains('.')) return false;
+            host = host[(dot + 1)..];
+        }
     }
 }

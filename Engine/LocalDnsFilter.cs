@@ -109,7 +109,7 @@ internal sealed class LocalDnsFilter : IDisposable
             Interlocked.Increment(ref _encrypted);
             return ErrorReply(query, host.Length, 3);
         }
-        if (Deny(host, policy.Rules))
+        if (Deny(host, policy.Rules) || (policy.Family && FamilyDomains.Current.Matches(host)))
         {
             Interlocked.Increment(ref _denied);
             return ErrorReply(query, host.Length, 3); // NXDOMAIN

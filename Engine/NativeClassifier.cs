@@ -14,6 +14,7 @@ internal sealed class NativeClassifier : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private sealed record Sample(string? Host, byte[]? Packet, string Mac, IPAddress Client, IPAddress Server, long Time);
     private readonly Channel<Sample> _queue = Channel.CreateBounded<Sample>(128);
+    internal Func<bool>? FamilyEnabled { get; init; }
     private volatile string _state = "starting";
     private long _checked, _matched, _udp, _skipped;
     public string Status => $"nDPI {_state} · TLS {Interlocked.Read(ref _checked)} · QUIC {Interlocked.Read(ref _udp)} · matches {Interlocked.Read(ref _matched)} · skipped {Interlocked.Read(ref _skipped)}";
@@ -107,7 +108,12 @@ internal sealed class NativeClassifier : IDisposable
                     if (item.Host == null) Interlocked.Increment(ref _udp);
                     else Interlocked.Increment(ref _checked);
                     if (response == "other") continue;
-                    if (response is not ("tiktok.com" or "instagram.com" or "facebook.com" or "linkedin.com"))
+                    if (response.StartsWith("host:", StringComparison.Ordinal))
+                    {
+                        if (FamilyEnabled?.Invoke() != true || !FamilyDomains.Current.Matches(response[5..])) continue;
+                        response = FamilyDomains.Profile;
+                    }
+                    else if (response is not ("tiktok.com" or "instagram.com" or "facebook.com" or "linkedin.com"))
                         throw new InvalidDataException();
                     if (!token.IsCancellationRequested)
                     {

@@ -3,6 +3,21 @@ Set-Location (Split-Path $PSScriptRoot)
 $work = Join-Path ([IO.Path]::GetTempPath()) ("hm-native-" + [Guid]::NewGuid())
 New-Item -ItemType Directory $work | Out-Null
 try {
+    # Ship the unmodified data and its license separately, never run downloaded code.
+    $data = 'publish/win-x64/Family'
+    New-Item -ItemType Directory -Force $data | Out-Null
+    $listRev = '8c91a7b252da73bbb8ab1449f8e6e377c1de55bd'
+    $base = "https://raw.githubusercontent.com/hagezi/dns-blocklists/$listRev"
+    $files = @{
+        'wildcard/nsfw-onlydomains.txt' = '566cd440a6f198ca7985f777a5bc54c9a62ce161'
+        'LICENSE' = 'f288702d2fa16d3cdf0035b15a9fcbc552cd88e7'
+    }
+    foreach ($name in $files.Keys) {
+        $dest = Join-Path $data (Split-Path $name -Leaf)
+        Invoke-WebRequest "$base/$name" -OutFile $dest -MaximumRetryCount 2
+        if ((git hash-object --no-filters $dest) -ne $files[$name]) { throw "Unexpected family list file $name" }
+    }
+    "HaGeZi NSFW domain list - GPLv3 - https://github.com/hagezi/dns-blocklists/tree/$listRev" | Set-Content "$data/SOURCE.txt"
     $rev = '375f99ef9fb4999d778b57bbeece171b3fa9fba6'
     $ndpi = Join-Path $work 'ndpi'
     git init -q $ndpi

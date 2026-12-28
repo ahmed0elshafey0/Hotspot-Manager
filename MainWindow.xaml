@@ -1286,14 +1286,14 @@
                                 <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [AnswerDNSQueriesFromApprovedDevices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             </ToggleButton.ToolTip>
                         </ToggleButton>
-                        <ToggleButton x:Name="AdultSitesToggle" Content="{Binding [BlockAdultSites], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
-                            <ToggleButton.ToolTip>
-                                <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [AdultSitesHelp], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                            </ToggleButton.ToolTip>
-                        </ToggleButton>
-                        <ToggleButton x:Name="NdpiToggle" Content="{Binding [NDPIAppDetection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,0,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
+                        <ToggleButton x:Name="NdpiToggle" Content="{Binding [NDPIAppDetection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
                             <ToggleButton.ToolTip>
                                 <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [IdentifySupportedAppsLocallyFromVisible], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            </ToggleButton.ToolTip>
+                        </ToggleButton>
+                        <ToggleButton x:Name="AdultSitesToggle" Content="{Binding [BlockAdultSites], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,0,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
+                            <ToggleButton.ToolTip>
+                                <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [AdultSitesHelp], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             </ToggleButton.ToolTip>
                         </ToggleButton>
                     </WrapPanel>

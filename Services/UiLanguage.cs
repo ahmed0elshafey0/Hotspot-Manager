@@ -319,7 +319,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["AnswerDNSQueriesFromApprovedDevices"] = ("Answer DNS queries from approved devices and refuse blocked domains. Set the displayed address as the only DNS server on each client. DHCP and ICS stay unchanged.", "يردّ على استعلامات الأجهزة المعتمدة ويرفض النطاقات المحظورة. عيّن العنوان المعروض خادم DNS الوحيد لكل جهاز. تبقى إعدادات DHCP وICS كما هي."),
         ["SearchSites"] = ("Search domains", "البحث في النطاقات"),
         ["BlockAdultSites"] = ("Block adult sites", "حجب المواقع الإباحية"),
-        ["AdultSitesHelp"] = ("Uses Cloudflare Families to filter adult and malicious domains. Enable website filters and set the displayed Local DNS as the only resolver on each device. Private DNS and VPNs may bypass this filter.", "يستخدم خادم Cloudflare Families لحجب النطاقات الإباحية والضارة. فعّل تصفية المواقع واضبط كل جهاز ليستخدم عنوان خادم DNS المحلي المعروض وحده. قد تتجاوز الشبكات الخاصة الافتراضية وخدمات DNS الخاص هذا الحجب."),
+        ["AdultSitesHelp"] = ("Enables website filtering and Local DNS. Checks visible DNS, TLS and supported QUIC names against an installed list. For Cloudflare Families protection, use only the displayed DNS on each device. VPNs and hidden names may evade detection.", "يفعّل تصفية المواقع وخادم DNS المحلي. يفحص الأسماء الظاهرة في DNS وTLS واتصالات QUIC المدعومة باستخدام قائمة محلية. للاستفادة من Cloudflare Families استخدم عنوان DNS المعروض وحده على كل جهاز. قد يتعذّر رصد الأسماء المخفية واتصالات VPN."),
         ["NDPIAppDetection"] = ("nDPI app detection", "اكتشاف التطبيقات عبر nDPI"),
         ["IdentifySupportedAppsLocallyFromVisible"] = ("Identify supported apps locally from visible TLS names and initial QUIC packets. A match can temporarily block the server for that device. VPNs and hidden names can prevent detection.", "يتعرّف محليًا على التطبيقات المدعومة من الأسماء الظاهرة في TLS وحزم بدء اتصال QUIC. قد يُحظر الخادم مؤقتًا على الجهاز عند التطابق. قد تعوق الشبكات الخاصة الافتراضية والأسماء المخفية عملية الاكتشاف."),
         ["ForDNSFilteringSetEachDevice"] = ("For DNS filtering, set each device to use only the Local DNS address shown below. Hover over a switch for details.", "لتصفية طلبات DNS، اضبط الأجهزة لتستخدم عنوان الخادم المحلي الظاهر أدناه وحده. أبقِ المؤشر فوق أي مفتاح لعرض الشرح."),
@@ -638,6 +638,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["WFP engine open (verify blocking)"] = "محرك WFP يعمل (تحقّق من الحظر)",
         ["Adult site filtering via Cloudflare Families"] = "تصفية المواقع الإباحية عبر Cloudflare Families",
         ["Local DNS unavailable. "] = "خادم DNS المحلي غير متاح. ",
+        ["Local family list unavailable"] = "قائمة حجب المواقع الإباحية المحلية غير متاحة",
         ["Waiting for DNS queries"] = "في انتظار استعلامات DNS",
         ["built-in rules active"] = "القواعد المدمجة نشطة",
         ["nDPI ready"] = "محرك nDPI جاهز",
@@ -671,6 +672,8 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
 
     private static readonly (string[] Parts, string Arabic)[] Patterns =
     [
+        (["Adult domains ", ""], "نطاقات البالغين {0}"),
+        (["Filter requests ", ""], "طلبات الحجب {0}"),
         (["Installed version: ", ""], "الإصدار المثبّت ‎{0}"),
         (["Version ", " is available."], "الإصدار ‎{0} متاح."),
         (["Downloading RoutePilot ", ""], "جارٍ تنزيل RoutePilot ‎{0}"),

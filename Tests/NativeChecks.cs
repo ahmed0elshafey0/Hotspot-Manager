@@ -9,6 +9,10 @@ internal static class NativeChecks
 {
     public static async Task Run(string root)
     {
+        var family = FamilyDomains.Load(root);
+        if (family.Count < 100000 || !family.Matches("www.pornhub.com") || family.Matches("www.wikipedia.org"))
+            throw new InvalidDataException("Packaged family list failed checks");
+        Console.WriteLine($"Family list checks passed: {family.Count} domains");
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var udp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var helper = new NativeClassifier((_, mac, _, _, profile) =>
