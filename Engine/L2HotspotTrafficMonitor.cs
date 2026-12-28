@@ -253,20 +253,26 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
     }
 
-    public void Start()
+    public async Task StartWifiAsync()
     {
         if (IsRunning) return;
-        var (adapter, device) = ResolveHotspotCaptureDevice();
-        try
+        // Protect the virtual adapter before waiting for DHCP or the Npcap binding.
+        var candidates = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up)
+            .Select(n => (Adapter: n, Score: WifiCaptureScore(n.NetworkInterfaceType, n.Name, n.Description,
+                n.GetIPProperties().UnicastAddresses.Select(a => a.Address))))
+            .Where(c => c.Score > 0).OrderByDescending(c => c.Score).ToList();
+        if (candidates.Count == 0 || candidates.Count > 1 && candidates[0].Score == candidates[1].Score)
+            throw new InvalidOperationException("Cannot identify a unique Wi-Fi Direct hotspot. Disconnect wireless displays and restart Windows Mobile Hotspot.");
+        var adapter = candidates[0].Adapter;
+        ProtectAdapter(adapter);
+        await RetryAdapterAsync(() =>
         {
-            ProtectAdapter(adapter);
+            var (current, device) = ResolveCaptureDevice(adapter.Id);
+            if (current.GetIPProperties().GetIPv4Properties()?.Index != _interfaceIndex)
+                throw new InvalidOperationException("Wi-Fi Direct changed during startup. Restart the hotspot.");
             StartCapture(device);
-        }
-        catch
-        {
-            Stop();
-            throw;
-        }
+        }, Task.Delay);
     }
 
     // Install default-deny before ICS can forward packets. Keep the same WFP
@@ -301,7 +307,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         {
             await RetryAdapterAsync(() =>
             {
-                var (adapter, device) = ResolveHotspotCaptureDevice(id);
+                var (adapter, device) = ResolveCaptureDevice(id);
                 if (adapter.GetIPProperties().GetIPv4Properties()?.Index != _interfaceIndex)
                     throw new InvalidOperationException("Ethernet interface index changed. Refresh adapters and retry.");
                 StartCapture(device);
@@ -540,8 +546,12 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             if (etherType != 0x0800 && etherType != 0x86DD) return;
 
             var sourceMac = FormatMac(data, 6);
-            if (etherType == 0x0800 && TryReadDhcpName(data, offset + 2) is { } name && _clientNames.Count < 4096)
-                _clientNames[sourceMac] = name;
+            if (etherType == 0x0800)
+            {
+                var name = ReadDhcp(data, offset + 2, out var message);
+                if (name != null && _clientNames.Count < 4096) _clientNames[sourceMac] = name;
+                if (message != null) _lastDhcp = message;
+            }
             var destinationMac = FormatMac(data, 0);
             var active = Volatile.Read(ref _activeByMac);
             var sourceIsClient = active.TryGetValue(sourceMac, out var sourceRuntime);
@@ -792,7 +802,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             .FirstOrDefault(message => !string.IsNullOrWhiteSpace(message));
     }
 
-    private static (NetworkInterface Adapter, ICaptureDevice Device) ResolveHotspotCaptureDevice(string? preferredNetworkInterfaceId = null)
+    private static (NetworkInterface Adapter, ICaptureDevice Device) ResolveCaptureDevice(string preferredNetworkInterfaceId)
     {
         // Npcap can be installed in native mode under System32\Npcap. Add that
         // directory explicitly before SharpPcap first resolves wpcap.dll/Packet.dll.
@@ -815,51 +825,36 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 "Check that the official Npcap installation completed and that its packet-capture service is installed/running.";
             throw new InvalidOperationException("SharpPcap could not load or initialize the Npcap runtime.\n" + diagnostics, ex);
         }
-        if (devices.Count == 0 && preferredNetworkInterfaceId == null)
-            throw new InvalidOperationException("Npcap loaded, but it enumerated zero capture adapters. Verify the Npcap service and run RoutePilot as Administrator.");
+        // Both modes must bind Npcap to the exact adapter protected by WFP.
+        var requestedGuid = ExtractGuid(preferredNetworkInterfaceId);
+        var requestedAdapter = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n =>
+            string.Equals(ExtractGuid(n.Id), requestedGuid, StringComparison.OrdinalIgnoreCase));
+        if (requestedAdapter == null)
+            throw new AdapterPendingException($"The sharing adapter '{preferredNetworkInterfaceId}' is no longer available.");
+        if (requestedAdapter.OperationalStatus != OperationalStatus.Up)
+            throw new AdapterPendingException($"The sharing adapter '{requestedAdapter.Name}' is not Up. Check the selected output and retry.");
+        if (!requestedAdapter.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !a.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal)))
+            throw new AdapterPendingException($"The sharing adapter '{requestedAdapter.Name}' has no IPv4 address yet. Wait for Windows ICS to configure it, refresh adapters, and retry.");
+        var requestedDevice = devices.FirstOrDefault(d => !string.IsNullOrWhiteSpace(requestedGuid) &&
+            string.Equals(ExtractGuid(d.Name), requestedGuid, StringComparison.OrdinalIgnoreCase));
+        if (requestedDevice == null)
+            throw new AdapterPendingException($"Npcap did not expose a capture device for target adapter '{requestedAdapter.Name}'. Verify Npcap is installed and restart the app as Administrator.");
+        return (requestedAdapter, requestedDevice);
+    }
 
-        // Ethernet ICS mode supplies an explicit private/output adapter ID. In that mode
-        // the target may be a normal Ethernet NIC rather than the Wi-Fi Direct hotspot NIC.
-        if (!string.IsNullOrWhiteSpace(preferredNetworkInterfaceId))
-        {
-            var requestedGuid = ExtractGuid(preferredNetworkInterfaceId);
-            var requestedAdapter = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n =>
-                string.Equals(ExtractGuid(n.Id), requestedGuid, StringComparison.OrdinalIgnoreCase));
-            if (requestedAdapter == null)
-                throw new AdapterPendingException($"The selected ICS target adapter '{preferredNetworkInterfaceId}' is no longer available.");
-            if (requestedAdapter.OperationalStatus != OperationalStatus.Up)
-                throw new AdapterPendingException($"The selected ICS target adapter '{requestedAdapter.Name}' is not Up. Connect the Ethernet cable and enable the adapter, then retry.");
-            if (!requestedAdapter.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !a.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal)))
-                throw new AdapterPendingException($"The selected ICS target adapter '{requestedAdapter.Name}' has no IPv4 address yet. Wait for Windows ICS to configure it, refresh adapters, and retry.");
-            var requestedDevice = devices.FirstOrDefault(d => !string.IsNullOrWhiteSpace(requestedGuid) &&
-                string.Equals(ExtractGuid(d.Name), requestedGuid, StringComparison.OrdinalIgnoreCase));
-            if (requestedDevice == null)
-                throw new AdapterPendingException($"Npcap did not expose a capture device for target adapter '{requestedAdapter.Name}'. Verify Npcap is installed and restart the app as Administrator.");
-            return (requestedAdapter, requestedDevice);
-        }
-
-        var scored = new List<(NetworkInterface Adapter, int Score)>();
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-            var ips = nic.GetIPProperties().UnicastAddresses.Select(x => x.Address.ToString()).ToArray();
-            var text = (nic.Name + " " + nic.Description).ToLowerInvariant();
-            var score = 0;
-            if (ips.Contains("192.168.137.1", StringComparer.OrdinalIgnoreCase)) score += 120;
-            if (text.Contains("wi-fi direct") || text.Contains("wifi direct")) score += 90;
-            if (nic.Name.StartsWith("Local Area Connection*", StringComparison.OrdinalIgnoreCase)) score += 70;
-            // A normal physical adapter is deliberately not used as a fallback: metering it would charge unrelated traffic.
-            if (score > 0) scored.Add((nic, score));
-        }
-
-        foreach (var candidate in scored.OrderByDescending(x => x.Score))
-        {
-            var id = ExtractGuid(candidate.Adapter.Id);
-            var device = devices.FirstOrDefault(d => !string.IsNullOrWhiteSpace(id) &&
-                string.Equals(ExtractGuid(d.Name), id, StringComparison.OrdinalIgnoreCase));
-            if (device != null) return (candidate.Adapter, device);
-        }
-        throw new InvalidOperationException("Could not match the Windows Mobile Hotspot virtual adapter to an Npcap capture device. Start Windows Mobile Hotspot first, then retry. The meter intentionally will not capture a physical adapter because that would count unrelated traffic.");
+    internal static int WifiCaptureScore(NetworkInterfaceType type, string name, string description, IEnumerable<IPAddress> addresses)
+    {
+        // A wired ICS adapter may retain the default sharing IP after switching modes.
+        // Require a virtual Wi-Fi identity before considering any address.
+        var direct = description.Contains("Wi-Fi Direct", StringComparison.OrdinalIgnoreCase) ||
+            description.Contains("WiFi Direct", StringComparison.OrdinalIgnoreCase) ||
+            description.Contains("Hosted Network Virtual Adapter", StringComparison.OrdinalIgnoreCase);
+        if (!direct && !(type == NetworkInterfaceType.Wireless80211 &&
+            name.StartsWith("Local Area Connection*", StringComparison.OrdinalIgnoreCase))) return 0;
+        var ips = addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork &&
+            !a.Equals(IPAddress.Any) && !a.ToString().StartsWith("169.254.", StringComparison.Ordinal)).ToArray();
+        if (ips.Length == 0) return direct ? 2 : 1; // Protect it now, wait for IPv4 before capture.
+        return (direct ? 90 : 70) + (ips.Any(ip => ip.ToString() == "192.168.137.1") ? 120 : 0);
     }
 
     private static void PrepareNpcapDllSearchPath()
@@ -979,20 +974,27 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public string? GetClientName(string mac) => _clientNames.GetValueOrDefault(mac);
 
     // DHCP request, option 12. Only attribute a name to the transmitting client.
-    internal static string? TryReadDhcpName(byte[] data, int ip)
+    internal static string? TryReadDhcpName(byte[] data, int ip) => ReadDhcp(data, ip, out _);
+    private volatile string? _lastDhcp;
+    public string? LastDhcp => _lastDhcp;
+
+    internal static string? ReadDhcp(byte[] data, int ip, out string? message)
     {
+        message = null;
         if (ip < 14 || ip > data.Length - 20 || data[ip + 9] != 17 || data[ip] >> 4 != 4) return null;
         var header = (data[ip] & 15) * 4;
         var udp = ip + header;
-        if (header < 20 || udp > data.Length - 8 || ReadU16(data, udp) != 68 ||
-            ReadU16(data, udp + 2) != 67 || (ReadU16(data, ip + 6) & 0x3fff) != 0) return null;
+        if (header < 20 || udp > data.Length - 8 || (ReadU16(data, ip + 6) & 0x3fff) != 0) return null;
+        var reply = ReadU16(data, udp) == 67 && ReadU16(data, udp + 2) == 68;
+        if (!reply && (ReadU16(data, udp) != 68 || ReadU16(data, udp + 2) != 67)) return null;
         var boot = udp + 8;
         var end = udp + ReadU16(data, udp + 4);
         if (end < boot + 240 || end > data.Length || end > ip + ReadU16(data, ip + 2) ||
-            data[boot] != 1 || data[boot + 1] != 1 || data[boot + 2] != 6 ||
-            !data.AsSpan(boot + 28, 6).SequenceEqual(data.AsSpan(6, 6)) ||
+            data[boot] != (reply ? 2 : 1) || data[boot + 1] != 1 || data[boot + 2] != 6 ||
+            (!reply && !data.AsSpan(boot + 28, 6).SequenceEqual(data.AsSpan(6, 6))) ||
             ReadU16(data, boot + 236) != 0x6382 || ReadU16(data, boot + 238) != 0x5363) return null;
 
+        string? hostname = null;
         for (var i = boot + 240; i < end;)
         {
             var code = data[i++];
@@ -1000,15 +1002,21 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             if (code == 255 || i >= end) break;
             var length = data[i++];
             if (i + length > end) return null;
-            if (code == 12 && length is > 0 and <= 253)
+            if (code == 53 && length == 1)
+                message = (reply, data[i]) switch
+                {
+                    (false, 1) => "Discover", (false, 3) => "Request", (true, 2) => "Offer",
+                    (true, 5) => "ACK", (true, 6) => "NAK", _ => null
+                };
+            if (!reply && code == 12 && length is > 0 and <= 253)
             {
                 var name = System.Text.Encoding.ASCII.GetString(data, i, length).TrimEnd('.');
-                return name.Any(char.IsAsciiLetterOrDigit) &&
+                hostname = name.Any(char.IsAsciiLetterOrDigit) &&
                     name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? name : null;
             }
             i += length;
         }
-        return null;
+        return hostname;
     }
 
     private static ushort ReadU16(byte[] data, int offset) => (ushort)((data[offset] << 8) | data[offset + 1]);

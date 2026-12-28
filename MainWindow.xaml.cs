@@ -792,22 +792,9 @@ public partial class MainWindow : Window
             {
                 // For Wi-Fi Hotspot mode, prefer the real physical Wi-Fi adapter—not
                 // Microsoft's Wi-Fi Direct virtual interface which often shows Down/169.254.*.
-                targetChoice = previousTarget != null && !IsEthernetAdapter(previousTarget) && IsSelectableTargetAdapter(previousTarget)
-                    ? previousTarget
-                    : _targetAdapters.FirstOrDefault(IsWirelessAdapter)
-                      ?? _targetAdapters.FirstOrDefault(a => !IsEthernetAdapter(a) && !IsWifiDirectVirtualAdapter(a))
-                      ?? PreferredWiredTarget(selectedSource);
+                targetChoice = IsWirelessAdapter(previousTarget) ? previousTarget : _targetAdapters.FirstOrDefault(IsWirelessAdapter);
             }
             TargetAdapterSelector.SelectedItem = targetChoice;
-
-            if (!outputWasActive && OutputModeCombo != null && TargetAdapterSelector.SelectedItem is AdapterRow chosenTarget)
-            {
-                if (IsEthernetAdapter(chosenTarget))
-                {
-                    OutputModeCombo.SelectedIndex = 1;
-                }
-                else if (IsWirelessAdapter(chosenTarget)) OutputModeCombo.SelectedIndex = 0;
-            }
         }
         finally
         {
@@ -869,7 +856,7 @@ public partial class MainWindow : Window
     {
         // The Wi-Fi Direct virtual adapters also report Wireless80211. Exclude them so
         // the target picker chooses the physical Intel Wi-Fi adapter instead.
-        if (adapter == null || IsWifiDirectVirtualAdapter(adapter)) return false;
+        if (adapter == null || adapter.IsBluetooth || IsWifiDirectVirtualAdapter(adapter) || IsEthernetAdapter(adapter)) return false;
         return adapter.NetworkType.Contains("Wireless", StringComparison.OrdinalIgnoreCase) ||
                adapter.Name.Contains("Wi-Fi", StringComparison.OrdinalIgnoreCase) ||
                adapter.Name.Equals("WLAN", StringComparison.OrdinalIgnoreCase);
@@ -1006,7 +993,7 @@ public partial class MainWindow : Window
             ThemedMessageDialog.Show("Select the internet source adapter first.", "No source selected", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (IsTargetEthernetSelected())
+        if (OutputModeCombo.SelectedIndex != 0 || IsTargetEthernetSelected())
         {
             ThemedMessageDialog.Show("The target adapter is Ethernet, so Wi-Fi Hotspot controls are disabled for this route. Choose a wireless/non-Ethernet target for Wi-Fi Hotspot, or use Ethernet Sharing (ICS) to distribute Internet over the cable.", "Ethernet target selected", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -1043,10 +1030,26 @@ public partial class MainWindow : Window
             await ShowRouteStartingAsync();
             HotspotStatusText.Message = "Starting Windows hotspot…";
             HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
-            _tetheringManager ??= CreateManagerForAdapter(_selectedAdapter);
+            _tetheringManager = CreateManagerForAdapter(_selectedAdapter);
+            if (_icsSharingService.ActiveWiredOutput(_adapters.Where(IsEthernetAdapter)) is { } wired)
+            {
+                var message = T($"Windows is still sharing to {wired.Name}. Select Ethernet Sharing with that pair, start and stop it in RoutePilot, then retry Wi-Fi. No adapter was changed.",
+                    $"ما زالت مشاركة ويندوز تعمل على {wired.Name}. اختر مشاركة الإيثرنت لنفس الكارتين وشغّلها ثم أوقفها من البرنامج قبل تشغيل الواي فاي. لم تتغير إعدادات الكروت.");
+                RoutingStatusText.Message = HotspotStatusText.Message = message;
+                ThemedMessageDialog.Show(message, "Windows ICS", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             var config = _tetheringManager.GetCurrentAccessPointConfiguration();
             config.Ssid = ssid;
             config.Passphrase = password;
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+            {
+                var band = WifiCompatibility.IsChecked == true ? TetheringWiFiBand.TwoPointFourGigahertz : TetheringWiFiBand.Auto;
+                if (band == TetheringWiFiBand.Auto || await config.IsBandSupportedAsync(band)) config.Band = band;
+                else if (WifiCompatibility.IsChecked == true)
+                    throw new InvalidOperationException(T("2.4 GHz is unavailable. Turn off compatibility mode and retry.",
+                        "تردد 2.4 جيجاهرتز غير متاح. أوقف وضع التوافق وحاول مجددًا."));
+            }
             await _tetheringManager.ConfigureAccessPointAsync(config);
             var result = await _tetheringManager.StartTetheringAsync();
 
@@ -1079,7 +1082,9 @@ public partial class MainWindow : Window
                 AttachAppDns(_trafficMonitor);
                 _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
                 _trafficMonitor.ResetSession();
-                _trafficMonitor.Start();
+                await _trafficMonitor.StartWifiAsync();
+                RoutingStatusText.Message = $"Wi-Fi Direct • {_trafficMonitor.Status}";
+                WifiDhcpStatus.Visibility = Visibility.Visible;
                 _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
                 TrafficEngineStatusText.Message = _trafficMonitor.Status;
@@ -1180,6 +1185,7 @@ public partial class MainWindow : Window
             UpdateHomeDashboard();
             TrafficEngineStatusText.Message = "Packet meter: OFF";
             TrafficEngineStatusText.Foreground = ThemeService.Brush("MutedBrush");
+            WifiDhcpStatus.Visibility = Visibility.Collapsed;
             HotspotStatusText.Message = "Windows Hotspot: OFF";
             HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
             UpdateQuotaStatus(reason);
@@ -1428,15 +1434,11 @@ public partial class MainWindow : Window
         if (!_refreshingAdapters && !_suppressTargetModeSync && !_ethernetSharingActive && !IsWifiHotspotActive())
         {
             var target = TargetAdapterSelector.SelectedItem as AdapterRow;
-            if (OutputModeCombo.SelectedIndex == 0 && IsEthernetAdapter(target))
+            if (OutputModeCombo.SelectedIndex == 0 && !IsWirelessAdapter(target))
             {
-                var wireless = _targetAdapters.FirstOrDefault(a => IsWirelessAdapter(a));
-                if (wireless != null)
-                {
-                    _suppressTargetModeSync = true;
-                    try { TargetAdapterSelector.SelectedItem = wireless; }
-                    finally { _suppressTargetModeSync = false; }
-                }
+                _suppressTargetModeSync = true;
+                try { TargetAdapterSelector.SelectedItem = _targetAdapters.FirstOrDefault(IsWirelessAdapter); }
+                finally { _suppressTargetModeSync = false; }
             }
             else if (OutputModeCombo.SelectedIndex > 0 && !IsEthernetAdapter(target))
             {
@@ -1484,7 +1486,7 @@ public partial class MainWindow : Window
               !selectedSourceForRoute.Id.Equals(selectedTargetForRoute.Id, StringComparison.OrdinalIgnoreCase) &&
               IsUsableInternetSource(selectedSourceForRoute);
         var wiredTargetValid = TargetAdapterSelector.SelectedItem is AdapterRow targetAdapter && IsEthernetAdapter(targetAdapter);
-        var hotspotControlsAvailable = !targetIsEthernet && !_ethernetSharingActive;
+        var hotspotControlsAvailable = wifiModeSelected && !targetIsEthernet && !_ethernetSharingActive;
 
         EthernetSharingControlsPanel.Visibility = showEthernetControls ? Visibility.Visible : Visibility.Collapsed;
         StartEthernetSharingButton.IsEnabled = wiredModeSelected && wiredTargetValid && routePairValid && !_ethernetSharingActive && !wifiHotspotActive;
@@ -1503,6 +1505,7 @@ public partial class MainWindow : Window
         WifiHotspotOutputPanel.Visibility = showEthernetControls ? Visibility.Collapsed : Visibility.Visible;
         WifiHotspotOutputPanel.IsEnabled = hotspotControlsAvailable;
         SsidBox.IsEnabled = PasswordBox.IsEnabled = !wifiHotspotActive;
+        WifiCompatibility.IsEnabled = !wifiHotspotActive && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
         StartHotspotButton.IsEnabled = hotspotControlsAvailable && !wifiHotspotActive && IsUsableInternetSource(selectedSourceForRoute);
         StopHotspotButton.IsEnabled = !targetIsEthernet && !_ethernetSharingActive && wifiHotspotActive;
 
@@ -3157,6 +3160,9 @@ public partial class MainWindow : Window
                 TrafficEngineStatusText.Foreground = _trafficMonitor.EnforcementError is null
                     ? ThemeService.Brush("SuccessBrush")
                     : ThemeService.Brush("DangerBrush");
+                if (_managedHotspot != null && !_ethernetSharingActive)
+                    WifiDhcpStatus.Text = T("Last DHCP message on Wi-Fi: ", "آخر رسالة DHCP على الواي فاي: ") +
+                        (_trafficMonitor.LastDhcp ?? T("none observed", "لم تُرصد رسائل"));
                 TrafficEngineStatusText.ToolTip = $"Frames observed on hotspot adapter: {_trafficMonitor.PacketsSeen:N0}; frames matched to clients: {_trafficMonitor.ClientPacketsSeen:N0}; download: {FormatUsage(_trafficMonitor.DownloadBytes)}; upload: {FormatUsage(_trafficMonitor.UploadBytes)}; clients currently blocked by WFP: {_trafficMonitor.BlockedClientCount}.";
             }
             UpdateQuotaStatus(_quotaStopRequested

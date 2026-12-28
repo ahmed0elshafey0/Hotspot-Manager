@@ -24,6 +24,20 @@ public sealed class InternetConnectionSharingService
         bool SharingEnabled,
         int? SharingType);
 
+    public AdapterRow? ActiveWiredOutput(IEnumerable<AdapterRow> wired)
+    {
+        var type = Type.GetTypeFromProgID("HNetCfg.HNetShare");
+        if (type == null) return null;
+        var manager = Activator.CreateInstance(type)!;
+        try
+        {
+            var connections = Enumerate(manager);
+            return wired.FirstOrDefault(n => FindAdapter(connections, n) is
+                { SharingEnabled: true, SharingType: SharingTypePrivate });
+        }
+        finally { Marshal.FinalReleaseComObject(manager); }
+    }
+
     public string? GetSharingConflict(AdapterRow source, AdapterRow target)
     {
         ValidatePair(source, target);

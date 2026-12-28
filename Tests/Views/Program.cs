@@ -266,6 +266,19 @@ internal static class ViewChecks
             editor.Text != "192.168.1.160" || ((TextBlock)window.FindName("RoutingTargetAddress")).Text != lan.IPv4)
             throw new InvalidOperationException("Restore the saved ICS gateway separately from the live address");
         Console.WriteLine("ICS gateway exit/reload checks passed");
+        choices.Add(wan);
+        outputMode.SelectedIndex = 0;
+        if (targets.SelectedItem == lan || ((FrameworkElement)window.FindName("GatewayEditor")).IsVisible ||
+            !((FrameworkElement)window.FindName("WifiHotspotOutputPanel")).IsVisible)
+            throw new InvalidOperationException("Wi-Fi retained the wired target or gateway editor");
+        ((CheckBox)window.FindName("WifiCompatibility")).IsChecked = true;
+        CallRoute("RememberSession", true);
+        ReloadRoute();
+        if ((bool)Setting("EthernetMode") || !(bool)Setting("WifiCompatibility") ||
+            !(bool)CallRoute("RestoreRouteSelection", wan, lan) || targets.SelectedItem == lan || outputMode.SelectedIndex != 0)
+            throw new InvalidOperationException("A stale Ethernet target must not hijack restored Wi-Fi");
+        choices.Remove(wan);
+        Console.WriteLine("Ethernet to Wi-Fi switch and compatibility mode checks passed");
         inputs.SelectedItem = originalSource;
         upstreams.Remove(wan);
         targets.SelectedItem = originalTarget;

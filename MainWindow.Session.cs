@@ -106,8 +106,11 @@ public partial class MainWindow
         settings.EthernetMode = _ethernetSharingActive || (!wifiActive && OutputModeCombo.SelectedIndex > 0);
         settings.GatewayAddress = settings.EthernetMode ? GatewayIpBox.Text.Trim() : null;
         settings.InternetAdapterId = _icsSourceAdapterId ?? (AdapterSelector.SelectedItem as AdapterRow)?.Id;
-        settings.TargetAdapterId = _icsTargetAdapterId ?? (TargetAdapterSelector.SelectedItem as AdapterRow)?.Id;
+        var target = TargetAdapterSelector.SelectedItem as AdapterRow;
+        settings.TargetAdapterId = settings.EthernetMode ? _icsTargetAdapterId ?? target?.Id :
+            IsWirelessAdapter(target) ? target!.Id : null;
         settings.ResumeSharing = !_quotaStopRequested && wifiActive;
+        settings.WifiCompatibility = WifiCompatibility.IsChecked == true;
         settings.Ssid = SsidBox.Text.Trim();
         settings.ProtectedPassword = Convert.ToBase64String(ProtectedData.Protect(
             Encoding.UTF8.GetBytes(PasswordBox.Password), null, DataProtectionScope.CurrentUser));
@@ -119,6 +122,7 @@ public partial class MainWindow
         Loaded -= RestoreSession;
         var settings = _engineSettings;
         SsidBox.Text = settings.Ssid;
+        WifiCompatibility.IsChecked = settings.WifiCompatibility;
         if (settings.ProtectedPassword != null)
         {
             try
@@ -161,6 +165,7 @@ public partial class MainWindow
     {
         var settings = _engineSettings;
         var wired = settings.EthernetMode;
+        if (!wired && !IsWirelessAdapter(target)) target = _targetAdapters.FirstOrDefault(IsWirelessAdapter);
         _suppressTargetModeSync = true;
         try
         {
@@ -170,7 +175,7 @@ public partial class MainWindow
         finally { _suppressTargetModeSync = false; }
         UpdateRoutingSummary();
         if (source == null || !IsUsableInternetSource(source) || AdapterSelector.SelectedItem != source ||
-            (target == null && (wired || settings.TargetAdapterId != null)) ||
+            (target == null && wired) ||
             TargetAdapterSelector.SelectedItem != target || wired != IsTargetEthernetSelected())
         {
             RoutingStatusText.Message = "Sharing paused. Check the saved network adapters.";

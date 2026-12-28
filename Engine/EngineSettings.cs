@@ -45,6 +45,7 @@ public sealed class EngineSettings
     public string? WebAddress { get; set; }
     public string? WebCredential { get; set; }
     public string InterfaceLanguage { get; set; } = "en";
+    public bool WifiCompatibility { get; set; }
     public string Ssid { get; set; } = "XLR";
     public string? ProtectedPassword { get; set; }
     public string? TargetAdapterId { get; set; }

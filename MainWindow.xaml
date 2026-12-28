@@ -745,6 +745,8 @@
                                 <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding [Password], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}"/>
                                 <PasswordBox x:Name="PasswordBox" FlowDirection="LeftToRight" Grid.Row="1" Grid.Column="2" Padding="9" Margin="0,4,0,0" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
                             </Grid>
+                            <TextBlock x:Name="WifiDhcpStatus" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                            <CheckBox x:Name="WifiCompatibility" Margin="0,6,0,0" Foreground="{DynamicResource TextBrush}" Content="{Binding [WifiCompatibility], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             <TextBlock x:Name="PasswordWarningText" Text="{Binding [Use863CharactersRepeatedDigitsAre], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Visibility="Collapsed" Foreground="{DynamicResource DangerBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             <UniformGrid Columns="2" Margin="0,9,0,0">
                                 <Button x:Name="StartHotspotButton" Content="{Binding [StartHotspot], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartHotspot_Click" Padding="9" Margin="0,0,5,0" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Style="{StaticResource ThemedButtonStyle}"/>

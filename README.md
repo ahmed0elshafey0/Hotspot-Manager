@@ -1,4 +1,4 @@
-# RoutePilot 1.0.30
+# RoutePilot 1.0.31
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -56,6 +56,12 @@ With a supported app rule enabled, the monitor also checks visible TLS server na
 - Counters describe observed traffic, not verified drops. UDP 443 counts all applications. The native helper and the built-in matcher can both identify the same connection.
 
 To test, disable mobile data and VPN, confirm that temporarily denying Internet in Devices stops a new search, then restore access. Force-stop the app, reopen it and search for new content. Check Website rules for temporary app filters and Reports for visible DNS queries. The capture is passive, so the first packets may already have passed before WFP applies the filter.
+
+## Wi-Fi hotspot troubleshooting
+
+Stop Ethernet sharing before starting Wi-Fi. A matching pre-existing ICS pair can be managed and stopped from the Ethernet panel. Wi-Fi output only meters a Wi-Fi Direct or hosted virtual adapter, even when Ethernet retains 192.168.137.1. Windows assigns the hotspot gateway. RoutePilot waits for the protected adapter’s IPv4 and Npcap binding.
+
+If a phone sees the SSID but cannot join, forget the saved network and try Compatibility mode (2.4 GHz on supported systems). Leave the phone’s IP setting on DHCP. The latest observed DHCP message is for the entire virtual adapter. Discover/Request alone suggests a missing reply. ACK indicates a lease acknowledgement was observed, not that Internet access is approved. Check the phone’s current Wi-Fi MAC, approval and quota in Devices.
 
 ## Ethernet Sharing (ICS)
 

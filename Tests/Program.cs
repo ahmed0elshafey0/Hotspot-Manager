@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using System.Net;
 using HotspotManager.Services;
 using HotspotManager.Engine;
@@ -485,6 +486,14 @@ if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP
     Console.WriteLine("Windows filter registration and cleanup passed");
 }
 
+var defaultIcsIp = IPAddress.Parse("192.168.137.1");
+Check(L2HotspotTrafficMonitor.WifiCaptureScore(NetworkInterfaceType.Ethernet, "LEGION", "Realtek", [defaultIcsIp]) == 0,
+    "Ethernet with a retained ICS address never qualifies as the hotspot");
+Check(L2HotspotTrafficMonitor.WifiCaptureScore(NetworkInterfaceType.Wireless80211, "Wi-Fi", "Intel Wireless", [defaultIcsIp]) == 0,
+    "Physical Wi-Fi upstream is not the virtual hotspot");
+Check(L2HotspotTrafficMonitor.WifiCaptureScore(NetworkInterfaceType.Wireless80211, "Virtual", "Microsoft Wi-Fi Direct Virtual Adapter", [gateway]) > 0,
+    "Wi-Fi Direct works on a non-default subnet");
+
 var frame = new byte[290];
 frame[14] = 0x45;
 frame[16] = 1;
@@ -498,6 +507,16 @@ frame[44] = 6;
 new byte[] { 99, 130, 83, 99, 12, 5, 80, 104, 111, 110, 101, 255 }.CopyTo(frame, 278);
 Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame, 14) == "Phone", "DHCP name");
 Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame[..289], 14) == null, "Truncated DHCP");
+var handshake = (byte[])frame.Clone();
+new byte[] { 53, 1, 1, 255 }.CopyTo(handshake, 282);
+L2HotspotTrafficMonitor.ReadDhcp(handshake, 14, out var discover);
+Check(discover == "Discover", "Observe DHCP before client approval");
+handshake[35] = 67;
+handshake[37] = 68;
+handshake[42] = 2;
+handshake[284] = 5;
+Check(L2HotspotTrafficMonitor.ReadDhcp(handshake, 14, out var ack) == null && ack == "ACK",
+    "DHCP replies report progress without naming the server");
 frame[70] = 2;
 Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame, 14) == null, "Mismatched sender");
 
