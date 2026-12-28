@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using FlowDirection = System.Windows.FlowDirection;
 using System.Windows.Controls;
 using System.Windows.Data;
 
@@ -64,6 +65,10 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
                 return string.Join(separator, text.Split(separator).Select(Display));
         }
 
+        if (text.Contains(" · ", StringComparison.Ordinal) && !text.Contains(" rules · ", StringComparison.Ordinal)
+            && !text.StartsWith("Monthly usage · ", StringComparison.Ordinal))
+            return string.Join(" · ", text.Split(" · ").Select(Display));
+
         // Match complete messages only. Insert variable fields as data rather
         // than applying word replacements to hostnames, addresses or filenames.
         foreach (var (parts, arabic) in Patterns)
@@ -88,8 +93,6 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
             }
             if (start == text.Length) return string.Format(CultureInfo.InvariantCulture, arabic, values);
         }
-        if (text.Contains(" · ", StringComparison.Ordinal))
-            return string.Join(" · ", text.Split(" · ").Select(Display));
         int colon = text.IndexOf(": ", StringComparison.Ordinal);
         if (colon > 0 && Messages.TryGetValue(text[..(colon + 2)], out var prefix))
             return prefix + text[(colon + 2)..];

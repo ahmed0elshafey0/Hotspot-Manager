@@ -481,7 +481,7 @@ public partial class MainWindow : Window
             if (_engineSettings.AllowsNotification(NotificationKind.Background))
             {
                 _trayIcon.BalloonTipTitle = "Hotspot Manager";
-                _trayIcon.BalloonTipText = "The app is still running in the notification area. Choose Exit to stop background monitoring.";
+                _trayIcon.BalloonTipText = UiLanguage.Display("The app is still running in the notification area. Choose Exit to stop background monitoring.");
                 _trayIcon.ShowBalloonTip(1800);
             }
         }
@@ -564,7 +564,8 @@ public partial class MainWindow : Window
         }
         foreach (var item in ReportValueFilterCombo.Items.OfType<ComboBoxItem>())
             item.Content = UiLanguage.Display(item.Tag is string tag && tag.Length > 0 ? tag : "All values");
-        foreach (var grid in new[] { WebsiteBlockRulesGrid, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid })
+        foreach (var grid in new[] { WebsiteBlockRulesGrid, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid,
+            SessionsReportGrid, SiteVisitsReportGrid, QuotaAlertsReportGrid })
             grid.Items.Refresh();
     }
 
