@@ -1,4 +1,4 @@
-# RoutePilot 1.0.31
+# RoutePilot 1.0.32
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -62,6 +62,8 @@ To test, disable mobile data and VPN, confirm that temporarily denying Internet 
 Stop Ethernet sharing before starting Wi-Fi. A matching pre-existing ICS pair can be managed and stopped from the Ethernet panel. Wi-Fi output only meters a Wi-Fi Direct or hosted virtual adapter, even when Ethernet retains 192.168.137.1. Windows assigns the hotspot gateway. RoutePilot waits for the protected adapter’s IPv4 and Npcap binding.
 
 If a phone sees the SSID but cannot join, forget the saved network and try Compatibility mode (2.4 GHz on supported systems). Leave the phone’s IP setting on DHCP. The latest observed DHCP message is for the entire virtual adapter. Discover/Request alone suggests a missing reply. ACK indicates a lease acknowledgement was observed, not that Internet access is approved. Check the phone’s current Wi-Fi MAC, approval and quota in Devices.
+
+If the phone stalls at Obtaining IP, stop the hotspot and any existing Windows sharing first. **Repair hotspot DHCP** checks for active ICS shares and requests confirmation before cycling the Windows SharedAccess service. This may briefly interrupt virtual networking. It does not reset physical interfaces, start a second DHCP server or clear usage. Start Wi-Fi again and reconnect.
 
 ## Ethernet Sharing (ICS)
 

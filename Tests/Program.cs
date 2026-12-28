@@ -362,6 +362,13 @@ Check(NetworkPolicy.SupplementIPv4(["192.168.137.11"], ["192.168.137.20"]).Singl
     "Never replace a reported IPv4 with a stale neighbor entry");
 Check(NetworkPolicy.SupplementIPv4([], ["192.168.137.2", "192.168.137.3"]).Count == 0,
     "Do not guess between two neighbor addresses");
+bool priorAccess = true;
+Check(NetworkPolicy.AssociationFilters(true, true, ref priorAccess, false, false) == new ClientFilterPolicy(false, true),
+    "Keep quota block while connected");
+Check(NetworkPolicy.AssociationFilters(true, false, ref priorAccess, true, true) == new ClientFilterPolicy(false, false) && !priorAccess,
+    "On Wi-Fi disconnect release stale outbound filters without granting Internet");
+Check(NetworkPolicy.AssociationFilters(true, true, ref priorAccess, false, false) == new ClientFilterPolicy(false, false),
+    "Allow DHCP response after reassociation while Internet remains denied");
 var unknown = NetworkPolicy.ClientFilters(true, false, false, false);
 var allowed = NetworkPolicy.ClientFilters(false, false, false, false);
 var revoked = NetworkPolicy.ClientFilters(true, true, false, false);

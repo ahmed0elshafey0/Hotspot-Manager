@@ -271,7 +271,7 @@ internal static class ViewChecks
         window.UpdateLayout();
         var gatewayPanel = (FrameworkElement)window.FindName("GatewayEditor");
         var wifiPanel = (FrameworkElement)window.FindName("WifiHotspotOutputPanel");
-        if (targets.SelectedItem != wan || gatewayPanel.Visibility != Visibility.Collapsed ||
+        if (!((Button)window.FindName("RepairDhcpButton")).IsEnabled || targets.SelectedItem != wan || gatewayPanel.Visibility != Visibility.Collapsed ||
             wifiPanel.Visibility != Visibility.Visible || !wifiPanel.IsEnabled || outputMode.SelectedIndex != 0)
             throw new InvalidOperationException($"Wi-Fi switch: mode={outputMode.SelectedIndex}, target={(targets.SelectedItem as AdapterRow)?.Name}, gateway={gatewayPanel.Visibility}, panel={wifiPanel.Visibility}, enabled={wifiPanel.IsEnabled}");
         ((CheckBox)window.FindName("WifiCompatibility")).IsChecked = true;

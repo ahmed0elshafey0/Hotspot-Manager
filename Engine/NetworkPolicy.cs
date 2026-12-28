@@ -165,6 +165,13 @@ internal static class NetworkPolicy
     public static ClientFilterPolicy ClientFilters(bool blocked, bool wasAllowed, bool uploadLimited, bool downloadLimited) =>
         new(!blocked && !uploadLimited, (blocked && wasAllowed) || downloadLimited);
 
+    internal static ClientFilterPolicy AssociationFilters(bool blocked, bool associated, ref bool wasAllowed,
+        bool uploadLimited, bool downloadLimited)
+    {
+        if (!associated) wasAllowed = false;
+        return ClientFilters(blocked, wasAllowed, associated && uploadLimited, associated && downloadLimited);
+    }
+
     public static bool Usable(IPAddress address) =>
         !IPAddress.IsLoopback(address) && !address.Equals(IPAddress.Any) &&
         !address.Equals(IPAddress.IPv6Any) && !address.IsIPv6Multicast &&

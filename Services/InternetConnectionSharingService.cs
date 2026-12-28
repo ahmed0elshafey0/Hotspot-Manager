@@ -24,6 +24,46 @@ public sealed class InternetConnectionSharingService
         bool SharingEnabled,
         int? SharingType);
 
+    // Explicit desktop repair only. Never force-stop dependents, modify the
+    // service startup type, reset adapters, or replace an existing share.
+    public static async Task RepairDhcpAsync()
+    {
+        var start = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = System.IO.Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true
+        };
+        start.ArgumentList.Add("-NoProfile");
+        start.ArgumentList.Add("-NonInteractive");
+        start.ArgumentList.Add("-Command");
+        start.ArgumentList.Add("""
+            $ErrorActionPreference = 'Stop'
+            $ics = New-Object -ComObject HNetCfg.HNetShare
+            foreach ($connection in $ics.EnumEveryConnection) {
+                if ($ics.INetSharingConfigurationForINetConnection($connection).SharingEnabled) {
+                    throw 'Stop the active Windows ICS share before repairing DHCP.'
+                }
+            }
+            $service = Get-Service -Name SharedAccess
+            if ($service.Status -eq 'Running') {
+                if ($service.DependentServices | Where-Object { $_.Status -ne 'Stopped' }) {
+                    throw 'Another service depends on Windows sharing. Nothing was changed.'
+                }
+                Stop-Service -InputObject $service -ErrorAction Stop
+                $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
+            }
+            $service.Refresh()
+            if ($service.Status -ne 'Stopped') { throw 'Windows sharing is busy. Retry shortly.' }
+            $service.Start()
+            $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
+            """);
+        using var process = System.Diagnostics.Process.Start(start)
+            ?? throw new InvalidOperationException("Could not launch Windows PowerShell.");
+        var errors = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0) throw new InvalidOperationException(errors.Trim());
+    }
+
     public AdapterRow? ActiveWiredOutput(IEnumerable<AdapterRow> wired)
     {
         var type = Type.GetTypeFromProgID("HNetCfg.HNetShare");

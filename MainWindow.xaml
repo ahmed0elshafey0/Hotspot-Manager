@@ -745,6 +745,7 @@
                                 <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding [Password], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}"/>
                                 <PasswordBox x:Name="PasswordBox" FlowDirection="LeftToRight" Grid.Row="1" Grid.Column="2" Padding="9" Margin="0,4,0,0" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
                             </Grid>
+                            <Button x:Name="RepairDhcpButton" Click="RepairDhcp_Click" Content="{Binding [RepairDhcp], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" HorizontalAlignment="Left" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="12,6" Margin="0,7,0,5"/>
                             <TextBlock x:Name="WifiDhcpStatus" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
                             <CheckBox x:Name="WifiCompatibility" Margin="0,6,0,0" Foreground="{DynamicResource TextBrush}" Content="{Binding [WifiCompatibility], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             <TextBlock x:Name="PasswordWarningText" Text="{Binding [Use863CharactersRepeatedDigitsAre], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Visibility="Collapsed" Foreground="{DynamicResource DangerBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>

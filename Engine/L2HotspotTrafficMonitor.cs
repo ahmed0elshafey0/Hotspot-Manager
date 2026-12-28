@@ -253,9 +253,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
     }
 
+    private bool _wifi;
     public async Task StartWifiAsync()
     {
         if (IsRunning) return;
+        _wifi = true;
         // Protect the virtual adapter before waiting for DHCP or the Npcap binding.
         var candidates = NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up)
@@ -717,13 +719,17 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         lock (_policyGate)
         {
             var shouldBlock = ShouldBlock(runtime);
-            var policy = NetworkPolicy.ClientFilters(shouldBlock, runtime.WasAllowed,
+            // A disconnected phone no longer has an established downstream flow.
+            // A stale outbound MAC block would also discard Windows DHCP replies
+            // before GetTetheringClients can report its next association.
+            var associated = !_wifi || Volatile.Read(ref _activeByMac).ContainsKey(runtime.MacAddress);
+            var policy = NetworkPolicy.AssociationFilters(shouldBlock, associated, ref runtime.WasAllowed,
                 Volatile.Read(ref runtime.UploadRateBlocked) == 1,
                 Volatile.Read(ref runtime.DownloadRateBlocked) == 1);
             try
             {
                 blocker.SetClientFilters(runtime.MacAddress, policy);
-                if (!shouldBlock) runtime.WasAllowed = true;
+                if (!shouldBlock && associated) runtime.WasAllowed = true;
                 runtime.IsBlocked = shouldBlock;
                 runtime.PolicyError = null;
                 Volatile.Write(ref runtime.PolicyAttemptFailed, 0);

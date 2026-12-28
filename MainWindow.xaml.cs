@@ -976,6 +976,32 @@ public partial class MainWindow : Window
         return NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile);
     }
 
+    private async void RepairDhcp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_ethernetSharingActive || OutputModeCombo.SelectedIndex != 0 || IsWifiHotspotActive()) return;
+        if (ThemedMessageDialog.Show(T(
+            "Restart the Windows Internet Connection Sharing service (SharedAccess) to restore DHCP? This can briefly interrupt other virtual networks. Adapter addresses and device quotas will be kept. Start the hotspot after repair.",
+            "إعادة تشغيل خدمة مشاركة الإنترنت في ويندوز لاستعادة توزيع العناوين؟ قد تنقطع الشبكات الافتراضية الأخرى مؤقتًا. ستبقى عناوين الكروت والحصص كما هي. شغّل الهوتسبوت بعد الإصلاح."),
+            "Wi-Fi DHCP", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        await RunRouteChangeAsync(async () =>
+        {
+            if (_ethernetSharingActive || IsWifiHotspotActive() || OutputModeCombo.SelectedIndex != 0) return;
+            RoutingStatusText.Message = T("Checking Windows sharing…", "جارٍ فحص مشاركة ويندوز…");
+            try
+            {
+                await InternetConnectionSharingService.RepairDhcpAsync();
+                _tetheringManager = null;
+                RoutingStatusText.Message = T("Windows sharing service started. Start Wi-Fi and reconnect your phone using DHCP.",
+                    "تم تشغيل خدمة المشاركة. شغّل الهوتسبوت وأعد الاتصال من الهاتف باستخدام DHCP.");
+            }
+            catch (Exception ex)
+            {
+                RoutingStatusText.Message = ex.Message;
+                ThemedMessageDialog.Show(ex.Message, "Wi-Fi DHCP", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        });
+    }
+
     private async void StartHotspot_Click(object sender, RoutedEventArgs e) =>
         await RunRouteChangeAsync(StartHotspotAsync);
 
@@ -1505,6 +1531,7 @@ public partial class MainWindow : Window
         WifiHotspotOutputPanel.Visibility = showEthernetControls ? Visibility.Collapsed : Visibility.Visible;
         WifiHotspotOutputPanel.IsEnabled = hotspotControlsAvailable;
         SsidBox.IsEnabled = PasswordBox.IsEnabled = !wifiHotspotActive;
+        RepairDhcpButton.IsEnabled = wifiModeSelected && !outputActive;
         WifiCompatibility.IsEnabled = !wifiHotspotActive && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
         StartHotspotButton.IsEnabled = hotspotControlsAvailable && !wifiHotspotActive && IsUsableInternetSource(selectedSourceForRoute);
         StopHotspotButton.IsEnabled = !targetIsEthernet && !_ethernetSharingActive && wifiHotspotActive;
