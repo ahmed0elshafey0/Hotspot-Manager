@@ -132,7 +132,7 @@ public sealed class ThemedMessageDialog : Window
                 ? "Please review before continuing"
                 : image == MessageBoxImage.Error || image == MessageBoxImage.Hand || image == MessageBoxImage.Stop
                     ? "The operation needs attention"
-                    : "Hotspot Manager"),
+                    : "RoutePilot"),
             Foreground = Brush(Muted),
             FontSize = 11,
             Margin = new Thickness(0, 3, 0, 0)

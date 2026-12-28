@@ -35,7 +35,7 @@ public partial class MainWindow
     {
         var backup = JsonSerializer.Deserialize<DeviceBackup>(json);
         if (backup is not { Version: 1, Devices.Length: > 0 and <= 10000 } || backup.Day == default)
-            throw new InvalidDataException("Select a non-empty Hotspot Manager device backup (version 1).");
+            throw new InvalidDataException("Select a non-empty RoutePilot device backup (version 1).");
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in backup.Devices)
         {

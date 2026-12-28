@@ -3,7 +3,7 @@
         xmlns:ui="clr-namespace:HotspotManager.Services"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:HotspotManager.Controls"
-        FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True" Title="Hotspot Manager" Icon="Assets/mobile-hotspot.ico" Width="1366" Height="768" MinWidth="1000" MinHeight="620"
+        FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True" Title="RoutePilot" Icon="Assets/mobile-hotspot.ico" Width="1366" Height="768" MinWidth="1000" MinHeight="620"
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
@@ -473,7 +473,7 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Margin="5,0,0,32">
                     <Border Width="46" Height="46" CornerRadius="16" Background="{DynamicResource IconSurfaceBrush}">
-                        <Viewbox Margin="6" AutomationProperties.Name="Hotspot Manager">
+                        <Viewbox Margin="6" AutomationProperties.Name="RoutePilot">
                             <Canvas Width="32" Height="32">
                                 <Path Stroke="{DynamicResource OnFillBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       Data="M6.3,23.6 A13.5,13.5 0 1 1 25.7,23.6 M10,20 A8.4,8.4 0 1 1 22,20"/>
@@ -483,8 +483,7 @@
                         </Viewbox>
                     </Border>
                     <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="Hotspot" FontWeight="SemiBold" FontSize="19"/>
-                        <TextBlock Text="Manager" FontSize="15" Foreground="{DynamicResource BodyBrush}"/>
+                        <TextBlock Text="RoutePilot" FlowDirection="LeftToRight" FontWeight="SemiBold" FontSize="19"/>
                     </StackPanel>
                 </StackPanel>
                 <ListBox x:Name="MainTabControl" Grid.Row="1" Background="Transparent" BorderThickness="0"
@@ -1256,6 +1255,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12">
@@ -1286,6 +1286,11 @@
                                 <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [AnswerDNSQueriesFromApprovedDevices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             </ToggleButton.ToolTip>
                         </ToggleButton>
+                        <ToggleButton x:Name="AdultSitesToggle" Content="{Binding [BlockAdultSites], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
+                            <ToggleButton.ToolTip>
+                                <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [AdultSitesHelp], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            </ToggleButton.ToolTip>
+                        </ToggleButton>
                         <ToggleButton x:Name="NdpiToggle" Content="{Binding [NDPIAppDetection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,0,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
                             <ToggleButton.ToolTip>
                                 <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [IdentifySupportedAppsLocallyFromVisible], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
@@ -1306,7 +1311,14 @@
                     <ui:StatusLabel x:Name="WebsiteBlockStatusText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="{Binding [WebsiteRulesAreSavedInThis], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0"/>
                 </Grid>
             </Border>
-            <DataGrid x:Name="WebsiteBlockRulesGrid" RowHeight="48" Grid.Row="2" Style="{StaticResource ReportDataGridStyle}" Margin="0,0,0,0">
+            <DockPanel Grid.Row="2" Margin="0,0,0,10">
+                <TextBlock Text="{Binding [SearchSites], Source={x:Static ui:UiLanguage.Current}}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,12,0"/>
+                <Button x:Name="ClearWebsiteSearch" DockPanel.Dock="Right" Content="{Binding [Clear], Source={x:Static ui:UiLanguage.Current}}" Click="ClearWebsiteSearch_Click" Padding="12,6" Margin="10,0,0,0" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
+                <TextBlock x:Name="WebsiteMatchCount" DockPanel.Dock="Right" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                <TextBox x:Name="WebsiteSearchBox" FlowDirection="LeftToRight" Height="34" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}"
+                         AutomationProperties.Name="{Binding [SearchSites], Source={x:Static ui:UiLanguage.Current}}" TextChanged="WebsiteSearch_Changed"/>
+            </DockPanel>
+            <DataGrid x:Name="WebsiteBlockRulesGrid" RowHeight="48" Grid.Row="3" Style="{StaticResource ReportDataGridStyle}" Margin="0,0,0,0">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Domain}" MinWidth="34" Width="1.65*" ElementStyle="{StaticResource AddressCellStyle}"/>
                     <DataGridTemplateColumn Header="IPv4 / IPv6" Width="2*" MinWidth="130">

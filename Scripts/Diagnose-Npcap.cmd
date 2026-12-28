@@ -1,7 +1,7 @@
 @echo off
 setlocal
 echo ============================================================
-echo Hotspot Manager - Npcap diagnostics
+echo RoutePilot - Npcap diagnostics
 echo ============================================================
 echo Windows: %WINDIR%
 echo.

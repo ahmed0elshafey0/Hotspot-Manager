@@ -97,7 +97,7 @@ public partial class MainWindow : Window
     private string? _downloadedUpdatePath;
     private bool _updateCheckInProgress;
 
-    private sealed class WebsiteBlockRuleDisplayRow
+    internal sealed class WebsiteBlockRuleDisplayRow
     {
         public long Id { get; init; }
         public string Domain { get; init; } = string.Empty;
@@ -156,7 +156,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         LoadUpdatePreferences();
-        Title = $"Hotspot Manager v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
+        Title = $"RoutePilot v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         UpdateCurrentVersionText.Message = $"Installed version: {CurrentAppVersion()}";
         InitializeTrayIcon();
         Closing += MainWindow_Closing;
@@ -178,7 +178,7 @@ public partial class MainWindow : Window
             _databaseReady = true;
             _database.RecoverOpenSessionsAtStartup();
             MigrateCalendarUsage();
-            _database.RecordEvent(null, "APPLICATION_STARTED", "Hotspot Manager started.");
+            _database.RecordEvent(null, "APPLICATION_STARTED", "RoutePilot started.");
             // Preserve devices already known to the old traffic engine, even if they are offline now.
             foreach (var snapshot in _trafficEngine.Devices)
             {
@@ -206,6 +206,7 @@ public partial class MainWindow : Window
         WebsiteFiltersToggle.IsChecked = _engineSettings.WebsiteFiltersEnabled;
         QuicToggle.IsChecked = _engineSettings.ReduceQuicDiscovery;
         SecureDnsToggle.IsChecked = _engineSettings.LimitEncryptedDns;
+        AdultSitesToggle.IsChecked = _engineSettings.BlockAdultSites;
         LocalDnsToggle.IsChecked = _engineSettings.LocalDnsEnabled;
         NdpiToggle.IsChecked = _engineSettings.UseNdpi;
         Loaded += RestoreSession;
@@ -299,7 +300,7 @@ public partial class MainWindow : Window
             else
             {
                 _availableUpdate = release;
-                if (silent) ShowNotification(NotificationKind.SoftwareUpdate, "Update available", $"Open About to download Hotspot Manager {release.Version}.");
+                if (silent) ShowNotification(NotificationKind.SoftwareUpdate, "Update available", $"Open About to download RoutePilot {release.Version}.");
                 DownloadUpdateButton.Visibility = Visibility.Visible;
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
                 UpdateStatusText.Message = $"Version {release.Version} is available.\n{release.Name}\n{release.Notes}";
@@ -324,10 +325,10 @@ public partial class MainWindow : Window
         if (_availableUpdate == null) return;
         DownloadUpdateButton.IsEnabled = false;
         CheckForUpdatesButton.IsEnabled = false;
-        UpdateStatusText.Message = $"Downloading Hotspot Manager {_availableUpdate.Version}…";
+        UpdateStatusText.Message = $"Downloading RoutePilot {_availableUpdate.Version}…";
         UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
         var progress = new Progress<int>(percent =>
-            UpdateStatusText.Message = $"Downloading Hotspot Manager {_availableUpdate.Version}… {percent}%");
+            UpdateStatusText.Message = $"Downloading RoutePilot {_availableUpdate.Version}… {percent}%");
         try
         {
             _downloadedUpdatePath = await _updateService.DownloadAndVerifyAsync(_availableUpdate, progress);
@@ -353,7 +354,7 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(_downloadedUpdatePath) || !File.Exists(_downloadedUpdatePath)) return;
         var answer = ThemedMessageDialog.Show(
-            "Install the verified update now? Hotspot Manager will stop its active sharing session, close, and launch Setup. Windows may ask for administrator approval.",
+            "Install the verified update now? RoutePilot will stop its active sharing session, close, and launch Setup. Windows may ask for administrator approval.",
             "Install update", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
         if (_availableUpdate == null || _exiting) return;
@@ -437,11 +438,11 @@ public partial class MainWindow : Window
         if (_trayIconImage == null) return;
 
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        var openItem = new System.Windows.Forms.ToolStripMenuItem("Open Hotspot Manager");
+        var openItem = new System.Windows.Forms.ToolStripMenuItem("Open RoutePilot");
         openItem.Click += (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray));
         var hideItem = new System.Windows.Forms.ToolStripMenuItem("Hide to tray");
         hideItem.Click += (_, _) => Dispatcher.BeginInvoke(new Action(HideToTray));
-        var exitItem = new System.Windows.Forms.ToolStripMenuItem("Exit Hotspot Manager");
+        var exitItem = new System.Windows.Forms.ToolStripMenuItem("Exit RoutePilot");
         exitItem.Click += (_, _) => Dispatcher.BeginInvoke(new Action(ExitFromTray));
         menu.Items.Add(openItem);
         menu.Items.Add(hideItem);
@@ -451,7 +452,7 @@ public partial class MainWindow : Window
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
             Icon = _trayIconImage,
-            Text = "Hotspot Manager",
+            Text = "RoutePilot",
             ContextMenuStrip = menu,
             Visible = true
         };
@@ -480,7 +481,7 @@ public partial class MainWindow : Window
             _trayIcon.Visible = true;
             if (_engineSettings.AllowsNotification(NotificationKind.Background))
             {
-                _trayIcon.BalloonTipTitle = "Hotspot Manager";
+                _trayIcon.BalloonTipTitle = "RoutePilot";
                 _trayIcon.BalloonTipText = UiLanguage.Display("The app is still running in the notification area. Choose Exit to stop background monitoring.");
                 _trayIcon.ShowBalloonTip(1800);
             }
@@ -534,9 +535,9 @@ public partial class MainWindow : Window
             if (_databaseReady)
             {
                 foreach (var mac in _previousOnlineMacs)
-                    _database.RecordEvent(mac, "DEVICE_DISCONNECTED", "Traffic monitoring ended because Hotspot Manager was closed.");
+                    _database.RecordEvent(mac, "DEVICE_DISCONNECTED", "Traffic monitoring ended because RoutePilot was closed.");
                 _database.CloseAllOpenSessions("APPLICATION_EXIT");
-                _database.RecordEvent(null, "APPLICATION_EXIT", "Hotspot Manager exited.");
+                _database.RecordEvent(null, "APPLICATION_EXIT", "RoutePilot exited.");
             }
         }
         catch { }
@@ -559,9 +560,9 @@ public partial class MainWindow : Window
         if (_trayIcon?.ContextMenuStrip is { } menu)
         {
             menu.RightToLeft = UiLanguage.Current.Arabic ? System.Windows.Forms.RightToLeft.Yes : System.Windows.Forms.RightToLeft.No;
-            menu.Items[0].Text = UiLanguage.Display("Open Hotspot Manager");
+            menu.Items[0].Text = UiLanguage.Display("Open RoutePilot");
             menu.Items[1].Text = UiLanguage.Display("Hide to tray");
-            menu.Items[3].Text = UiLanguage.Display("Exit Hotspot Manager");
+            menu.Items[3].Text = UiLanguage.Display("Exit RoutePilot");
         }
         if (ReportDeviceFilterCombo.Items.Count > 0 && ReportDeviceFilterCombo.Items[0] is ComboBoxItem all)
             all.Content = UiLanguage.Display("All devices");
@@ -1084,7 +1085,7 @@ public partial class MainWindow : Window
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
                 await StopHotspotInternalAsync("Stopped because device approval could not be enforced.");
                 ThemedMessageDialog.Show(
-                    "The device approval engine could not start. Hotspot Manager requested that the hotspot stop to prevent unmanaged access. Verify that Windows shows the hotspot is off.\n\n" +
+                    "The device approval engine could not start. RoutePilot requested that the hotspot stop to prevent unmanaged access. Verify that Windows shows the hotspot is off.\n\n" +
                     meterError.Message + "\n\nRun Scripts\\Diagnose-Npcap.cmd to check DLLs and driver services. " +
                     "If Npcap was just installed, restart Windows, then launch the app as Administrator.",
                     "Traffic engine unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1444,7 +1445,7 @@ public partial class MainWindow : Window
                     ? "Ethernet target selected. Choose a Wi-Fi adapter or switch to Ethernet Sharing."
                     : "Wi-Fi Hotspot mode is selected.",
             1 => _ethernetSharingActive
-                ? "Ethernet Sharing is active. Keep Hotspot Manager running for device monitoring and quotas."
+                ? "Ethernet Sharing is active. Keep RoutePilot running for device monitoring and quotas."
                 : IsTargetEthernetSelected()
                     ? "Select the internet source and Ethernet target, then start sharing."
                     : "Select an Ethernet target to use Ethernet Sharing (ICS).",

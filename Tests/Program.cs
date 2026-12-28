@@ -279,7 +279,7 @@ for (int size = 0; size < replyPacket.Length; size++)
     Check(tracker.Observe(replyPacket[..size], 0, "client", false) == null, "Ignore truncated UDP DNS");
 Console.WriteLine("Client DNS correlation passed");
 var legacyFilterSettings = System.Text.Json.JsonSerializer.Deserialize<EngineSettings>("{}")!;
-Check(!legacyFilterSettings.ReduceQuicDiscovery && !legacyFilterSettings.LocalDnsEnabled && !legacyFilterSettings.LimitEncryptedDns,
+Check(!legacyFilterSettings.BlockAdultSites && !legacyFilterSettings.ReduceQuicDiscovery && !legacyFilterSettings.LocalDnsEnabled && !legacyFilterSettings.LimitEncryptedDns,
     "No DNS policy or listener on upgrade");
 Check(!LocalDnsFilter.Deny("unrelatedtiktok.com", ["tiktok.com"]) &&
     LocalDnsFilter.Deny("api.tiktokv.com", ["tiktok.com"]), "Local DNS profile boundaries");
@@ -289,8 +289,9 @@ for (int i = 0; i < queryBytes.Length; i++)
     Check(LocalDnsFilter.Question(queryBytes[..i]) == null, "Ignore incomplete question");
 using (var dnsDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(6)))
 using (var fakeDns = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0)))
+using (var familyDns = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.3"), 0)))
 using (var local = new LocalDnsFilter(IPAddress.Loopback, (IPEndPoint)fakeDns.Client.LocalEndPoint!,
-    IPAddress.IsLoopback, ["tiktok.com"], 0))
+    IPAddress.IsLoopback, ["tiktok.com"], 0, familyResolvers: [(IPEndPoint)familyDns.Client.LocalEndPoint!]))
 using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork))
 {
     var ct = dnsDeadline.Token;
@@ -315,6 +316,12 @@ using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.Addre
     byte[] encryptedQuestion = [.. queryBytes[..12], 3, 100, 110, 115, 6, 103, 111, 111, 103, 108, 101, 0, 0, 1, 0, 1];
     await udpClient.SendAsync(encryptedQuestion.AsMemory(), ct);
     Check((await udpClient.ReceiveAsync(ct)).Buffer[3] == 131 && fakeDns.Available == 0, "Known encrypted resolver DNS name");
+    local.SetRules([], family: true);
+    await udpClient.SendAsync(queryBytes.AsMemory(), ct);
+    var familyRequest = await familyDns.ReceiveAsync(ct);
+    await familyDns.SendAsync(negative.AsMemory(), familyRequest.RemoteEndPoint, ct);
+    Check((await udpClient.ReceiveAsync(ct)).Buffer.SequenceEqual(negative) && fakeDns.Available == 0,
+        "Family DNS denial never retried on the ordinary upstream");
     local.SetRules([]);
     await udpClient.SendAsync(queryBytes.AsMemory(), ct);
     var incoming = await fakeDns.ReceiveAsync(ct);

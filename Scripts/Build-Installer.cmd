@@ -4,9 +4,9 @@ cd /d "%~dp0.."
 set "APP_VERSION="
 for /f "tokens=3 delims=<>" %%V in ('findstr /C:"<Version>" HotspotManager.csproj') do set "APP_VERSION=%%V"
 if not defined APP_VERSION goto :failed
-title Hotspot Manager - Create Setup_%APP_VERSION%.exe
+title RoutePilot - Create Setup_%APP_VERSION%.exe
 echo ============================================================
-echo       Hotspot Manager - Build Standalone Setup_%APP_VERSION%.exe
+echo       RoutePilot - Build Standalone Setup_%APP_VERSION%.exe
 echo ============================================================
 echo.
 

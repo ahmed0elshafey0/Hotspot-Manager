@@ -20,6 +20,7 @@ public sealed class EngineSettings
     public bool WebsiteFiltersEnabled { get; set; } = true;
     public bool ReduceQuicDiscovery { get; set; }
     public bool LimitEncryptedDns { get; set; }
+    public bool BlockAdultSites { get; set; }
     public bool LocalDnsEnabled { get; set; }
     public bool UseNdpi { get; set; } = true;
     public bool NotificationsEnabled { get; set; } = true;

@@ -87,7 +87,7 @@ jobs:
           $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA256: $hash  Setup_${{ steps.release.outputs.version }}.exe" | Set-Content artifacts/SHA256SUMS.txt
           @(
-            "Hotspot Manager ${{ steps.release.outputs.version }}",
+            "RoutePilot ${{ steps.release.outputs.version }}",
             "",
             "- Windows x64 installer: Setup_${{ steps.release.outputs.version }}.exe",
             "- SHA-256 checksum is included in SHA256SUMS.txt.",
@@ -100,6 +100,6 @@ jobs:
         if: steps.release.outputs.exists != 'true'
         shell: pwsh
         run: |
-          gh release create "${{ steps.release.outputs.tag }}" "artifacts/Setup_${{ steps.release.outputs.version }}.exe#Setup_${{ steps.release.outputs.version }}.exe" "artifacts/SHA256SUMS.txt" --title "Hotspot Manager ${{ steps.release.outputs.version }}" --notes-file artifacts/RELEASE_NOTES.md --target "${{ github.sha }}"
+          gh release create "${{ steps.release.outputs.tag }}" "artifacts/Setup_${{ steps.release.outputs.version }}.exe#Setup_${{ steps.release.outputs.version }}.exe" "artifacts/SHA256SUMS.txt" --title "RoutePilot ${{ steps.release.outputs.version }}" --notes-file artifacts/RELEASE_NOTES.md --target "${{ github.sha }}"
         env:
           GH_TOKEN: ${{ github.token }}

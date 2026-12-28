@@ -16,8 +16,11 @@ internal sealed class LocalDnsFilter : IDisposable
     private readonly TcpListener? _tcp;
     private readonly Func<IPAddress, bool> _allowed;
     private readonly IPEndPoint _upstream;
-    private sealed record Policy(string[] Rules, bool ReduceQuic, bool LimitEncrypted);
-    private volatile Policy _policy = new([], false, false);
+    internal static readonly IPEndPoint FamilyPrimary = new(IPAddress.Parse("1.1.1.3"), 53);
+    private static readonly IPEndPoint FamilyBackup = new(IPAddress.Parse("1.0.0.3"), 53);
+    private readonly IPEndPoint[] _familyResolvers;
+    private sealed record Policy(string[] Rules, bool ReduceQuic, bool LimitEncrypted, bool Family);
+    private volatile Policy _policy = new([], false, false, false);
     private static readonly string[] SecureDnsHosts = [
         "dns.google", "dns.google.com", "cloudflare-dns.com", "one.one.one.one", "dns.quad9.net",
         "dns.adguard-dns.com", "dns.nextdns.io", "doh.opendns.com", "doh.cleanbrowsing.org",
@@ -28,21 +31,24 @@ internal sealed class LocalDnsFilter : IDisposable
     public IPAddress Address { get; }
     internal int Port => ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
     public IPAddress Upstream => _upstream.Address;
-    public string Status => Interlocked.Read(ref _denied) + Interlocked.Read(ref _allowedCount) + Interlocked.Read(ref _hints) + Interlocked.Read(ref _encrypted) + Interlocked.Read(ref _failed) == 0
+    public string Status => (_policy.Family ? "Adult site filtering via Cloudflare Families · " : "") + Counters;
+    private string Counters => Interlocked.Read(ref _denied) + Interlocked.Read(ref _allowedCount) + Interlocked.Read(ref _hints) + Interlocked.Read(ref _encrypted) + Interlocked.Read(ref _failed) == 0
         ? $"Waiting for DNS queries · set client DNS to {Address}"
         : $"DNS {Address} · refused {Interlocked.Read(ref _denied)} · relayed {Interlocked.Read(ref _allowedCount)} · HTTPS hints suppressed {Interlocked.Read(ref _hints)} · secure DNS names denied {Interlocked.Read(ref _encrypted)} · errors {Interlocked.Read(ref _failed)}";
-    public void SetRules(string[] rules, bool reduceQuic = false, bool limitEncrypted = false) =>
-        _policy = new(rules, reduceQuic, limitEncrypted);
+    public void SetRules(string[] rules, bool reduceQuic = false, bool limitEncrypted = false, bool family = false) =>
+        _policy = new(rules, reduceQuic, limitEncrypted, family);
 
     internal LocalDnsFilter(IPAddress address, IPEndPoint upstream, Func<IPAddress, bool> allowed,
-        string[] rules, int port = 53, bool reduceQuic = false, bool limitEncrypted = false)
+        string[] rules, int port = 53, bool reduceQuic = false, bool limitEncrypted = false,
+        bool family = false, IPEndPoint[]? familyResolvers = null)
     {
         if (address.Equals(IPAddress.Any) || address.Equals(upstream.Address))
             throw new ArgumentException("DNS needs a separate upstream server.");
         Address = address;
         _upstream = upstream;
         _allowed = allowed;
-        SetRules(rules, reduceQuic, limitEncrypted);
+        _familyResolvers = familyResolvers ?? [FamilyPrimary, FamilyBackup];
+        SetRules(rules, reduceQuic, limitEncrypted, family);
         try
         {
             _udp.ExclusiveAddressUse = true;
@@ -117,27 +123,11 @@ internal sealed class LocalDnsFilter : IDisposable
         }
         try
         {
-            using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
-            wait.CancelAfter(3000);
-            byte[] reply;
-            if (stream)
-            {
-                using var client = new TcpClient(_upstream.AddressFamily);
-                await client.ConnectAsync(_upstream.Address, _upstream.Port, wait.Token);
-                var network = client.GetStream();
-                await WriteMessage(network, query, wait.Token);
-                reply = await ReadMessage(network, wait.Token);
-            }
-            else
-            {
-                using var socket = new UdpClient(_upstream.AddressFamily);
-                socket.Connect(_upstream);
-                await socket.SendAsync(query.AsMemory(), wait.Token);
-                reply = (await socket.ReceiveAsync(wait.Token)).Buffer;
-            }
-            if (Question(reply, true) != host || reply[0] != query[0] || reply[1] != query[1] ||
-                !reply.AsSpan(12, host.Length + 6).SequenceEqual(query.AsSpan(12, host.Length + 6)))
-                throw new InvalidDataException();
+            // Never retry a family request through the unfiltered source resolver.
+            var reply = policy.Family
+                ? await FamilyReply(query, host, stream, token)
+                : await Forward(_upstream, query, host, stream, 3000, token);
+            if (!policy.Family && _policy.Family) return ErrorReply(query, host.Length, 2);
             Interlocked.Increment(ref _allowedCount);
             return reply;
         }
@@ -146,6 +136,49 @@ internal sealed class LocalDnsFilter : IDisposable
             Interlocked.Increment(ref _failed);
             return ErrorReply(query, host.Length, 2); // SERVFAIL
         }
+    }
+
+    private async Task<byte[]> FamilyReply(byte[] query, string host, bool stream, CancellationToken token)
+    {
+        foreach (var resolver in _familyResolvers)
+        {
+            if (resolver.Address.Equals(Address)) continue;
+            try
+            {
+                var reply = await Forward(resolver, query, host, stream, 1500, token);
+                if ((reply[3] & 15) != 2) return reply;
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested &&
+                ex is IOException or SocketException or InvalidDataException or OperationCanceledException) { }
+        }
+        throw new IOException("Family DNS unavailable.");
+    }
+
+    private static async Task<byte[]> Forward(IPEndPoint resolver, byte[] query, string host, bool stream,
+        int timeout, CancellationToken token)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+        wait.CancelAfter(timeout);
+        byte[] reply;
+        if (stream)
+        {
+            using var client = new TcpClient(resolver.AddressFamily);
+            await client.ConnectAsync(resolver.Address, resolver.Port, wait.Token);
+            var network = client.GetStream();
+            await WriteMessage(network, query, wait.Token);
+            reply = await ReadMessage(network, wait.Token);
+        }
+        else
+        {
+            using var socket = new UdpClient(resolver.AddressFamily);
+            socket.Connect(resolver);
+            await socket.SendAsync(query.AsMemory(), wait.Token);
+            reply = (await socket.ReceiveAsync(wait.Token)).Buffer;
+        }
+        if (Question(reply, true) != host || reply[0] != query[0] || reply[1] != query[1] ||
+            !reply.AsSpan(12, host.Length + 6).SequenceEqual(query.AsSpan(12, host.Length + 6)))
+            throw new InvalidDataException();
+        return reply;
     }
 
     private static async Task<byte[]> ReadMessage(NetworkStream network, CancellationToken token)

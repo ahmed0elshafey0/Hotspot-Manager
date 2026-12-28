@@ -355,11 +355,11 @@ public partial class MainWindow : Window
         var choice = (ReportExportTypeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Connection sessions";
         var dialog = new SaveFileDialog
         {
-            Title = UiLanguage.Display("Export Hotspot Manager report"),
+            Title = UiLanguage.Display("Export RoutePilot report"),
             Filter = "CSV files (*.csv)|*.csv",
             AddExtension = true,
             DefaultExt = ".csv",
-            FileName = "HotspotManager-" + MakeSafeFileName(choice) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".csv"
+            FileName = "RoutePilot-" + MakeSafeFileName(choice) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".csv"
         };
         if (dialog.ShowDialog(this) != true) return;
 

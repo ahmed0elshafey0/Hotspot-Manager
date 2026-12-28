@@ -125,7 +125,7 @@ public sealed class InternetConnectionSharingService
         catch (COMException ex)
         {
             throw new InvalidOperationException(
-                $"Windows rejected the ICS operation (0x{ex.HResult:X8}). Confirm the source/target adapters are available, Windows Mobile Hotspot is stopped, and run Hotspot Manager as Administrator.\n\n{ex.Message}", ex);
+                $"Windows rejected the ICS operation (0x{ex.HResult:X8}). Confirm the source/target adapters are available, Windows Mobile Hotspot is stopped, and run RoutePilot as Administrator.\n\n{ex.Message}", ex);
         }
     }
 

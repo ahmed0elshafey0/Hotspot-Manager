@@ -29,8 +29,8 @@ public partial class App : System.Windows.Application
                 // The original instance may have completed Exit while we were connecting.
                 if (!_instance.TryAcquire())
                 {
-                    System.Windows.MessageBox.Show("Hotspot Manager is already running. Open it from the notification area.",
-                        "Hotspot Manager", MessageBoxButton.OK, MessageBoxImage.Information);
+                    System.Windows.MessageBox.Show("RoutePilot is already running. Open it from the notification area.",
+                        "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Information);
                     Shutdown();
                     return;
                 }
@@ -44,8 +44,8 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show("Could not verify that Hotspot Manager is the only running instance.\n" + ex.Message,
-                "Hotspot Manager", MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show("Could not verify that RoutePilot is the only running instance.\n" + ex.Message,
+                "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
             return;
         }

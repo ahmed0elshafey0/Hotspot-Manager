@@ -286,7 +286,7 @@ internal static class ViewChecks
                 if (table.Columns[0].DisplayIndex != (rtl ? table.Columns.Count - 1 : 0))
                     throw new InvalidOperationException("Incorrect column order: " + name);
             }
-            foreach (var key in new[] { "WebsiteFiltersToggle", "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "NdpiToggle" })
+            foreach (var key in new[] { "WebsiteFiltersToggle", "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "AdultSitesToggle", "NdpiToggle" })
             {
                 var control = (ToggleButton)window.FindName(key);
                 var hint = (control.ToolTip as ToolTip)?.Content?.ToString() ?? "";
@@ -299,7 +299,7 @@ internal static class ViewChecks
         Console.WriteLine("Language persistence, Arabic layout, menu keys and filter explanations passed");
         var master = (ToggleButton)window.FindName("WebsiteFiltersToggle");
         if (master is CheckBox) throw new InvalidOperationException("Website filter master must be a switch");
-        foreach (var option in new[] { "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "NdpiToggle" })
+        foreach (var option in new[] { "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "AdultSitesToggle", "NdpiToggle" })
         {
             var setting = (ToggleButton)window.FindName(option);
             setting.ApplyTemplate();
@@ -335,6 +335,27 @@ internal static class ViewChecks
         bool Allows(NotificationKind kind) => ((EngineSettings)preferences.GetValue(window)).AllowsNotification(kind);
         void TryToast(NotificationKind kind, string title) => CallRoute("ShowNotification", kind, title, "Test notification");
         bool HasToast(string title) => window.OwnedWindows.Cast<Window>().Any(toast => toast.Title == title);
+        var adult = (ToggleButton)window.FindName("AdultSitesToggle");
+        var dnsToggle = (ToggleButton)window.FindName("LocalDnsToggle");
+        SetSwitch(adult, true);
+        if (dnsToggle.IsChecked != true || !System.Text.Json.JsonSerializer.Deserialize<EngineSettings>(File.ReadAllText(localePath))!.BlockAdultSites)
+            throw new InvalidOperationException("Family DNS must persist and enable Local DNS");
+        SetSwitch(dnsToggle, false);
+        if (adult.IsChecked == true) throw new InvalidOperationException("Family DNS requires Local DNS");
+        var websiteTable = (DataGrid)window.FindName("WebsiteBlockRulesGrid");
+        var originalRows = websiteTable.ItemsSource;
+        var siteRows = new List<MainWindow.WebsiteBlockRuleDisplayRow> {
+            new() { Domain = "one.example", IsEnabled = true }, new() { Domain = "other.test" }
+        };
+        websiteTable.ItemsSource = siteRows;
+        var searchSites = (TextBox)window.FindName("WebsiteSearchBox");
+        searchSites.Text = " OTH ";
+        if (websiteTable.Items.Count != 1 || websiteTable.Items[0] != siteRows[1] || !siteRows[0].IsEnabled)
+            throw new InvalidOperationException("Partial search must leave rules intact");
+        ((Button)window.FindName("ClearWebsiteSearch")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (websiteTable.Items.Count != 2) throw new InvalidOperationException("Clear website search");
+        websiteTable.ItemsSource = originalRows;
+        Console.WriteLine("Family filter controls and domain search passed");
         SetSwitch(quotaNotifications, false);
         TryToast(NotificationKind.Quota, "Quota test");
         TryToast(NotificationKind.DeviceConnection, "Connection test");

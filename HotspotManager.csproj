@@ -13,11 +13,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>HotspotManager</AssemblyName>
     <RootNamespace>HotspotManager</RootNamespace>
-    <Version>1.0.23</Version>
-    <AssemblyVersion>1.0.23.0</AssemblyVersion>
-    <FileVersion>1.0.23.0</FileVersion>
-    <InformationalVersion>1.0.23</InformationalVersion>
-    <Product>Hotspot Manager</Product>
+    <Version>1.0.24</Version>
+    <AssemblyVersion>1.0.24.0</AssemblyVersion>
+    <FileVersion>1.0.24.0</FileVersion>
+    <InformationalVersion>1.0.24</InformationalVersion>
+    <Product>RoutePilot</Product>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">

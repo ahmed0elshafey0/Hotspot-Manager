@@ -38,15 +38,34 @@ public partial class MainWindow : Window
     {
         _engineSettings.WebsiteFiltersEnabled = WebsiteFiltersToggle.IsChecked == true;
         if (sender == LocalDnsToggle && LocalDnsToggle.IsChecked != true)
-            QuicToggle.IsChecked = SecureDnsToggle.IsChecked = false;
-        if (QuicToggle.IsChecked == true || SecureDnsToggle.IsChecked == true)
+            AdultSitesToggle.IsChecked = QuicToggle.IsChecked = SecureDnsToggle.IsChecked = false;
+        if (AdultSitesToggle.IsChecked == true || QuicToggle.IsChecked == true || SecureDnsToggle.IsChecked == true)
             LocalDnsToggle.IsChecked = true;
         _engineSettings.ReduceQuicDiscovery = QuicToggle.IsChecked == true;
         _engineSettings.LimitEncryptedDns = SecureDnsToggle.IsChecked == true;
+        _engineSettings.BlockAdultSites = AdultSitesToggle.IsChecked == true;
         _engineSettings.LocalDnsEnabled = LocalDnsToggle.IsChecked == true;
         _engineSettings.UseNdpi = NdpiToggle.IsChecked == true;
         SaveEngineSettings();
         await RefreshWebsiteBlockRulesAsync();
+    }
+
+    private void ClearWebsiteSearch_Click(object sender, RoutedEventArgs e)
+    {
+        WebsiteSearchBox.Clear();
+        WebsiteSearchBox.Focus();
+    }
+
+    private void WebsiteSearch_Changed(object sender, TextChangedEventArgs e) => FilterWebsiteRows();
+
+    private void FilterWebsiteRows()
+    {
+        if (WebsiteBlockRulesGrid?.ItemsSource is not List<WebsiteBlockRuleDisplayRow> rows) return;
+        var term = WebsiteSearchBox.Text.Trim();
+        var view = WebsiteBlockRulesGrid.Items;
+        view.Filter = term.Length == 0 ? null : item => item is WebsiteBlockRuleDisplayRow row &&
+            row.Domain.Contains(term, StringComparison.OrdinalIgnoreCase);
+        WebsiteMatchCount.Text = $"{view.Count} / {rows.Count}";
     }
 
     private void WebsiteDomain_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -206,6 +225,7 @@ public partial class MainWindow : Window
                         addresses[r.Id].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
                         error != null ? "Check filter status" : partial.Contains(r.Id) ? "Partial DNS / cached" : "IP rules loaded"
                 }).ToList();
+                FilterWebsiteRows();
                 WebsiteBlockStatusText.Message = error ?? $"{rules.Count} rules · {targets.Length} addresses · " +
                     (!enabled ? "Website filters paused" : pending ? "Refreshing DNS…" : active ? "Monitoring active" : "Waiting for traffic monitor");
             }

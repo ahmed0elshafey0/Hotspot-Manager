@@ -1,8 +1,8 @@
-﻿#define MyAppName "Hotspot Manager"
+﻿#define MyAppName "RoutePilot"
 #ifndef MyAppVersion
-#define MyAppVersion "1.0.23"
+#define MyAppVersion "1.0.24"
 #endif
-#define MyAppPublisher "Hotspot Manager"
+#define MyAppPublisher "RoutePilot"
 #define MyAppExeName "HotspotManager.exe"
 
 [Setup]
@@ -10,8 +10,9 @@ AppId={{A8D3C3C8-8CA2-4D9B-9A2E-7B7E9AFB2C13}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\Hotspot Manager
+DefaultDirName={autopf}\RoutePilot
 DefaultGroupName={#MyAppName}
+UsePreviousGroup=no
 DisableProgramGroupPage=yes
 OutputDir=..\artifacts
 OutputBaseFilename=Setup_{#MyAppVersion}
@@ -36,12 +37,16 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "..\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+Type: files; Name: "{commonprograms}\Hotspot Manager\Hotspot Manager.lnk"
+Type: files; Name: "{autodesktop}\Hotspot Manager.lnk"; Tasks: desktopicon
+
 [Icons]
-Name: "{group}\Hotspot Manager"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\Hotspot Manager"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\RoutePilot"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\RoutePilot"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch Hotspot Manager"; WorkingDir: "{app}"; Verb: "runas"; Flags: postinstall shellexec nowait skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch RoutePilot"; WorkingDir: "{app}"; Verb: "runas"; Flags: postinstall shellexec nowait skipifsilent
 
 [Code]
 const

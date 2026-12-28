@@ -103,17 +103,19 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             var address = nics.First(n => n.Id.Equals(CaptureAdapterId, StringComparison.OrdinalIgnoreCase))
                 .GetIPProperties().UnicastAddresses.Select(a => a.Address)
                 .First(ip => ip.AddressFamily == AddressFamily.InterNetwork && NetworkPolicy.Usable(ip));
+            bool family = enabled && settings.BlockAdultSites;
             var upstream = nics.FirstOrDefault(n => n.Id.Equals(sourceId, StringComparison.OrdinalIgnoreCase))
                 ?.GetIPProperties().DnsAddresses.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork &&
                     !ip.Equals(address) && !IPAddress.IsLoopback(ip));
+            if (family && upstream == null) upstream = LocalDnsFilter.FamilyPrimary.Address;
             if (upstream == null) throw new InvalidOperationException("Choose a source adapter with an IPv4 DNS server.");
             if (_localDns?.Address.Equals(address) == true && _localDns.Upstream.Equals(upstream))
-                _localDns.SetRules(rules, enabled && settings.ReduceQuicDiscovery, enabled && settings.LimitEncryptedDns);
+                _localDns.SetRules(rules, enabled && settings.ReduceQuicDiscovery, enabled && settings.LimitEncryptedDns, family: family);
             else
             {
                 _localDns?.Dispose();
                 _localDns = new LocalDnsFilter(address, new IPEndPoint(upstream, 53), AllowedDnsClient, rules,
-                    reduceQuic: enabled && settings.ReduceQuicDiscovery, limitEncrypted: enabled && settings.LimitEncryptedDns);
+                    reduceQuic: enabled && settings.ReduceQuicDiscovery, limitEncrypted: enabled && settings.LimitEncryptedDns, family: family);
             }
         }
         catch (Exception ex)
@@ -707,7 +709,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             throw new InvalidOperationException("SharpPcap could not load or initialize the Npcap runtime.\n" + diagnostics, ex);
         }
         if (devices.Count == 0 && preferredNetworkInterfaceId == null)
-            throw new InvalidOperationException("Npcap loaded, but it enumerated zero capture adapters. Verify the Npcap service and run Hotspot Manager as Administrator.");
+            throw new InvalidOperationException("Npcap loaded, but it enumerated zero capture adapters. Verify the Npcap service and run RoutePilot as Administrator.");
 
         // Ethernet ICS mode supplies an explicit private/output adapter ID. In that mode
         // the target may be a normal Ethernet NIC rather than the Wi-Fi Direct hotspot NIC.
@@ -1013,7 +1015,7 @@ internal sealed class WfpMacBlockManager : IDisposable
         var status = Native.FwpmEngineOpen0(null, 10, IntPtr.Zero, ref session, out _engine); // RPC_C_AUTHN_WINNT
         if (status != 0) throw new Win32Exception(unchecked((int)status), "Could not open the Windows Filtering Platform engine.");
 
-        var name = Marshal.StringToHGlobalUni("Hotspot Manager temporary MAC sublayer");
+        var name = Marshal.StringToHGlobalUni("RoutePilot temporary MAC sublayer");
         var description = Marshal.StringToHGlobalUni("Temporary per-client Internet control for the active Windows hotspot");
         try
         {
@@ -1189,7 +1191,7 @@ internal sealed class WfpMacBlockManager : IDisposable
         var clientPointer = IntPtr.Zero;
         var maskPointer = IntPtr.Zero;
         var conditionArray = IntPtr.Zero;
-        var name = Marshal.StringToHGlobalUni($"Hotspot Manager website {address}");
+        var name = Marshal.StringToHGlobalUni($"RoutePilot website {address}");
         var description = Marshal.StringToHGlobalUni("Interface-scoped forwarding and website policy.");
         try
         {
@@ -1267,7 +1269,7 @@ internal sealed class WfpMacBlockManager : IDisposable
     {
         var macPointer = IntPtr.Zero;
         var conditionArray = IntPtr.Zero;
-        var name = Marshal.StringToHGlobalUni($"Hotspot Manager {label}");
+        var name = Marshal.StringToHGlobalUni($"RoutePilot {label}");
         var description = Marshal.StringToHGlobalUni("Device access on the sharing adapter before Windows NAT.");
         try
         {

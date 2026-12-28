@@ -1,4 +1,4 @@
-# Hotspot Manager 1.0.23
+# RoutePilot 1.0.24
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -6,13 +6,19 @@ Build a self-contained version with `Scripts\Publish-Standalone.cmd`. Build the 
 
 Per-device packet metering requires Npcap via SharpPcap. Setup checks the Npcap driver service registration and x64 capture DLLs. If missing, interactive Setup downloads Npcap 1.90 directly from https://npcap.com, verifies its SHA-256 and starts the publisher's wizard. Complete that wizard to continue. If prompted, restart Windows and rerun Setup. For offline or silent deployment, install Npcap first. Updating the pinned download requires updating its SHA-256 in Installer/HotspotManager.iss.
 
+## Website rules
+
+Search domains matches any part of a saved domain, ignoring case. Clear restores all rows. Search never changes active policies.
+
+Block adult sites enables Local DNS. With website filters on, manual rules apply first and remaining queries are sent to Cloudflare Families (1.1.1.3 and 1.0.0.3), which also filters malicious domains. Both failures return a DNS error. The normal upstream is restored when the switch or the master filter is off. Any independent filtering on that upstream remains in effect. Local DNS stays available until explicitly stopped. Only devices using the displayed DNS address exclusively are covered. Check the counters and use https://nudity.testcategory.com/ to test. Private DNS, VPNs and cached results can bypass this protection.
+
 ## Interface language
 
 Choose **About → Interface language → العربية** for Modern Standard Arabic or **حول التطبيق ← لغة الواجهة ← English** to switch back. The choice is saved per Windows user. Changing it keeps the current sharing session and quota selections. Device names, domain entries, addresses, diagnostic details from Windows, and existing records retain their original values. Hover over a switch in Website rules for an explanation.
 
 ## Exit and resume
 
-The title bar shows the installed version. Only one Hotspot Manager instance runs per Windows desktop session. Launching the shortcut again activates the existing window, including when it is minimized or hidden. Closing with X keeps the tray app running. **Exit** in the window or the tray stops the managed hotspot or selected ICS pair and closes monitoring. If Windows reports a shutdown failure, the app stays open for retry. Exit saves the selected route, network name and password (protected for the current Windows user). Active Wi-Fi sessions resume on the saved adapters. ICS requires a manual start because Windows can overwrite the Ethernet IP. If ICS replaced your IP, stop sharing, enter the intended Gateway IPv4 and click Start sharing to confirm the change. Stop sharing before Exit to start idle. Windows DNS changes persist independently.
+The title bar shows the installed version. Only one RoutePilot instance runs per Windows desktop session. Launching the shortcut again activates the existing window, including when it is minimized or hidden. Closing with X keeps the tray app running. **Exit** in the window or the tray stops the managed hotspot or selected ICS pair and closes monitoring. If Windows reports a shutdown failure, the app stays open for retry. Exit saves the selected route, network name and password (protected for the current Windows user). Active Wi-Fi sessions resume on the saved adapters. ICS requires a manual start because Windows can overwrite the Ethernet IP. If ICS replaced your IP, stop sharing, enter the intended Gateway IPv4 and click Start sharing to confirm the change. Stop sharing before Exit to start idle. Windows DNS changes persist independently.
 
 In Website rules, the **Enable website filters** switch pauses or resumes the enabled rules together. Individual switches keep their settings across restarts and output changes.
 
