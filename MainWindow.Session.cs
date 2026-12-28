@@ -23,7 +23,7 @@ public partial class MainWindow
     private void ShowRouteState(bool starting, bool active)
     {
         RoutingIndicatorText.Message = starting ? "Starting…" : active ? "Routing active" : "Routing off";
-        RoutingDot.Fill = ThemeService.Brush(starting ? "ResetBrush" : active ? "SuccessBrush" : "DangerBrush");
+        RoutingDot.Fill = ThemeService.Brush(starting ? "UploadBrush" : active ? "SuccessBrush" : "DangerBrush");
     }
 
     private async Task ShowRouteStartingAsync()

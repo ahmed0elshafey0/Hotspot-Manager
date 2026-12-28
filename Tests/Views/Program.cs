@@ -56,7 +56,10 @@ internal static class ViewChecks
             foreach (var column in table.Columns.OfType<DataGridTemplateColumn>())
             {
                 var root = (FrameworkElement)column.CellTemplate.LoadContent();
-                var centered = root is TextBlock label ? label.TextAlignment == TextAlignment.Center :
+                var centered = root is Grid meter && column.SortMemberPath == "QuotaPercent"
+                    ? meter.Children.OfType<TextBlock>().Single().TextAlignment == TextAlignment.Center &&
+                      meter.Children.OfType<ProgressBar>().Count() == 1
+                    : root is TextBlock label ? label.TextAlignment == TextAlignment.Center :
                     root.HorizontalAlignment == HorizontalAlignment.Center;
                 if (!centered || root.VerticalAlignment != VerticalAlignment.Center)
                     throw new InvalidOperationException(name + " template alignment: " + column.Header);
@@ -150,7 +153,7 @@ internal static class ViewChecks
         if (window.WindowState != WindowState.Maximized || window.FindName("ThemeButton") != null)
             throw new InvalidOperationException("Expected maximized light-only startup");
         string[] allowed = ["#FFE5EEE4", "#FFF6F4E8", "#FFC0E1D2", "#FFDC9B9B",
-            "#FF2E4F4F", "#FF2C3333", "#FF0E8388", "#FFAE445A", "#FFFFFFFF", "#FF000000"];
+            "#FF2E4F4F", "#FF2C3333", "#FF0E8388", "#FFAE445A", "#FFFA932C", "#FFFFFFFF", "#FF000000"];
         foreach (var key in app.Resources.Keys.OfType<string>().Where(k => k.EndsWith("Brush")))
         {
             var hex = ((SolidColorBrush)app.Resources[key]).Color.ToString();
@@ -418,6 +421,35 @@ internal static class ViewChecks
         Console.WriteLine("Notification controls, filtering, and persistence passed");
         window.WindowState = WindowState.Normal;
         CheckTables(window);
+        if (((SolidColorBrush)app.Resources["ResetBrush"]).Color.ToString() != "#FFFA932C")
+            throw new Exception("Incorrect reset color");
+        var rulesTable = (DataGrid)window.FindName("WebsiteBlockRulesGrid");
+        foreach (var id in new[] { "AllDevicesGrid", "HomeConnectedDevicesGrid" })
+        {
+            var grid = (DataGrid)window.FindName(id);
+            if (grid.FontSize != rulesTable.FontSize || grid.FontWeight != rulesTable.FontWeight)
+                throw new Exception("Device table typography " + id);
+            var quotaColumn = grid.Columns.OfType<DataGridTemplateColumn>().Single(c => c.SortMemberPath == "QuotaPercent");
+            var probe = new ContentPresenter { ContentTemplate = quotaColumn.CellTemplate };
+            foreach (int? percent in new int?[] { null, 0, 49, 50, 79, 80, 100 })
+            {
+                probe.Content = new DeviceRow { QuotaPercent = percent };
+                probe.Measure(new Size(160, 48));
+                probe.Arrange(new Rect(0, 0, 160, 48));
+                probe.UpdateLayout();
+                var bar = FindVisual<ProgressBar>(probe);
+                var caption = FindVisual<TextBlock>(probe);
+                if (bar == null || caption?.Text != (percent.HasValue ? percent + "%" : "—") ||
+                    bar.Visibility != (percent.HasValue ? Visibility.Visible : Visibility.Collapsed) ||
+                    bar.Value != (percent ?? 0)) throw new Exception("Quota meter value " + percent);
+                if (percent == null) continue;
+                var indicator = (FrameworkElement)bar.Template.FindName("PART_Indicator", bar);
+                if (Math.Abs(indicator.ActualWidth - bar.ActualWidth * percent.Value / 100) > 1 ||
+                    ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFAE445A" : percent >= 50 ? "#FFFA932C" : "#FF49765D"))
+                    throw new Exception("Quota meter fill " + percent);
+            }
+        }
+        Console.WriteLine("Quota bar labels, widths, thresholds and device typography passed");
         int rendered = 0;
         foreach (var (language, width, height) in new[] { (1, 1366, 768), (1, 1000, 620), (0, 1366, 768), (0, 1000, 620) })
         {
@@ -475,15 +507,16 @@ internal static class ViewChecks
                     }
                 }
                 if (pages[i] == "Devices") ((TabControl)window.FindName("DeviceTabs")).SelectedIndex = 0;
-                if (pages[i] == "Reports")
+                if (pages[i] is "Reports" or "About")
                 {
-                    var tabs = (TabControl)window.FindName("ReportsTabs");
+                    var tabs = (TabControl)window.FindName(pages[i] + "Tabs");
                     for (int tab = 0; tab < tabs.Items.Count; tab++)
                     {
                         tabs.SelectedIndex = tab;
                         window.UpdateLayout();
                         CheckVisibleTableWidths(window);
                     }
+                    tabs.SelectedIndex = 0;
                 }
                 CheckVisibleTableWidths(window);
                 var frame = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);

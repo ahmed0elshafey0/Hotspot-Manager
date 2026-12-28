@@ -4,26 +4,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RoutePilot · إدارة الشبكة</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#eef4f0;color:#173a39;font:16px/1.65 "Segoe UI",Tahoma,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#e5eee4;color:#173a39;font:16px/1.65 "Segoe UI",Tahoma,sans-serif}
 main{max-width:1070px;margin:auto;padding:clamp(14px,4vw,38px)}
 header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header{justify-content:space-between;margin-bottom:22px}strong{font-size:23px;letter-spacing:-.6px}
-.logo{display:inline-grid;place-items:center;background:#164d49;color:#fff;border-radius:13px;width:39px;height:39px}
-article,form,details,.panel{background:#fffefa;border:1px solid #d6e5dc;border-radius:18px;padding:18px;margin:12px 0}
+.logo{display:inline-grid;place-items:center;background:#2e4f4f;color:#fff;border-radius:13px;width:39px;height:39px}
+article,form,details,.panel{background:#f6f4e8;border:1px solid #d6e5dc;border-radius:18px;padding:18px;margin:12px 0}
 h1,h2,p{margin:0 0 12px}h1{font-size:24px}h2{font-size:18px}
 input,button,select{font:inherit;border:1px solid #c6dbd1;border-radius:11px;padding:8px 13px;max-width:100%;background:white;color:inherit}
 button{border:0;color:white;background:#185954;font-weight:600;cursor:pointer}button:hover{filter:brightness(.9)}
-button:disabled{opacity:.5;cursor:default}.soft,nav button{background:#dbece4;color:#184441}.red{background:#ae445a}.blocked{color:#ae445a}.disabled{color:#49765d}.green{background:#49765d}.medium{color:#b65b16}#choices[hidden],#choices label[hidden]{display:none}#deviceSearch{direction:inherit}
-nav button[aria-selected=true]{background:#164d49;color:white}nav{margin:22px 0}label{display:grid;gap:5px;margin:8px 0;min-width:0}
+button:disabled{opacity:.5;cursor:default}.soft,nav button{background:#c0e1d2;color:#184441}.red{background:#ae445a}.blocked{color:#ae445a}.disabled{color:#49765d}.green{background:#49765d}#choices[hidden],#choices label[hidden]{display:none}#deviceSearch{direction:inherit}
+nav button[aria-selected=true]{background:#2e4f4f;color:white}nav{margin:22px 0}label{display:grid;gap:5px;margin:8px 0;min-width:0}
 input{direction:ltr;width:100%}input[type=checkbox]{width:auto;accent-color:#165954}
 small,.muted{color:#506b68}small,bdi{overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:12px}
 .grid article{margin:0}#login{max-width:420px;margin:8vh auto;padding:28px}#login button{width:100%;margin-top:16px}
-#hero{background:#123f3d;color:white;padding:22px;border-radius:20px}#hero .muted{color:#c3e2d7}
-#hero button{background:#b8efd7;color:#123f3d}#hero button.red{background:#ffd0d3;color:#792039}
+#hero{background:#2e4f4f;color:white;padding:22px;border-radius:20px}#hero .muted{color:#c3e2d7}
+#hero button{background:#b8efd7;color:#2e4f4f}#hero button.red{background:#ffd0d3;color:#792039}
 .between{justify-content:space-between}.pill{font-size:14px;padding:3px 10px;border-radius:30px;background:#d6f2df}
 #alert{position:sticky;top:10px;z-index:2;background:#ffe5d8;padding:12px;border-radius:12px;color:#762b29}
 #alert:empty,[hidden]{display:none!important}#history article{padding:12px 16px;margin:6px 0}
+.quota{position:relative;isolation:isolate;overflow:hidden;background:#e5eee4;border-radius:18px;text-align:center;font-weight:600;margin:8px 0 12px;color:#2c3333;direction:ltr}
+.quota span{position:absolute;inset:0 auto 0 0;opacity:.46;background:#49765d;border-radius:inherit;z-index:-1}
+.quota .medium{background:#fa932c}.quota .high{background:#ae445a}
+nav{padding:6px;border-radius:16px;background:#f6f4e8;gap:6px}
+nav button{flex:auto;background:transparent}
+#devices details{padding:10px 12px;background:#e5eee4;border:0;margin-bottom:0}
+#devices article>.between{font-weight:600;margin-bottom:6px}
+@media(max-width:580px){nav button{flex:1 0 44%}#hero{padding:16px}article,form{padding:14px}}
 </style>
 <main>
 <header><strong dir="ltr"><span class="logo">◎</span> RoutePilot</strong><div class="row" id="tools" hidden>
@@ -122,7 +130,14 @@ function render(){
   node(top,'bdi',c.name);node(top,'small',c.online?'متصل':'غير متصل',c.online?'pill':'');
   node(card,'small',c.ip+' · '+c.mac).dir='ltr';
   node(card,'p','الشهر · '+c.monthly+'  /  '+c.quota);
-  if(c.quotaPercent!=null)node(card,'bdi','استهلاك الحصة '+c.quotaPercent+'%',c.quotaPercent>=80?'blocked':c.quotaPercent>=50?'medium':'disabled');
+  if(c.quotaPercent!=null){
+   const meter=node(card,'div',c.quotaPercent+'%','quota');
+   meter.setAttribute('role','progressbar');
+   meter.setAttribute('aria-label','استهلاك الحصة');
+   meter.setAttribute('aria-valuenow',c.quotaPercent);
+   const fill=node(meter,'span','',c.quotaPercent>=80?'high':c.quotaPercent>=50?'medium':'');
+   fill.style.width=c.quotaPercent+'%';
+  }
   node(card,'p',c.speed,'muted').dir='ltr';
   const access=button(card,'',()=>send({action:'access',mac:c.mac,enabled:!c.access}));
   toggle(access,c.access);access.textContent+=' الإنترنت';

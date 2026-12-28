@@ -2092,6 +2092,7 @@ public partial class MainWindow : Window
         if (AccessColumn == null || e.Source != DeviceTabs) return;
         var tab = DeviceTabs.SelectedIndex;
         DeviceAdminActions.Visibility = AccessColumn.Visibility = VisibleIf(tab == 0);
+        QuotaUsageColumn.Visibility = VisibleIf(tab != 2);
         BandwidthControls.Visibility = SpeedColumn.Visibility = LimitColumn.Visibility = VisibleIf(tab == 2);
         QuotaControls.Visibility = QuotaResetControls.Visibility = QuotaColumn.Visibility =
             SessionColumn.Visibility = MonthlyColumn.Visibility = TotalColumn.Visibility = VisibleIf(tab == 1);

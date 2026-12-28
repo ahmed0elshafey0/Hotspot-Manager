@@ -40,13 +40,13 @@ internal static class ThemeService
         ("SeriesGoldBrush", 0xAE445A),
         ("SeriesRoseBrush", 0x2E4F4F),
         ("IconSurfaceBrush", 0x2E4F4F),
-        ("RailBrush", 0xC0E1D2),
+        ("RailBrush", 0xF6F4E8),
         ("NavActiveBrush", 0x2E4F4F),
         ("NavInkBrush", 0xF6F4E8),
         ("HeroBrush", 0x2E4F4F),
         ("HeroInkBrush", 0xF6F4E8),
         ("ChartSurfaceBrush", 0xF6F4E8),
-        ("ResetBrush", 0xDC9B9B),
+        ("ResetBrush", 0xFA932C),
     };
 
     public static SolidColorBrush Brush(string key) => (SolidColorBrush)Application.Current.Resources[key];
