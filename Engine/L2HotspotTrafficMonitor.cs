@@ -231,6 +231,9 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             ? $"L2 meter: RUNNING • {_adapterName} • WFP engine open (verify blocking)"
             : $"L2 meter: RUNNING • BLOCKING ERROR: {_enforcementError}";
     public string? FailureMessage => _failureMessage;
+    public bool WfpLoaded => _blocker != null;
+    public string? ClassifierState => _classifier?.Status;
+    public string? DnsState => _dnsError ?? _localDns?.Status;
     public string? EnforcementError => _siteError ?? _enforcementError;
     public long SessionTotalBytes => Interlocked.Read(ref _sessionTotalBytes);
     public long PacketsSeen => Interlocked.Read(ref _packetsSeen);

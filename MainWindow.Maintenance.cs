@@ -1,0 +1,163 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Text.Json;
+using System.Windows;
+using HotspotManager.Engine;
+using HotspotManager.Services;
+
+namespace HotspotManager;
+
+public partial class MainWindow
+{
+    private sealed record Profile(int Version, DeviceBackup Backup, EngineSettings Options,
+        Dictionary<string,bool> FullRules, decimal TotalGb);
+
+    private Profile ExportProfile()
+    {
+        var copy = JsonSerializer.Deserialize<EngineSettings>(JsonSerializer.Serialize(_engineSettings))!;
+        copy.ProtectedPassword = copy.WebCredential = copy.WebAddress = null;
+        copy.StartOnLogon = copy.ResumeSharing = false;
+        copy.RetentionDays = 0;
+        return new(1,CreateDeviceBackup(),copy,
+            _database.GetWebsiteBlockRules().ToDictionary(r=>r.Domain,r=>r.IsEnabled),_quotaState.TotalQuotaGb);
+    }
+
+    private void ExportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter="RoutePilot (*.json)|*.json", FileName="RoutePilot-profile.json" };
+        if (!_databaseReady || dialog.ShowDialog(this)!=true) return;
+        var temp = dialog.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp,JsonSerializer.Serialize(ExportProfile()));
+            File.Move(temp,dialog.FileName,true);
+            HealthResult.Text=T("Profile saved without credentials.","حُفظت الإعدادات دون بيانات الدخول.");
+        }
+        catch (Exception ex) { HealthResult.Text=ex.Message; }
+        finally { try { File.Delete(temp); } catch (IOException) { } }
+    }
+
+    private void ImportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter="RoutePilot (*.json)|*.json" };
+        if (!_databaseReady || dialog.ShowDialog(this)!=true) return;
+        try
+        {
+            if (new FileInfo(dialog.FileName).Length > 16777216) throw new InvalidDataException();
+            var profile=JsonSerializer.Deserialize<Profile>(File.ReadAllText(dialog.FileName)) ?? throw new InvalidDataException();
+            var next=profile.Options;
+            if (profile.Version!=1 || profile.TotalGb is <0 or > 8000000 || profile.Backup.Version!=1 ||
+                next.InterfaceLanguage is not ("ar" or "en") || next.InterfaceTheme is not ("mint" or "blue" or "dark" or "redwood") ||
+                next.DeviceBlockGroups.Keys.Any(m=>!IsValidUnicastMac(m)) ||
+                next.SiteRules.Select(r=>r.Id).Distinct().Count()!=next.SiteRules.Count ||
+                next.SiteRules.Any(r=>r.Limited || r.Down!=0 || r.Up!=0 || r.Id==Guid.Empty || r.Days is <0 or >127 ||
+                    r.Start is <0 or >1439 || r.End is <0 or >1439 || (r.Days==0 ? r.Clients.Length==0 : r.Start==r.End) ||
+                    r.Clients.Any(m=>!IsValidUnicastMac(m)) || NormalizeWebsiteDomain(r.Domain)!=r.Domain) ||
+                profile.FullRules.Keys.Any(d=>NormalizeWebsiteDomain(d)!=d) ||
+                new[]{next.PrimaryDns,next.SecondaryDns,next.GatewayAddress}.Any(a=>!string.IsNullOrEmpty(a)&&!IPAddress.TryParse(a,out _)))
+                throw new InvalidDataException("Invalid profile");
+            if (profile.Backup.Devices.Length>0) ReadDeviceBackup(JsonSerializer.Serialize(profile.Backup));
+            if (ThemedMessageDialog.Show(T("Merge devices and full rules, replace schedules, quotas and preferences? Only import a trusted profile. Stop sharing first.",
+                "هل تريد دمج الأجهزة والحظر الكلي واستبدال الجداول والحصص والتفضيلات؟ أوقف المشاركة أولًا واختر ملفًا موثوقًا فقط."),
+                "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+            var old=_engineSettings;
+            next.WebCredential=old.WebCredential;
+            next.WebAddress=old.WebAddress;
+            next.WebPort=old.WebPort;
+            next.ProtectedPassword=old.ProtectedPassword;
+            next.Ssid=old.Ssid;
+            next.StartOnLogon=old.StartOnLogon;
+            next.RetentionDays=old.RetentionDays;
+            next.ResumeSharing=false;
+            _engineSettings=next;
+            try
+            {
+                WriteSettings();
+                RestoreDeviceBackup(profile.Backup,profile.FullRules,profile.TotalGb);
+            }
+            catch { _engineSettings=old; WriteSettings(); throw; }
+            ThemeSelector.SelectedIndex=next.InterfaceTheme switch { "blue"=>1,"dark"=>2,"redwood"=>3,_=>0 };
+            LanguageSelector.SelectedIndex=next.InterfaceLanguage=="ar"?1:0;
+            LoadEngineSettings();
+            StartInTrayToggle.IsChecked=next.StartInTray;
+            RestoreRoutingToggle.IsChecked=next.RestoreRouting;
+            CloseToTrayToggle.IsChecked=next.CloseToTray;
+            WebsiteFiltersToggle.IsChecked=next.WebsiteFiltersEnabled;
+            AdultSitesToggle.IsChecked=next.BlockAdultSites;
+            QuicToggle.IsChecked=next.ReduceQuicDiscovery;
+            SecureDnsToggle.IsChecked=next.LimitEncryptedDns;
+            NdpiToggle.IsChecked=next.UseNdpi;
+            LocalDnsToggle.IsChecked=next.LocalDnsEnabled;
+            _trafficEngine.SetTotalQuota((long)QuotaToBytes(profile.TotalGb,"GB"),true);
+            TotalQuotaBox.Text=(profile.TotalGb*1024).ToString("0.##");
+            TotalQuotaUnitCombo.SelectedIndex=0;
+            LoadManagementDeviceRows([]);
+            PoliciesChanged();
+            HealthResult.Text=T("Profile imported. Check adapter selection before sharing.","تم الاستيراد. راجع المحوّلات قبل المشاركة.");
+        }
+        catch (Exception ex) { HealthResult.Text=ex.Message; }
+    }
+
+    private async void Health_Click(object sender, RoutedEventArgs e)
+    {
+        HealthButton.IsEnabled=false;
+        try
+        {
+            using var process=Process.GetCurrentProcess();
+            var start=process.TotalProcessorTime;
+            var elapsed=Stopwatch.StartNew();
+            var storage=Task.Run(_database.CheckStorage);
+            await Task.Delay(500);
+            var result=await storage;
+            process.Refresh();
+            var cpu=(process.TotalProcessorTime-start).TotalMilliseconds/elapsed.Elapsed.TotalMilliseconds/Environment.ProcessorCount;
+            var inactive=T("Inactive","غير نشط");
+            var active=T("Active","نشط");
+            HealthResult.Text=string.Join("\n",new[]{
+                $"CPU {cpu:P1}   ·   RAM {process.WorkingSet64/1048576d:F1} MiB",
+                $"SQLite {result}   ·   HTTPS {(_web==null?inactive:active)}",
+                $"ICS {(_ethernetSharingActive?active:inactive)}   ·   Npcap {(_trafficMonitor?.IsRunning==true?active:inactive)}   ·   WFP {(_trafficMonitor?.WfpLoaded==true?active:inactive)}",
+                $"nDPI {_trafficMonitor?.ClassifierState??inactive}   ·   DNS {_trafficMonitor?.DnsState??inactive}",
+                _trafficMonitor?.EnforcementError ?? _trafficMonitor?.FailureMessage ?? ""});
+        }
+        catch (Exception ex) { HealthResult.Text=ex.Message; }
+        finally { HealthButton.IsEnabled=true; }
+    }
+
+    private async void Retention_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(KeepDays.Text,out var days) || days is <0 or >3650)
+        { HealthResult.Text=T("Enter 0–3650 days.","أدخل عددًا من ٠ إلى ٣٦٥٠ يومًا."); return; }
+        if (days>0 && ThemedMessageDialog.Show(T($"Delete report history older than {days} days now and on each launch? Quota counters stay unchanged.",
+            $"هل تريد حذف سجلات التقارير الأقدم من {days} يومًا الآن وعند كل تشغيل؟ لن تتغير عدادات الحصة."),
+            "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        _engineSettings.RetentionDays=days;
+        SaveEngineSettings();
+        await ApplyRetentionAsync(days);
+    }
+
+    private async Task ApplyRetentionAsync(int days)
+    {
+        if (!_databaseReady || days is <=0 or >3650) return;
+        try
+        {
+            var count=await Task.Run(()=>_database.PurgeHistory(DateTime.UnixEpoch,DateTime.Today.AddDays(-days),null,false));
+            HealthResult.Text=T($"Deleted {count} historical rows.",$"حُذف {count} سجلًا.");
+        }
+        catch(Exception ex){ HealthResult.Text=ex.Message; }
+    }
+
+    private async void DeleteRange_Click(object sender, RoutedEventArgs e)
+    {
+        var mac=GetReportDeviceFilterMac();
+        if (ReportFromDatePicker.SelectedDate is not DateTime from || ReportToDatePicker.SelectedDate is not DateTime to || from>to)
+        { ThemedMessageDialog.Show(T("Select both dates.","حدّد تاريخ البداية والنهاية."),"RoutePilot",MessageBoxButton.OK,MessageBoxImage.Information); return; }
+        var scope=string.IsNullOrEmpty(mac)?T("All devices","جميع الأجهزة"):mac;
+        if (ThemedMessageDialog.Show($"{scope} · {from:d} – {to:d}\n"+T("Delete history across all report types? Other search filters are ignored. A local snapshot will be kept.",
+            "حذف السجلات لجميع أنواع التقارير؟ سيُتجاهل نص البحث وستُحفظ نسخة محلية."),
+            "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        try { await Task.Run(()=>_database.PurgeHistory(from,to.AddDays(1),mac,true)); RefreshReportsData(); }
+        catch(Exception ex){ThemedMessageDialog.Show(ex.Message,"RoutePilot",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    }
+}

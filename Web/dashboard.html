@@ -181,7 +181,7 @@ th,td{text-align:center;vertical-align:middle}
 <label style="flex:1;min-width:170px">الموقع<input id="domain" placeholder="example.com" required></label></div>
 <div id="scope" class="stack" hidden><p id="chooseHint"></p><input type="search" id="deviceSearch" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث عن جهاز"><div class="row" id="choices"></div></div>
 <div id="hours" class="stack" hidden><label class="row"><input type="checkbox" id="allDays" checked>كل الأيام</label><div class="row" id="days"></div><div class="row"><label>من<input type="time" id="start" value="08:00"></label><label>إلى<input type="time" id="end" value="16:00"></label>بتوقيت الكمبيوتر</div></div>
-<button>إضافة قاعدة</button></form>
+<button id="saveRule">إضافة قاعدة</button><button type="button" id="cancelEdit" class="soft" hidden>×</button></form>
 <input id="ruleSearch" type="search" aria-label="بحث في المواقع" placeholder="بحث في المواقع">
 <div id="rules"></div></section>
 </main>
@@ -306,7 +306,7 @@ async function send(data={action:'state'}){
  try{
   state=await post('api',data);
   render();
-  if(['global','add'].includes(data.action))$('domain').value='';
+  if(['global','add','editFull'].includes(data.action)&&data.domain)finishEdit();
  }catch(e){$('alert').textContent=e.message}
  finally{busy=false;$('app').inert=false}
 }
@@ -404,6 +404,9 @@ function render(){
   const controls=node(card,'div','','row');
   button(controls,tr('Rename','تغيير الاسم'),()=>{const alias=prompt(tr('Device name','اسم الجهاز'),c.name);if(alias!==null)send({action:'rename',mac:c.mac,alias})},'soft');
   button(controls,tr('History','السجل'),()=>{$('device').value=c.mac;$('category').value='sessions';navigate('reports');$('query').requestSubmit()},'soft');
+  button(controls,tr('Reset session','تصفير الجلسة'),()=>{
+   if(confirm(tr('Reset session counters and session quota only?','هل تريد تصفير عدادات الجلسة وحصتها فقط؟')+' '+c.name))send({action:'resetSession',mac:c.mac})
+  },'soft');
   const access=button(controls,'',()=>send({action:'access',mac:c.mac,enabled:!c.access}));
   toggle(access,c.access);access.textContent+=tr(" internet",' الإنترنت');
   if(c.spent){access.disabled=true;access.textContent=tr("Quota exhausted",'نفدت الحصة')}
@@ -438,7 +441,8 @@ function render(){
   node(info,'p',r.clients?.length?r.clients.join(' · '):tr("All devices",'كل الأجهزة'),'muted');
   if(r.days)node(info,'small',dayNames.filter((_,i)=>r.days&(1<<i)).join('، ')+' '+clock(r.start)+' – '+clock(r.end));
   const controls=node(card,'div','','row');
-  button(controls,tr("Delete",'حذف'),()=>{if(confirm(tr("Delete rule? ",'حذف القاعدة؟ ')+r.domain))send(r.clients?{action:'remove',rule:r.id}:{action:'remove',id:r.id})},'soft');
+  button(controls,tr('Edit','تعديل'),()=>editRule(r),'soft');
+  button(controls,tr("Delete" ,'حذف'),()=>{if(confirm(tr("Delete rule? ",'حذف القاعدة؟ ')+r.domain))send(r.clients?{action:'remove',rule:r.id}:{action:'remove',id:r.id})},'soft');
   toggle(button(controls,'',()=>send(r.clients?{action:'switch',rule:r.id,enabled:!r.enabled}:{action:'global',id:r.id,enabled:!r.enabled})),r.enabled)
  }
  $('ruleSearch').oninput();
@@ -460,13 +464,31 @@ $('kind').onchange=()=>{
  $('chooseHint').textContent=k==='device'?tr("Select at least one device.",'اختر جهازًا واحدًا على الأقل.'):tr("Leave empty to schedule for all devices.",'اترك الاختيار فارغًا لتطبيق الجدول على جميع الأجهزة.');
  $('scope').hidden=k==='global';$('hours').hidden=k!=='schedule'
 };
+let editing=null;
+function finishEdit(){
+ editing=null;$('domain').value='';$('kind').disabled=false;$('cancelEdit').hidden=true;
+ $('saveRule').textContent=tr('Add rule','إضافة قاعدة');
+}
+$('cancelEdit').onclick=finishEdit;
+function editRule(r){
+ editing=r;
+ $('domain').value=r.domain;
+ $('kind').value=!r.clients?'global':r.days?'schedule':'device';
+ $('kind').disabled=true;$('kind').onchange();
+ for(const c of $('choices').querySelectorAll('input'))c.checked=!!r.clients?.includes(c.value);
+ if(r.days){
+  dayBoxes.forEach(d=>d.checked=!!(r.days&Number(d.value)));$('days').onchange();
+  $('start').valueAsNumber=r.start*60000;$('end').valueAsNumber=r.end*60000;
+ }
+ $('cancelEdit').hidden=false;$('saveRule').textContent=tr('Save changes','حفظ التعديلات');$('domain').focus();
+}
 $('add').onsubmit=e=>{
  e.preventDefault();const kind=$('kind').value,domain=$('domain').value;
  const selected=id=>Array.from($(id).querySelectorAll('input:checked'),x=>x.value);
  const clients=selected('choices'),minutes=id=>$(id).valueAsNumber/60000;
- if(kind==='global')return send({action:'global',domain});
+ if(kind==='global')return send({action:editing?'editFull':'global',id:editing?.id||0,domain});
  if(kind==='device'&&!clients.length){$('alert').textContent=tr("Select at least one device.",'اختر جهازًا واحدًا على الأقل.');return}
- const data={action:'add',domain,clients};
+ const data={action:'add',domain,clients};if(editing)data.rule=editing.id;
  if(kind==='schedule'&&!selected('days').length){$('alert').textContent=tr("Select at least one day.",'اختر يومًا واحدًا على الأقل.');return}
  if(kind==='schedule')Object.assign(data,{days:selected('days').reduce((n,d)=>n+Number(d),0),start:minutes('start'),end:minutes('end')});
  send(data)

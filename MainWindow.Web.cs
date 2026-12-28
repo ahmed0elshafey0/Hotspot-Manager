@@ -165,6 +165,13 @@ public partial class MainWindow
         switch (c.Action)
         {
             case "state": break;
+            case "resetSession":
+                ResetClientSession(Client());
+                break;
+            case "editFull":
+                _database.EditFullRule(c.Id,NormalizeWebsiteDomain(c.Domain ?? ""));
+                _ = RefreshWebsiteBlockRulesAsync();
+                break;
             case "rename":
                 var device = Client();
                 if (c.Alias is not { Length: <= 64 } || c.Alias.Any(char.IsControl)) throw new ArgumentException();
@@ -238,11 +245,12 @@ public partial class MainWindow
                     c.Days is < 0 or > 127 || c.Start is < 0 or > 1439 || c.End is < 0 or > 1439 ||
                     c.Days != 0 && c.Start == c.End ||
                     c.Down != null || c.Up != null || c.Days == 0 && clients.Length == 0) throw new ArgumentException();
+                var editing = c.Rule == Guid.Empty ? null : _engineSettings.SiteRules.Single(r=>r.Id==c.Rule && !r.Limited);
                 var site = NormalizeWebsiteDomain(c.Domain ?? "");
                 if (c.Days == 0 && _engineSettings.SiteRules.Any(existing =>
-                    RuleTab(existing) == 2 && existing.Domain == site && clients.Any(existing.AppliesTo)))
+                    existing.Id != c.Rule && RuleTab(existing) == 2 && existing.Domain == site && clients.Any(existing.AppliesTo)))
                     throw new ArgumentException("Duplicate device rule");
-                StorePolicy(new(Guid.NewGuid(), site,clients,c.Days,c.Start,c.End,0,0));
+                StorePolicy(new(editing?.Id ?? Guid.NewGuid(), site,clients,c.Days,c.Start,c.End,0,0,editing?.Enabled ?? true));
                 break;
             case "start":
                 if (c.Route != WebRoute() || _ethernetSharingActive || _startingRoute || _managedHotspot != null ||
@@ -259,7 +267,7 @@ public partial class MainWindow
             default: throw new ArgumentException();
         }
         if (c.Action != "state")
-            _database.RecordEvent(c.Action is "rename" or "access" or "limits" or "quota" or "group" ? c.Mac : null,"WEB_ADMIN",c.Action);
+            _database.RecordEvent(c.Action is "resetSession" or "rename" or "access" or "limits" or "quota" or "group" ? c.Mac : null,"WEB_ADMIN",c.Action);
         var full = _database.GetWebsiteBlockRules();
         var now = DateTime.Now;
         return new {

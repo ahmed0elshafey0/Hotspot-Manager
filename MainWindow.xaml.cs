@@ -70,7 +70,7 @@ public partial class MainWindow : Window
     private DateTime _lastMeterSampleUtc = DateTime.UtcNow;
     private bool _quotaStopRequested;
     private readonly List<(Window Toast, NotificationKind Kind)> _activeNotifications = new();
-    private readonly Dictionary<string, (long Download, long Upload)> _reportUsageBuffer = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> _reportUsageBuffer = new();
     private DateTime _lastReportUsageFlushUtc = DateTime.UtcNow;
     private DateTime _lastReportsRefreshUtc = DateTime.MinValue;
     private List<HourlyUsageReportRow> _hourlyUsageReportRows = new();
@@ -225,6 +225,8 @@ public partial class MainWindow : Window
         StartInTrayToggle.IsChecked = _engineSettings.StartInTray;
         RestoreRoutingToggle.IsChecked = _engineSettings.RestoreRouting;
         CloseToTrayToggle.IsChecked = _engineSettings.CloseToTray;
+        KeepDays.Text = _engineSettings.RetentionDays.ToString();
+        Loaded += async (_, _) => await ApplyRetentionAsync(_engineSettings.RetentionDays);
         Loaded += RestoreSession;
         Loaded += (_, _) => { if (_engineSettings.StartInTray && _trayIcon != null) HideToTray(); };
         Loaded += DashboardLoaded;
@@ -2162,7 +2164,8 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaUnits.Remove(device.MacAddress);
             _quotaState.DeviceQuotaPeriods.Remove(device.MacAddress);
             _quotaState.Calendar.Remove(device.MacAddress);
-            _reportUsageBuffer.Remove(device.MacAddress);
+            foreach (var key in _reportUsageBuffer.Keys.Where(k => string.Equals(k.Mac, device.MacAddress, StringComparison.OrdinalIgnoreCase)).ToArray())
+                _reportUsageBuffer.Remove(key);
             _quotaState.DeviceQuotaPeriodUsedBytes.Remove(device.MacAddress);
             _quotaState.DeviceQuotaPeriodKeys.Remove(device.MacAddress);
             _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
@@ -2763,6 +2766,12 @@ public partial class MainWindow : Window
             "Reset device session", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 
+        ResetClientSession(device);
+    }
+
+    private void ResetClientSession(DeviceRow device)
+    {
+        var period = GetDeviceQuotaPeriod(device.MacAddress);
         CollectTrafficSamples();
         var resetQuota = period == "Session";
         if (resetQuota)
@@ -3235,8 +3244,9 @@ public partial class MainWindow : Window
             {
                 try { _database.AddSessionTraffic(sample.DeviceKey, downDelta, upDelta); }
                 catch (Microsoft.Data.Sqlite.SqliteException ex) { ManagementStatusText.Message = $"Session update failed: {ex.Message}"; }
-                var prior = _reportUsageBuffer.GetValueOrDefault(sample.DeviceKey);
-                _reportUsageBuffer[sample.DeviceKey] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta));
+                var key = (sample.DeviceKey, now.AddTicks(-(now.Ticks % TimeSpan.TicksPerHour)));
+                var prior = _reportUsageBuffer.GetValueOrDefault(key);
+                _reportUsageBuffer[key] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta));
             }
             var deviceDelta = SaturatingAdd(Math.Max(0, sample.BytesReceived), Math.Max(0, sample.BytesSent));
             _quotaState.Calendar.Add(sample.DeviceKey, deviceDelta);
@@ -3304,13 +3314,8 @@ public partial class MainWindow : Window
     {
         if (!_databaseReady || _reportUsageBuffer.Count == 0) { _lastReportUsageFlushUtc = DateTime.UtcNow; return; }
         var now = DateTime.UtcNow;
-        foreach (var item in _reportUsageBuffer.ToArray())
-        {
-            if (item.Value.Download > 0 || item.Value.Upload > 0)
-                _database.RecordUsageSample(item.Key, item.Value.Download, item.Value.Upload, now);
-            // A retry must not insert records already committed for earlier devices.
-            _reportUsageBuffer.Remove(item.Key);
-        }
+        _database.RecordUsageBatch(_reportUsageBuffer, now);
+        _reportUsageBuffer.Clear();
         _lastReportUsageFlushUtc = now;
     }
 

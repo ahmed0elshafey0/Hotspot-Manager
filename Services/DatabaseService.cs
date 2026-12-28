@@ -11,11 +11,59 @@ public sealed class DatabaseService
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HotspotManager", "hotspot-manager.db");
 
+    private void Snapshot(SqliteConnection source)
+    {
+        var name = _dbPath + "." + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + ".bak";
+        using var copy = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = name, Pooling = false }.ToString());
+        copy.Open();
+        source.BackupDatabase(copy);
+    }
+
+    public int PurgeHistory(DateTime from, DateTime until, string? mac, bool backup)
+    {
+        if (until <= from) throw new ArgumentException("Invalid interval");
+        using var connection = Open();
+        if (backup) Snapshot(connection);
+        using var tx = connection.BeginTransaction();
+        int count=0;
+        foreach (var (table, stamp, device) in new[] {
+            ("AppEvents","TimestampUtc","DeviceMac"), ("SiteVisits","TimestampUtc","DeviceMac"),
+            ("QuotaAlerts","TimestampUtc","DeviceMac"), ("UsageRecords","RecordedAtUtc","DeviceId"),
+            ("DeviceSessions","StartedUtc","DeviceMac") })
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction=tx;
+            cmd.CommandText=$"DELETE FROM {table} WHERE {stamp} >= $from AND {stamp} < $until AND ($mac IS NULL OR UPPER({device})=UPPER($mac))"
+                + (table=="DeviceSessions" ? " AND EndedUtc IS NOT NULL" : "");
+            cmd.Parameters.AddWithValue("$from",from.ToUniversalTime().ToString("O"));
+            cmd.Parameters.AddWithValue("$until",until.ToUniversalTime().ToString("O"));
+            cmd.Parameters.AddWithValue("$mac",string.IsNullOrWhiteSpace(mac) ? (object)DBNull.Value : mac);
+            count+=cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return count;
+    }
+
+    public string CheckStorage()
+    {
+        using var c=Open();
+        using var cmd=c.CreateCommand();
+        cmd.CommandText="PRAGMA quick_check(1)";
+        return $"{cmd.ExecuteScalar()} · {new FileInfo(_dbPath).Length / 1048576d:F1} MiB";
+    }
+
     public void Initialize()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
         using var connection = Open();
         using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version";
+        var schema = Convert.ToInt32(command.ExecuteScalar());
+        if (schema == 0)
+        {
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table'";
+            if (Convert.ToInt32(command.ExecuteScalar()) > 0) Snapshot(connection);
+        }
         command.CommandText = """
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS Settings (Key TEXT PRIMARY KEY, Value TEXT NOT NULL);
@@ -111,6 +159,7 @@ public sealed class DatabaseService
         if (!columns.Contains("IpAddress")) AddColumn(connection, "ALTER TABLE Devices ADD COLUMN IpAddress TEXT;");
         if (!columns.Contains("DetectedName")) AddColumn(connection, "ALTER TABLE Devices ADD COLUMN DetectedName TEXT NOT NULL DEFAULT ''; ");
         if (!columns.Contains("ConnectionCount")) AddColumn(connection, "ALTER TABLE Devices ADD COLUMN ConnectionCount INTEGER NOT NULL DEFAULT 0;");
+        if (schema == 0) AddColumn(connection, "PRAGMA user_version=1;");
     }
 
     private static void AddColumn(SqliteConnection connection, string sql)
@@ -393,17 +442,41 @@ public sealed class DatabaseService
 
     public void RecordUsageSample(string mac, long downloadBytes, long uploadBytes, DateTime timestampUtc)
     {
-        if (string.IsNullOrWhiteSpace(mac) || (downloadBytes <= 0 && uploadBytes <= 0)) return;
-        var hour = new DateTime(timestampUtc.Year, timestampUtc.Month, timestampUtc.Day, timestampUtc.Hour, 0, 0, DateTimeKind.Utc).ToString("O");
+        var hour = timestampUtc.AddTicks(-(timestampUtc.Ticks % TimeSpan.TicksPerHour));
+        RecordUsageBatch(new Dictionary<(string, DateTime), (long, long)> {
+            [(mac, hour)] = (downloadBytes, uploadBytes)
+        }, timestampUtc);
+    }
+
+    internal void RecordUsageBatch(Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> batch, DateTime now)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "INSERT INTO UsageRecords(DeviceId,PeriodStartUtc,BytesReceived,BytesSent,RecordedAtUtc) VALUES($mac,$period,$down,$up,$now);";
+        foreach (var ((mac, hour), (down, up)) in batch)
+        {
+            if (string.IsNullOrWhiteSpace(mac) || (down <= 0 && up <= 0)) continue;
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("$mac", mac);
+            command.Parameters.AddWithValue("$period", hour.ToString("O"));
+            command.Parameters.AddWithValue("$down", Math.Max(0, down));
+            command.Parameters.AddWithValue("$up", Math.Max(0, up));
+            command.Parameters.AddWithValue("$now", (now >= hour && now < hour.AddHours(1) ? now : hour).ToString("O"));
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    public void EditFullRule(long id, string domain)
+    {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO UsageRecords(DeviceId,PeriodStartUtc,BytesReceived,BytesSent,RecordedAtUtc) VALUES($mac,$period,$down,$up,$now);";
-        command.Parameters.AddWithValue("$mac", mac);
-        command.Parameters.AddWithValue("$period", hour);
-        command.Parameters.AddWithValue("$down", Math.Max(0, downloadBytes));
-        command.Parameters.AddWithValue("$up", Math.Max(0, uploadBytes));
-        command.Parameters.AddWithValue("$now", timestampUtc.ToString("O"));
-        command.ExecuteNonQuery();
+        command.CommandText = "UPDATE WebsiteBlockRules SET Domain=$domain,ResolvedIpv4Addresses='' WHERE Id=$id";
+        command.Parameters.AddWithValue("$domain", domain);
+        command.Parameters.AddWithValue("$id", id);
+        if (command.ExecuteNonQuery()!=1) throw new InvalidOperationException("Rule not found");
     }
 
     public void RecordEvent(string? mac, string eventType, string details)
@@ -498,7 +571,7 @@ public sealed class DatabaseService
         return cmd.ExecuteNonQuery();
     }
 
-    public void MergeDeviceRecords(IEnumerable<DeviceRow> devices, Action savePolicies)
+    public void MergeDeviceRecords(IEnumerable<DeviceRow> devices, Action savePolicies, Dictionary<string,bool>? rules = null)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
@@ -521,6 +594,18 @@ public sealed class DatabaseService
             cmd.Parameters.AddWithValue("$last", d.LastSeenUtc);
             cmd.Parameters.AddWithValue("$count", d.ConnectionCount);
             cmd.ExecuteNonQuery();
+        }
+        if (rules != null)
+        {
+            cmd.CommandText = "INSERT INTO WebsiteBlockRules(Domain, IsEnabled, CreatedUtc) VALUES($domain,$enabled,$created) ON CONFLICT(Domain) DO UPDATE SET IsEnabled=excluded.IsEnabled";
+            foreach (var (domain,enabled) in rules)
+            {
+                cmd.Parameters.Clear();
+                cmd.Parameters.AddWithValue("$domain",domain);
+                cmd.Parameters.AddWithValue("$enabled",enabled);
+                cmd.Parameters.AddWithValue("$created",DateTime.UtcNow.ToString("O"));
+                cmd.ExecuteNonQuery();
+            }
         }
         savePolicies();
         transaction.Commit();
