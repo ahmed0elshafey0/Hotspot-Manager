@@ -139,6 +139,7 @@ internal static class ViewChecks
             return;
         }
         CheckSingleInstance();
+        StorageChecks.Run();
         Task.Run(WebChecks.Run).GetAwaiter().GetResult();
         var app = new App();
         app.InitializeComponent();

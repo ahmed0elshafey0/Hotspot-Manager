@@ -209,6 +209,15 @@ public partial class MainWindow
                     throw new ArgumentException();
                 ApplyQuota(Client(),c.Value,"MB",c.Period);
                 break;
+            case "filter":
+                var toggle = c.Domain switch
+                {
+                    "adult" => AdultSitesToggle, "dns" => LocalDnsToggle, "quic" => QuicToggle,
+                    "encrypted" => SecureDnsToggle, "ndpi" => NdpiToggle, _ => throw new ArgumentException()
+                };
+                toggle.IsChecked=c.Enabled;
+                WebsiteFiltersToggle_Click(toggle,new());
+                break;
             case "master":
                 WebsiteFiltersToggle.IsChecked = c.Enabled;
                 WebsiteFiltersToggle_Click(WebsiteFiltersToggle,new());
@@ -268,16 +277,35 @@ public partial class MainWindow
         }
         if (c.Action != "state")
             _database.RecordEvent(c.Action is "resetSession" or "rename" or "access" or "limits" or "quota" or "group" ? c.Mac : null,"WEB_ADMIN",c.Action);
-        var full = _database.GetWebsiteBlockRules();
+        var data = await Task.Run(() => new {
+            Rules = _database.GetWebsiteBlockRules(),
+            Events = _database.GetEventReports(5).Select(e=>new {e.Timestamp,e.EventType}).ToArray(),
+            Hourly = _database.GetHourlyUsage(24).Select(h=>new { h.HourLabel,h.DownloadBytes,h.UploadBytes }).ToArray(),
+            Visits = _database.GetSiteVisitReports(60), Usage = _database.GetUsageByDevice(30)
+        });
+        var full = data.Rules;
+        var adapter = AdapterSelector.SelectedItem as AdapterRow;
+        bool? internet=null;
+        try
+        {
+            internet = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel()
+                == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess;
+        }
+        catch { /* Windows can return no connectivity information during transitions. */ }
         var now = DateTime.Now;
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
-            source = (AdapterSelector.SelectedItem as AdapterRow)?.Name,
+            internet, source = adapter?.Name, sourceState = adapter?.Status,
+            targetState = (TargetAdapterSelector.SelectedItem as AdapterRow)?.Status,
+            dnsServers = new[]{_engineSettings.PrimaryDns,_engineSettings.SecondaryDns},
+            filters = new { adult=_engineSettings.BlockAdultSites, dns=_engineSettings.LocalDnsEnabled,
+                quic=_engineSettings.ReduceQuicDiscovery, encrypted=_engineSettings.LimitEncryptedDns, ndpi=_engineSettings.UseNdpi },
+            error = _trafficMonitor?.EnforcementError ?? _trafficMonitor?.FailureMessage,
             target = (TargetAdapterSelector.SelectedItem as AdapterRow)?.Name,
             gateway = GatewayIpBox.Text, dns = _engineSettings.LocalDnsEnabled,
             speed = FormatSpeed(_trafficEngine.Devices.Sum(d=>d.DownloadKbps), _trafficEngine.Devices.Sum(d=>d.UploadKbps)),
-            events = _database.GetEventReports(5).Select(e=>new {e.Timestamp,e.EventType}).ToArray(),
-            hourly = _database.GetHourlyUsage(24).Select(h=>new { h.HourLabel,h.DownloadBytes,h.UploadBytes }).ToArray(),
+            events = data.Events,
+            hourly = data.Hourly,
             status = RoutingIndicatorText.Text, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
             clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
@@ -290,7 +318,7 @@ public partial class MainWindow
                 inWindow = r.Active(now),
                 full = full.Any(f => f.IsEnabled && NetworkPolicy.MatchesSite(f.Domain,r.Domain)),
                 paused = RuleTab(r) == 2 ? r.Clients.Where(m => !_engineSettings.DeviceBlocksEnabled(m)).ToArray() : Array.Empty<string>()
-            }).ToArray(), visits = _database.GetSiteVisitReports(60), usage = _database.GetUsageByDevice(30)
+            }).ToArray(), visits = data.Visits, usage = data.Usage
         };
     }
 }

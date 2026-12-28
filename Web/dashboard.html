@@ -156,14 +156,14 @@ th,td{text-align:center;vertical-align:middle}
 <button data-go="clients"><small>إدارة الأجهزة ←</small>الأجهزة المتصلة<strong id="count" dir="ltr"></strong></button>
 <button data-go="reports"><small>عرض التقارير ←</small>استهلاك الشهر<strong id="month" dir="ltr"></strong></button>
 </div>
-<article class="stack"><div class="row between"><h2>حركة الشبكة خلال ٢٤ ساعة</h2><bdi id="rate"></bdi></div><div id="bars"></div><small id="reading"></small></article>
+<div class="row between"><bdi id="connectivity"></bdi><span id="denied"></span></div><article class="stack"><div class="row between"><h2>حركة الشبكة خلال ٢٤ ساعة</h2><bdi id="rate"></bdi></div><div id="bars"></div><small id="reading"></small></article>
 <div class="metrics"><article><h2>الأكثر استهلاكًا</h2><div id="leaders"></div></article><article><h2>أحدث الأحداث</h2><div id="events"></div></article></div>
 <h2>المتصلون الآن</h2>
 <table><thead><tr><th>الجهاز</th><th>عنوان IP</th><th>السرعة</th><th>الحصة المستخدمة</th></tr></thead><tbody id="online"></tbody></table>
 </section>
 <section id="clients" class="stack" hidden>
 <input type="search" id="clientSearch" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث في الأجهزة">
-<div id="devices"></div>
+<div id="detail" hidden class="stack"></div><div id="devices"></div>
 </section>
 <section id="reports" class="stack" hidden>
 <form id="query" class="stack"><div class="row"><label>من<input type="date" id="from" required></label><label>إلى<input type="date" id="to" required></label>
@@ -176,7 +176,7 @@ th,td{text-align:center;vertical-align:middle}
 </section>
 <section id="sites" class="stack" hidden>
 <div class="row between"><h2>فلاتر المواقع</h2><button id="master"></button></div>
-<form id="add" class="stack">
+<article id="filters" class="row"></article><form id="add" class="stack">
 <div class="row"><label>نوع القاعدة<select id="kind"><option value="global">الحظر الكلي</option><option value="schedule">جدولة الحظر</option><option value="device">حظر لأجهزة محددة</option></select></label>
 <label style="flex:1;min-width:170px">الموقع<input id="domain" placeholder="example.com" required></label></div>
 <div id="scope" class="stack" hidden><p id="chooseHint"></p><input type="search" id="deviceSearch" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث عن جهاز"><div class="row" id="choices"></div></div>
@@ -318,6 +318,7 @@ $('login').onsubmit=async e=>{
 $('exit').onclick=async()=>{try{await post('logout',{})}finally{location.reload()}};
 $('reload').onclick=()=>send();
 function navigate(id){
+ if(id!=='clients' || !$('detail').hidden)closeDetail();
  for(const item of document.querySelectorAll('nav button')){
   const current=item.dataset.panel===id;
   item.setAttribute('aria-current',current?'page':'false');
@@ -402,6 +403,7 @@ function render(){
   node(quota,'small',c.quota);
   meter(quota,c.quotaPercent);
   const controls=node(card,'div','','row');
+  button(controls,tr('Details','التفاصيل'),()=>showDetail(c),'soft');
   button(controls,tr('Rename','تغيير الاسم'),()=>{const alias=prompt(tr('Device name','اسم الجهاز'),c.name);if(alias!==null)send({action:'rename',mac:c.mac,alias})},'soft');
   button(controls,tr('History','السجل'),()=>{$('device').value=c.mac;$('category').value='sessions';navigate('reports');$('query').requestSubmit()},'soft');
   button(controls,tr('Reset session','تصفير الجلسة'),()=>{
@@ -505,7 +507,44 @@ function updateLanguage(){
  $('title').textContent=document.querySelector('nav [aria-current=page]').textContent;
 }
 language.onchange=()=>{localStorage.setItem('language',language.value);updateLanguage();if(state)render()};
+function closeDetail(){
+ $('detail').hidden=true;$('clientSearch').hidden=$('devices').hidden=false;
+}
+async function showDetail(c){
+ const d=$('detail');
+ d.hidden=false;$('clientSearch').hidden=$('devices').hidden=true;
+ d.replaceChildren();
+ button(d,tr('Back to devices','العودة إلى الأجهزة'),closeDetail,'soft');
+ const card=node(d,'article','','stack');
+ node(card,'h2',c.name);
+ for(const value of [c.ip,c.mac]){
+  const row=node(card,'div','','row between');node(row,'bdi',value).dir='ltr';
+  button(row,tr('Copy','نسخ'),()=>navigator.clipboard.writeText(value).catch(failure),'soft')
+ }
+ node(card,'p',c.monthly+' · '+c.speed);meter(card,c.quotaPercent);
+ const history=node(d,'article',tr('Loading…','جارٍ التحميل…'),'stack');
+ try{
+  const info=await post('api',{action:'reports',mac:c.mac,from:localDate(29),to:localDate(0)});
+  history.replaceChildren();
+  node(history,'h2',tr('Connections · 30 days','الاتصالات خلال ٣٠ يومًا'));
+  for(const x of info.sessions.slice(0,30))node(history,'p',[x.started,x.duration,x.total].join(' · '));
+  if(!info.sessions.length)node(history,'small',tr('No sessions','لا توجد جلسات'));
+  node(history,'h2',tr('Domain requests · 30 days','طلبات النطاقات خلال ٣٠ يومًا'));
+  for(const x of info.requests.slice(0,60))node(history,'p',[x.domain,x.timestamp,x.detectionMethod,x.outcome].join(' · '));
+  if(!info.requests.length)node(history,'small',tr('No requests','لا توجد طلبات'));
+ }catch(e){history.textContent=e.message}
+}
 function overview(s){
+ $('connectivity').textContent='Internet · '+(s.internet==null?'—':s.internet?tr('Connected','متصل'):tr('Offline','غير متصل'));
+ $('denied').textContent=tr('Paused devices','الأجهزة الموقوفة')+' · '+s.clients.filter(c=>!c.access||c.spent).length;
+ $('filters').replaceChildren();
+ const names={adult:tr('Adult content','المحتوى الإباحي'),dns:tr('Local DNS','تصفية DNS محليًا'),quic:'QUIC',encrypted:tr('Limit encrypted DNS','تقييد DNS المشفّر'),ndpi:'nDPI'};
+ for(const [key,on] of Object.entries(s.filters||{})){
+  button($('filters'),names[key]+' · '+(on?tr('On','نشط'):tr('Off','متوقف')),()=>{
+   if(confirm(tr('Change filtering? Connections may be interrupted. Disabling DNS also disables dependent filters.','تغيير التصفية؟ قد تنقطع الاتصالات. يؤدي إيقاف DNS إلى إيقاف الفلاتر التابعة له.')))send({action:'filter',domain:key,enabled:!on})
+  },on?'green':'soft')
+ }
+
  $('version').textContent='RoutePilot '+(s.version||'')+' · HTTPS';
  $('rate').textContent=s.speed||'—';
  const panel=$('network');
@@ -513,6 +552,8 @@ function overview(s){
  for(const [key,val] of [[tr('Source','المصدر'),s.source],[tr('Target','الهدف'),s.target],[tr('Gateway','البوابة'),s.gateway],['DNS',s.dns?tr('Filtering','تصفية'):tr('Off','متوقف')]]){
   const line=node(panel,'div','','row between');node(line,'strong',key);node(line,'bdi',val||'—').dir='ltr'
  }
+ node(panel,'bdi',[s.sourceState,s.targetState,...(s.dnsServers||[])].filter(Boolean).join(' · '));
+ if(s.error)node(panel,'p',s.error,'blocked');
  button(panel,s.active?tr('Stop sharing','إيقاف المشاركة'):tr('Start sharing','بدء المشاركة'),()=>$('sharing').click(),s.active?'red':'');
  const bars=$('bars'),hours=s.hourly||[];
  bars.replaceChildren();
@@ -591,6 +632,16 @@ setInterval(async()=>{
   state=next;
   if(desktop!==next.language){desktop=next.language;updateLanguage()}
   if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
+  else if(!$('clients').hidden){
+   const live=new Map(next.clients.map(c=>[c.mac,c]));
+   for(const card of $('devices').children){
+    const c=live.get(card.dataset.mac);if(!c)continue;
+    const head=card.querySelector('.device-head');
+    head.children[1].querySelector('bdi').textContent=c.monthly;
+    head.children[1].lastChild.textContent=c.speed;
+    head.children[2].replaceChildren();node(head.children[2],'small',c.quota);meter(head.children[2],c.quotaPercent)
+   }
+  }
  }catch(e){failure(e)}finally{polling=false}
 },15000);
 </script>

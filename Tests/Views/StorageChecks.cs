@@ -1,0 +1,45 @@
+using HotspotManager.Services;
+using Microsoft.Data.Sqlite;
+using System.IO;
+
+internal static class StorageChecks
+{
+    internal static void Run()
+    {
+        var folder = Directory.CreateTempSubdirectory("RoutePilot-storage-");
+        var path = Path.Combine(folder.FullName, "legacy.db");
+        try
+        {
+            using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                old.Open();
+                using var command = old.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE Devices(DeviceId TEXT PRIMARY KEY,DisplayName TEXT,MacAddress TEXT NOT NULL UNIQUE,
+                      FirstSeenUtc TEXT NOT NULL,LastSeenUtc TEXT);
+                    INSERT INTO Devices VALUES('02:00:00:00:00:AA','Legacy','02:00:00:00:00:AA','2025-01-01T00:00:00.0000000Z',NULL);
+                    """;
+                command.ExecuteNonQuery();
+            }
+            const string mac = "02:00:00:00:00:AA";
+            var db = new DatabaseService(path);
+            db.Initialize();
+            db.Initialize();
+            if (folder.GetFiles("*.bak").Length!=1 || db.GetDevices().Single().UserAlias!="Legacy")
+                throw new Exception("Migration failed to preserve data or snapshot exactly once");
+            var start = new DateTime(2026,2,1);
+            db.RecordUsageSample(mac,10,12,start.AddSeconds(-1).ToUniversalTime());
+            db.RecordUsageSample(mac,17,23,start.ToUniversalTime());
+            db.RecordUsageSample(mac,3,4,start.AddDays(1).ToUniversalTime());
+            if (db.GetUsageForLocalDay(start)!=(17L,23L) ||
+                db.GetUsageByDevice(30,mac.ToLowerInvariant(),start,start).Single().TotalBytes!=40)
+                throw new Exception("Local day boundary");
+            if (db.PurgeHistory(start,start.AddDays(1),mac,true)!=1 || db.GetUsageForLocalDay(start)!=(0L,0L) ||
+                db.GetUsageForLocalDay(start.AddDays(-1))!=(10L,12L) || db.GetDevices().Count!=1 ||
+                !db.CheckStorage().StartsWith("ok") || folder.GetFiles("*.bak").Length!=2)
+                throw new Exception("Purge scope");
+            Console.WriteLine("Legacy migration, snapshots, local boundaries and scoped deletion passed");
+        }
+        finally { folder.Delete(true); }
+    }
+}

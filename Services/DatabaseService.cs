@@ -11,6 +11,10 @@ public sealed class DatabaseService
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HotspotManager", "hotspot-manager.db");
 
+    public DatabaseService() { }
+    private readonly bool _pooling = true;
+    internal DatabaseService(string path) { _dbPath = path; _pooling = false; }
+
     private void Snapshot(SqliteConnection source)
     {
         var name = _dbPath + "." + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + ".bak";
@@ -924,9 +928,9 @@ public sealed class DatabaseService
     private static string FormatDuration(TimeSpan duration) => duration.TotalDays >= 1 ? $"{(int)duration.TotalDays}d {duration.Hours:D2}:{duration.Minutes:D2}" : $"{(int)duration.TotalHours:D2}:{duration.Minutes:D2}:{duration.Seconds:D2}";
     private static string FormatBytes(long bytes) { if(bytes<0) bytes=0; string[] units={"B","KB","MB","GB","TB"}; double n=bytes; int i=0; while(n>=1024 && i<units.Length-1){n/=1024;i++;} return $"{n:0.##} {units[i]}"; }
 
-    private static SqliteConnection Open()
+    private SqliteConnection Open()
     {
-        var connection = new SqliteConnection($"Data Source={Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HotspotManager", "hotspot-manager.db")}");
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _dbPath, Pooling = _pooling }.ToString());
         connection.Open();
         return connection;
     }
