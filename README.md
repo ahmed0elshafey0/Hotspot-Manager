@@ -1,4 +1,4 @@
-# RoutePilot 1.0.27
+# RoutePilot 1.0.28
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -70,3 +70,15 @@ Connect the Ethernet cable before starting ICS. Setup of the private interface m
 ## Verification
 
 Run dotnet run --project Tests/TrafficChecks.csproj -c Release for counter, rate and domain checks. The disposable Windows CI runner also registers and removes temporary test filters on an unused interface with documentation addresses, verifies the light-only layout, responsive tables and rounded dropdowns at two sizes and builds the installer. CI also exercises the published executable with a separate working directory and tests nDPI with a loopback QUIC handshake when MsQuic is available. These checks do not measure real client throughput or prove that a specific phone’s traffic follows the sharing route.
+
+## Website policy tabs
+
+Full blocking retains the existing global list. Device blocks accept multiple saved MAC addresses. Schedules use the PC clock and selected start days, with an exclusive end (Monday 22:00–02:00 includes early Tuesday). Leave All devices checked or select multiple clients. A full-list schedule gates enabled global domains only. Any enabled window may open that list. No enabled full-list schedules means normal continuous blocking. Family DNS and other switches retain their independent state. The master switch pauses the site rules. Overlapping blocks take precedence over speed limits. Disable an existing global domain before using only a device rule for it.
+
+Site speeds are approximate Mbps per client, independently for download and upload. Zero leaves that direction uncapped. Server addresses share a per-device budget for the rule. Windows forwarding filters drop packets in short intervals, so bursts and retransmissions are possible. The monitor uses public DNS results, observed DNS, visible TLS names and supported nDPI names. Devices need a known, unambiguous current IP mapped to their MAC. Address changes, cached responses, encryption, private relays and VPNs may delay or defeat matching. Shared hosting can affect other sites. Verify with two approved devices and an unrelated site. Local DNS refusals require using RoutePilot as the resolver.
+
+## Optional LAN dashboard
+
+In About, choose a private IPv4 address on a trusted LAN, a port (8443 by default) and a unique password of 12–128 characters. Enable the dashboard and compare the SHA-256 certificate fingerprint shown on the PC with the certificate presented in the browser before entering credentials. This is a self-signed certificate. Do not sign in if the fingerprint differs. Use the displayed HTTPS URL and username admin. Enable again with a new password to rotate it. Stop web disables automatic startup. Exit stops the server. No port forwarding or public address is needed. If Windows Firewall prompts, restrict access to the trusted private LAN. The app does not open firewall ports.
+
+The dashboard only accepts requests from the chosen IPv4 subnet and uses 30-minute sessions. It starts independently of sharing and waits if the saved address is missing. Anyone with the password has administrator control of the dashboard, including reports and device access. Prefer a stable management address. Starting or stopping the selected route can interrupt access, especially if ICS reconfigures the listening adapter. Select adapters on the PC first. Windows failures can still require attention on the desktop. Use Refresh to reload the current snapshot. The web UI is in Arabic.

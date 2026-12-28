@@ -210,6 +210,7 @@ public partial class MainWindow : Window
         LocalDnsToggle.IsChecked = _engineSettings.LocalDnsEnabled;
         NdpiToggle.IsChecked = _engineSettings.UseNdpi;
         Loaded += RestoreSession;
+        Loaded += DashboardLoaded;
         Loaded += MainWindow_UpdateLoaded;
         TotalQuotaBox.Text = (_quotaState.TotalQuotaGb * 1024m).ToString("0.##");
         TotalQuotaUnitCombo.SelectedIndex = 0;
@@ -558,6 +559,7 @@ public partial class MainWindow : Window
     {
         UiLanguage.Current.Select(_engineSettings.InterfaceLanguage);
         FlowDirection = UiLanguage.Current.Direction;
+        ShowPolicies();
         if (_trayIcon?.ContextMenuStrip is { } menu)
         {
             menu.RightToLeft = UiLanguage.Current.Arabic ? System.Windows.Forms.RightToLeft.Yes : System.Windows.Forms.RightToLeft.No;
@@ -1549,7 +1551,9 @@ public partial class MainWindow : Window
     private async void StartEthernetSharing_Click(object sender, RoutedEventArgs e) =>
         await RunRouteChangeAsync(StartEthernetSharingAsync);
 
-    private async Task StartEthernetSharingAsync()
+    private Task StartEthernetSharingAsync() => StartWiredAsync(null);
+
+    private async Task StartWiredAsync(string? confirmedRoute)
     {
         if (OutputModeCombo.SelectedIndex <= 0)
         {
@@ -1624,7 +1628,8 @@ public partial class MainWindow : Window
         var details = plan == null
             ? "Gateway IPv4 is blank. Windows will choose the Ethernet address and DHCP range."
             : $"Set {target.Name} to {plan.Address}/{plan.Prefix} after ICS starts? This disables DHCP on the adapter and removes its default gateway. The address stays after stopping.\n\nWindows may briefly use 192.168.137.1 and offer DHCP leases on that subnet. Avoid competing DHCP servers. Set client IP, gateway and DNS manually.";
-        if (ThemedMessageDialog.Show($"Enable Ethernet ICS from {source.Name} to {target.Name}?\n\n{details}",
+        if (confirmedRoute != null && confirmedRoute != WebRoute()) throw new InvalidOperationException("Route changed");
+        if (confirmedRoute == null && ThemedMessageDialog.Show($"Enable Ethernet ICS from {source.Name} to {target.Name}?\n\n{details}",
             "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
         _sourceSelectionExplicit = true;
@@ -2548,6 +2553,12 @@ public partial class MainWindow : Window
         var unitCombo = managementSelected ? ManagementDeviceQuotaUnitCombo : DeviceQuotaUnitCombo;
         var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "MB";
         var selectedPeriod = managementSelected ? GetSelectedManagementQuotaPeriod() : GetDeviceQuotaPeriod(device.MacAddress);
+        ApplyQuota(device,value,unit,selectedPeriod);
+        if (managementSelected) LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
+    }
+
+    private void ApplyQuota(DeviceRow device,decimal value,string unit,string selectedPeriod)
+    {
         CollectTrafficSamples();
         EnsureDeviceQuotaPeriods();
         var mac = device.MacAddress;
@@ -2572,7 +2583,6 @@ public partial class MainWindow : Window
             (used >= (long)QuotaToBytes(value, unit) ? " Quota reached. Internet is OFF." : "");
         QuotaStatusText.Message = status;
         ManagementStatusText.Message = status;
-        if (managementSelected) LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
     }
 
     // Older versions started a fresh counter when a quota period was selected.
@@ -3067,6 +3077,8 @@ public partial class MainWindow : Window
 
     private void QuotaTimer_Tick(object? sender, EventArgs e)
     {
+        TickPolicies();
+        RetryWeb();
         RefreshRouteState();
         if (_ethernetSharingActive && _fixedIcsPlan is { } plan && !_exiting && _routeGate.CurrentCount > 0)
         {
@@ -3335,6 +3347,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         CleanupForExit();
+        if (_web != null) _ = _web.DisposeAsync();
         base.OnClosed(e);
     }
 }

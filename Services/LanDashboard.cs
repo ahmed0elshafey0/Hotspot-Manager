@@ -1,0 +1,165 @@
+using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace HotspotManager.Services;
+
+internal sealed record WebCommand(string Action, string? Mac = null, string? Domain = null, long Id = 0,
+    bool Enabled = false, string? Down = null, string? Up = null, decimal Value = 0, string? Period = null,
+    string? Route = null, Guid Rule = default, string[]? Clients = null, int Days = 0, int Start = 0, int End = 0);
+
+internal sealed class LanDashboard : IAsyncDisposable
+{
+    private readonly WebApplication _server;
+    private readonly X509Certificate2 _certificate;
+    private readonly Dictionary<string,long> _sessions = new();
+    private readonly Queue<long> _attempts = new();
+    private volatile bool _closed;
+    public string Info { get; }
+
+    internal static IEnumerable<UnicastIPAddressInformation> Addresses() =>
+        NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Where(a => Private(a.Address));
+
+    internal static bool Private(IPAddress address) => address.GetAddressBytes() is
+        [10,_,_,_] or [192,168,_,_] or [172, >= 16 and <= 31,_,_];
+
+    internal static string CreateCredential(string password)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16);
+        return Convert.ToBase64String(salt.Concat(Hash(password,salt)).ToArray());
+    }
+
+    private static byte[] Hash(string password, byte[] salt) =>
+        Rfc2898DeriveBytes.Pbkdf2(password,salt,600000,HashAlgorithmName.SHA256,32);
+
+    private static X509Certificate2 Certificate(IPAddress ip)
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HotspotManager");
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir,$"lan-{ip}.bin");
+        if (OperatingSystem.IsWindows() && File.Exists(file))
+        {
+            var cert = new X509Certificate2(ProtectedData.Unprotect(File.ReadAllBytes(file),null,DataProtectionScope.CurrentUser),
+                (string?)null,X509KeyStorageFlags.UserKeySet);
+            if (cert.NotAfter > DateTime.Now.AddDays(1)) return cert;
+            cert.Dispose();
+        }
+        using var key = RSA.Create(3072);
+        var request = new CertificateRequest("CN=RoutePilot LAN",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddIpAddress(ip);
+        request.CertificateExtensions.Add(names.Build());
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false,false,0,true));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") },false));
+        var result = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5),DateTimeOffset.UtcNow.AddDays(365));
+        if (!OperatingSystem.IsWindows()) return result; // standalone loopback checks
+        using (result)
+        {
+            var pfx = result.Export(X509ContentType.Pfx);
+            File.WriteAllBytes(file,ProtectedData.Protect(pfx,null,DataProtectionScope.CurrentUser));
+            return new X509Certificate2(pfx,(string?)null,X509KeyStorageFlags.UserKeySet);
+        }
+    }
+
+    private sealed record Login(string Username,string Password);
+
+    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute)
+    {
+        var ip = lan.Address;
+        bool loopback = IPAddress.IsLoopback(ip) && ip.Equals(IPAddress.Loopback);
+        if ((!Private(ip) && !loopback) || port is < 1024 or > 65535) throw new ArgumentException("Choose a private IPv4 and port 1024–65535.");
+        var secret = Convert.FromBase64String(credential);
+        if (secret.Length != 48) throw new ArgumentException("Reset the web password.");
+        var network = ip.GetAddressBytes().Zip(lan.IPv4Mask.GetAddressBytes(),(a,b)=>(byte)(a&b)).ToArray();
+        var subnet = new System.Net.IPNetwork(new IPAddress(network),lan.PrefixLength);
+        var origin = $"https://{ip}:{port}";
+        _certificate = Certificate(ip);
+        Info = $"{origin}    ·    admin\nSHA-256   {_certificate.GetCertHashString(HashAlgorithmName.SHA256)}";
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
+        builder.Configuration.Sources.Clear();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(o =>
+        {
+            o.AddServerHeader = false;
+            o.Limits.MaxConcurrentConnections = 32;
+            o.Limits.MaxRequestBodySize = 16384;
+            o.Listen(ip,port,l => l.UseHttps(_certificate));
+        });
+        _server = builder.Build();
+        using var reader = new StreamReader(typeof(LanDashboard).Assembly.GetManifestResourceStream("RoutePilot.Web")!);
+        var html = reader.ReadToEnd();
+        _server.Run(async context =>
+        {
+            var req = context.Request;
+            var res = context.Response;
+            res.Headers.CacheControl = "no-store";
+            res.Headers["X-Content-Type-Options"] = "nosniff";
+            res.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+            var remote = context.Connection.RemoteIpAddress;
+            if (_closed || remote == null || !(loopback ? remote.Equals(ip) : Private(remote) && subnet.Contains(remote)) || req.Host.Value != $"{ip}:{port}")
+            { res.StatusCode = 403; return; }
+            if (req.Method == "GET" && req.Path == "/")
+            {
+                res.ContentType = "text/html; charset=utf-8";
+                await res.WriteAsync(html);
+                return;
+            }
+            if (req.Method != "POST" || req.Headers.Origin.ToString() != origin || !req.HasJsonContentType())
+            { res.StatusCode = 403; return; }
+            try
+            {
+                var now = Environment.TickCount64;
+                if (req.Path == "/login")
+                {
+                    lock (_attempts)
+                    {
+                        while (_attempts.TryPeek(out var t) && now-t > 60000) _attempts.Dequeue();
+                        if (_attempts.Count >= 8) { res.StatusCode=429; return; }
+                        _attempts.Enqueue(now);
+                    }
+                    var login = await req.ReadFromJsonAsync<Login>();
+                    if (login?.Username != "admin" || login.Password is not { Length: >= 12 and <= 128 } ||
+                        !CryptographicOperations.FixedTimeEquals(Hash(login.Password,secret[..16]),secret[16..]))
+                    { res.StatusCode=401; return; }
+                    var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                    lock (_sessions)
+                    {
+                        if (_sessions.Count >= 32) _sessions.Remove(_sessions.MinBy(p=>p.Value).Key);
+                        _sessions["Bearer "+token] = now + 1800000;
+                    }
+                    await res.WriteAsJsonAsync(new {token});
+                    return;
+                }
+                var auth = req.Headers.Authorization.ToString();
+                lock (_sessions)
+                {
+                    if (!_sessions.TryGetValue(auth,out var until) || until <= now) { res.StatusCode=401; return; }
+                    if (req.Path == "/logout") { _sessions.Remove(auth); res.StatusCode=204; return; }
+                }
+                if (req.Path != "/api") { res.StatusCode=404; return; }
+                var command = await req.ReadFromJsonAsync<WebCommand>();
+                if (_closed || command == null) { res.StatusCode=400; return; }
+                var response = await execute(command);
+                await res.WriteAsJsonAsync(response);
+            }
+            catch (Exception) when (!res.HasStarted) { res.StatusCode=400; }
+        });
+    }
+
+    public Task StartAsync() => _server.StartAsync();
+    public async ValueTask DisposeAsync()
+    {
+        _closed = true;
+        lock (_sessions) _sessions.Clear();
+        await _server.DisposeAsync();
+        _certificate.Dispose();
+    }
+}

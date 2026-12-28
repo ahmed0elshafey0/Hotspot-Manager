@@ -191,12 +191,14 @@ public partial class MainWindow : Window
         try
         {
             var enabled = _engineSettings.WebsiteFiltersEnabled;
+            var scoped = RefreshPoliciesAsync(enabled, token);
+            var inWindow = GlobalWindow(DateTime.Now);
             var rules = _database.GetWebsiteBlockRules();
             var now = DateTime.UtcNow;
-            _trafficMonitor?.ConfigureFilters(_engineSettings, rules.Where(r => enabled && r.IsEnabled)
+            _trafficMonitor?.ConfigureFilters(_engineSettings, rules.Where(r => enabled && inWindow && r.IsEnabled)
                 .Select(r => r.Domain).ToArray(), _icsSourceAdapterId ?? _selectedAdapter?.Id ??
                 (AdapterSelector.SelectedItem as AdapterRow)?.Id);
-            var activeIds = rules.Where(r => enabled && r.IsEnabled).Select(r => r.Id).ToHashSet();
+            var activeIds = rules.Where(r => enabled && inWindow && r.IsEnabled).Select(r => r.Id).ToHashSet();
             foreach (var id in _websiteCaches.Keys.Where(id => !activeIds.Contains(id)).ToArray())
                 _websiteCaches.Remove(id);
             var addresses = rules.ToDictionary(r => r.Id, r => ParseCached(r.ResolvedIpv4Addresses));
@@ -210,7 +212,7 @@ public partial class MainWindow : Window
             void Publish(bool pending)
             {
                 token.ThrowIfCancellationRequested();
-                var targets = rules.Where(r => enabled && r.IsEnabled).SelectMany(r => addresses[r.Id]).Distinct().ToArray();
+                var targets = rules.Where(r => enabled && inWindow && r.IsEnabled).SelectMany(r => addresses[r.Id]).Distinct().ToArray();
                 var active = _trafficMonitor?.IsRunning == true;
                 string? error = null;
                 if (active)
@@ -223,7 +225,7 @@ public partial class MainWindow : Window
                 {
                     Id = r.Id, Domain = r.Domain, IsEnabled = r.IsEnabled,
                     ResolvedAddresses = addresses[r.Id].Count == 0 ? "—" : string.Join(", ", addresses[r.Id].Select(ip => ip.ToString()).Order()),
-                    Status = !r.IsEnabled ? "Disabled" : !enabled ? "Paused" : pending ? "Resolving…" :
+                    Status = !r.IsEnabled ? "Disabled" : !enabled || !inWindow ? "Paused" : pending ? "Resolving…" :
                         addresses[r.Id].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
                         error != null ? "Check filter status" : partial.Contains(r.Id) ? "Partial DNS / cached" : "IP rules loaded"
                 }).ToList();
@@ -233,8 +235,13 @@ public partial class MainWindow : Window
             }
 
             // Remove disabled rules immediately, before asynchronous DNS completes.
-            Publish(enabled);
-            if (!enabled) return;
+            Publish(enabled && inWindow);
+            if (!enabled || !inWindow)
+            {
+                await scoped;
+                if (!token.IsCancellationRequested) _lastWebsiteBlockRefreshUtc = DateTime.UtcNow;
+                return;
+            }
             // Resolve matching client queries independently through Windows. Never trust
             // a packet-supplied destination as a request to install a machine-wide block.
             bool refreshing = true;
@@ -293,6 +300,7 @@ public partial class MainWindow : Window
                     _database.UpdateWebsiteBlockRuleResolvedAddresses(rule.Id, fresh.Select(ip => ip.ToString()));
                 Publish(true);
             }));
+            await scoped;
             refreshing = false;
             Publish(false);
             _lastWebsiteBlockRefreshUtc = DateTime.UtcNow;

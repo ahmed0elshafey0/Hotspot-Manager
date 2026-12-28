@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoutePilot · إدارة الشبكة</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef4f0;color:#173a39;font:16px/1.65 "Segoe UI",Tahoma,sans-serif}
+main{max-width:1070px;margin:auto;padding:clamp(14px,4vw,38px)}
+header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:22px}strong{font-size:23px;letter-spacing:-.6px}
+.logo{display:inline-grid;place-items:center;background:#164d49;color:#fff;border-radius:13px;width:39px;height:39px}
+article,form,details,.panel{background:#fffefa;border:1px solid #d6e5dc;border-radius:18px;padding:18px;margin:12px 0}
+h1,h2,p{margin:0 0 12px}h1{font-size:24px}h2{font-size:18px}
+input,button,select{font:inherit;border:1px solid #c6dbd1;border-radius:11px;padding:8px 13px;max-width:100%;background:white;color:inherit}
+button{border:0;color:white;background:#185954;font-weight:600;cursor:pointer}button:hover{filter:brightness(.9)}
+button:disabled{opacity:.5;cursor:default}.soft,nav button{background:#dbece4;color:#184441}.red{background:#a13b53}
+nav button[aria-selected=true]{background:#164d49;color:white}nav{margin:22px 0}label{display:grid;gap:5px;margin:8px 0;min-width:0}
+input{direction:ltr;width:100%}input[type=checkbox]{width:auto;accent-color:#165954}
+small,.muted{color:#506b68}small,bdi{overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:12px}
+.grid article{margin:0}#login{max-width:420px;margin:8vh auto;padding:28px}#login button{width:100%;margin-top:16px}
+#hero{background:#123f3d;color:white;padding:22px;border-radius:20px}#hero .muted{color:#c3e2d7}
+#hero button{background:#b8efd7;color:#123f3d}#hero button.red{background:#ffd0d3;color:#792039}
+.between{justify-content:space-between}.pill{font-size:14px;padding:3px 10px;border-radius:30px;background:#d6f2df}
+#alert{position:sticky;top:10px;z-index:2;background:#ffe5d8;padding:12px;border-radius:12px;color:#762b29}
+#alert:empty,[hidden]{display:none!important}#history article{padding:12px 16px;margin:6px 0}
+</style>
+<main>
+<header><strong dir="ltr"><span class="logo">◎</span> RoutePilot</strong><div class="row" id="tools" hidden>
+<button id="reload" class="soft">تحديث</button><button id="exit" class="soft">تسجيل الخروج</button></div></header>
+<div role="status" id="alert"></div>
+<form id="login">
+<h1>إدارة الشبكة المحلية</h1>
+<p class="muted">تحقّق من بصمة الشهادة المعروضة في «حول التطبيق» قبل تسجيل الدخول.</p>
+<label>اسم المستخدم<input id="user" autocomplete="username" required value="admin"></label>
+<label>كلمة المرور<input id="pass" autocomplete="current-password" type="password" required maxlength="128"></label>
+<button>تسجيل الدخول</button>
+</form>
+<section id="app" hidden>
+<div id="hero" class="row between"><div><h1 id="status"></h1><bdi class="muted" id="route"></bdi></div>
+<div><span class="muted">متصل الآن</span><h2 id="count"></h2></div><div><span class="muted">استهلاك الشهر</span><h2 id="month" dir="ltr"></h2></div><button id="sharing"></button></div>
+<nav><button data-panel="devices" aria-selected="true">الأجهزة</button><button data-panel="sites">قواعد المواقع</button><button data-panel="history">آخر الزيارات</button><button data-panel="usage">استهلاك 30 يومًا</button></nav>
+<section id="devices" class="grid"></section>
+<section id="sites" hidden>
+<div class="row between"><h2>فلاتر المواقع</h2><button id="master"></button></div>
+<form id="add">
+<div class="row"><select id="kind" aria-label="نوع القاعدة"><option value="global">الحظر الكلي</option><option value="window">جدولة قائمة الحظر الكلي</option><option value="schedule">جدولة الحظر</option><option value="device">حظر لأجهزة محددة</option><option value="speed">سرعة المواقع</option></select>
+<label style="flex:1;min-width:170px"><input id="domain" placeholder="example.com" aria-label="النطاق" required></label></div>
+<div id="scope" hidden><p>اختر الأجهزة. ترك الاختيار فارغًا يطبّق الجدولة أو السرعة على الجميع.</p><div class="row" id="choices"></div></div>
+<div id="hours" hidden><div class="row" id="days"></div><div class="row"><label>من<input type="time" id="start" value="08:00"></label><label>إلى<input type="time" id="end" value="16:00"></label>بتوقيت الكمبيوتر</div></div>
+<div id="rates" class="row" hidden><label>تنزيل Mbps<input id="down" type="number" min="0" step=".01" value="2"></label><label>رفع Mbps<input id="up" type="number" min="0" step=".01" value="0"></label></div>
+<button>إضافة قاعدة</button></form><div id="rules"></div></section>
+<section id="history" hidden></section><section id="usage" hidden></section>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let token='',state,busy=false;
+const dayNames=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function node(parent,tag,text,cls=''){
+ const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n
+}
+function button(parent,text,action,cls=''){const b=node(parent,'button',text,cls);b.type='button';b.onclick=action;return b}
+function check(parent,text,value,selected=false){
+ const label=node(parent,'label','','row'),box=node(label,'input','');box.type='checkbox';box.value=value;box.checked=selected;node(label,'bdi',text)
+}
+dayNames.forEach((d,i)=>check($('days'),d,1<<i,true));
+function loginView(on){$('login').hidden=on;$('app').hidden=$('tools').hidden=!on;if(!on){token='';state=null;$('pass').value=''}}
+async function post(path,data){
+ const response=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)});
+ if(response.status===401){loginView(false);throw Error('بيانات الدخول غير صحيحة أو انتهت الجلسة.')}
+ if(response.status===429)throw Error('انتظر دقيقة قبل إعادة المحاولة.');
+ if(!response.ok)throw Error('لم يكتمل الطلب. راجع القيم وحالة البرنامج على الكمبيوتر.');
+ return response.status===204?null:response.json()
+}
+async function send(data={action:'state'}){
+ if(busy)return;
+ busy=true;$('alert').textContent='';
+ try{
+  state=await post('api',data);
+  render();
+  if(['global','add'].includes(data.action))$('domain').value='';
+ }catch(e){$('alert').textContent=e.message}
+ finally{busy=false}
+}
+$('login').onsubmit=async e=>{
+ e.preventDefault();
+ try{token=(await post('login',{username:$('user').value,password:$('pass').value})).token;$('pass').value='';loginView(true);await send()}
+ catch(err){$('alert').textContent=err.message}
+};
+$('exit').onclick=async()=>{try{await post('logout',{})}finally{location.reload()}};
+$('reload').onclick=()=>send();
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ for(const item of document.querySelectorAll('nav button')){item.setAttribute('aria-selected',item===b);$(item.dataset.panel).hidden=item!==b}
+});
+function toggle(b,enabled){b.textContent=enabled?'إيقاف':'تشغيل';b.className=enabled?'red':''}
+function numberInput(parent,title,value){
+ const field=node(node(parent,'label',title),'input','');field.type='number';field.min=0;field.step='.01';field.value=value;return field
+}
+function render(){
+ const s=state;
+ $('status').textContent=s.status;$('route').textContent=s.route;$('month').textContent=s.monthly;
+ $('count').textContent=s.clients.filter(c=>c.online).length+' / '+s.clients.length;
+ toggle($('sharing'),s.active);$('sharing').textContent+=' المشاركة';
+ $('sharing').onclick=()=>{
+ const info=s.active?'إيقاف المشاركة قد يقطع اتصالك.':s.route.includes('ICS ·')?'تشغيل مشاركة Ethernet؟ ويندوز قد يغيّر العنوان مؤقتًا ويوزّع عناوين DHCP. تحديد بوابة ثابتة يعطّل DHCP على الكارت ويحذف البوابة الافتراضية ويستمر العنوان بعد الإيقاف. قد ينقطع اتصالك.':'تشغيل نقطة الاتصال؟';
+ if(confirm(info+'\n'+s.route))send({action:s.active?'stop':'start',route:s.route})
+ };
+ toggle($('master'),s.master);$('master').onclick=()=>send({action:'master',enabled:!s.master});
+ const picked=new Set(Array.from($('choices').querySelectorAll('input:checked'),el=>el.value));
+ for(const id of ['devices' ,'choices','rules','history','usage'])$(id).replaceChildren();
+ for(const c of s.clients.sort((a,b)=>Number(b.online)-Number(a.online)||a.name.localeCompare(b.name))){
+  check($('choices'),c.name+' · '+c.mac,c.mac,picked.has(c.mac));
+  const card=node($('devices'),'article',''),top=node(card,'div','','row between');
+  node(top,'bdi',c.name);node(top,'small',c.online?'متصل':'غير متصل',c.online?'pill':'');
+  node(card,'small',c.ip+' · '+c.mac).dir='ltr';
+  node(card,'p','الشهر · '+c.monthly+'  /  '+c.quota);
+  node(card,'p',c.speed,'muted').dir='ltr';
+  const access=button(card,'',()=>send({action:'access',mac:c.mac,enabled:!c.access}));
+  toggle(access,c.access);access.textContent+=' الإنترنت';
+  if(c.spent){access.disabled=true;access.textContent='نفدت الحصة'}
+  const panel=node(card,'details','');node(panel,'summary','السرعة والحصة');
+  const dl=numberInput(panel,'تنزيل Mbps',c.down),ul=numberInput(panel,'رفع Mbps',c.up);
+  button(panel,'حفظ السرعة',()=>send({action:'limits',mac:c.mac,down:dl.value,up:ul.value}));
+  const q=numberInput(panel,'الحصة الجديدة MB',''),cycle=node(panel,'select','');
+  for(const [v,t] of Object.entries({Session:'الجلسة',Daily:'يومي',Weekly:'أسبوعي',Monthly:'شهري'}))node(cycle,'option',t).value=v;
+  button(panel,'حفظ الحصة',()=>send({action:'quota',mac:c.mac,value:Number(q.value),period:cycle.value}))
+ }
+ const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ for(const r of [...s.global,...s.policies]){
+  const card=node($('rules'),'article','','row between'),info=node(card,'div','');
+  node(info,'bdi',r.domain==='*'?'قائمة الحظر الكلي':r.domain);
+  node(info,'p',r.clients?.length?r.clients.join(' · '):'كل الأجهزة','muted');
+  if(r.days)node(info,'small',dayNames.filter((_,i)=>r.days&(1<<i)).join('، ')+' '+clock(r.start)+' – '+clock(r.end));
+  if(r.limited)node(info,'small','↓ '+r.down+' ↑ '+r.up+' Mbps');
+  const controls=node(card,'div','','row');
+  button(controls,'حذف',()=>{if(confirm('حذف القاعدة؟ '+r.domain))send(r.clients?{action:'remove',rule:r.id}:{action:'remove',id:r.id})},'soft');
+  toggle(button(controls,'',()=>send(r.clients?{action:'switch',rule:r.id,enabled:!r.enabled}:{action:'global',id:r.id,enabled:!r.enabled})),r.enabled)
+ }
+ for(const v of s.usage||[]){
+  const item=node($('usage'),'article','','row between');
+  node(item,'bdi',v.deviceName);node(item,'small',v.macAddress);
+  node(item,'bdi','↓ '+v.download+'  ↑ '+v.upload);node(item,'bdi',v.total,'pill')
+ }
+ if(!s.usage?.length)node($('usage'),'p','لا يوجد استهلاك مسجل.')
+ for(const v of s.visits){
+  const item=node($('history'),'article','','row between');
+  node(item,'bdi',v.domain);node(item,'small',v.deviceName+' · '+v.timestamp);
+  node(item,'small',v.outcome+' · '+v.detectionMethod,'pill')
+ }
+ if(!s.visits.length)node($('history'),'p','لا توجد زيارات مسجلة.')
+}
+$('kind').onchange=()=>{
+ const k=$('kind').value;$('scope').hidden=k==='global'||k==='window';$('domain').disabled=k==='window';$('hours').hidden=k!=='schedule'&&k!=='window';$('rates').hidden=k!=='speed'
+};
+$('add').onsubmit=e=>{
+ e.preventDefault();const kind=$('kind').value,domain=$('domain').value;
+ const selected=id=>Array.from($(id).querySelectorAll('input:checked'),x=>x.value);
+ const clients=selected('choices'),minutes=id=>$(id).valueAsNumber/60000;
+ if(kind==='global')return send({action:'global',domain});
+ const data={action:'add',domain,clients};
+ if(kind==='window'){data.domain='*';data.clients=[]}
+ if(kind==='schedule'||kind==='window')Object.assign(data,{days:selected('days').reduce((n,d)=>n+Number(d),0),start:minutes('start'),end:minutes('end')});
+ if(kind==='speed')Object.assign(data,{down:$('down').value,up:$('up').value});
+ send(data)
+}
+</script>
+</html>

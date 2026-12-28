@@ -1189,6 +1189,19 @@
         <Grid x:Name="AboutContentGrid" Grid.Row="1" Visibility="Collapsed">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{Binding [RPWeb], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontWeight="SemiBold" FontSize="17"/>
+                            <TextBlock Text="{Binding [RPInfo], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/>
+                            <WrapPanel>
+                                <ComboBox x:Name="WebAddress" Width="170" Margin="4" Style="{StaticResource ThemedComboBoxStyle}" FlowDirection="LeftToRight"/>
+                                <TextBox x:Name="WebPort" Text="8443" Width="75" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/>
+                                <PasswordBox x:Name="WebPassword" Width="160" Margin="4" Padding="6" VerticalContentAlignment="Center"/>
+                                <Button Content="{Binding [RPListen], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EnableWeb" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPOff], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="DisableWeb" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                            </WrapPanel>
+                            <TextBox x:Name="WebStatus" Background="Transparent" BorderThickness="0" TextWrapping="Wrap" IsReadOnly="True" FlowDirection="LeftToRight"/>
+                        </StackPanel>
+                    </Border>
                     <Border Background="{DynamicResource PanelBrush}" CornerRadius="16" Padding="22">
                         <StackPanel>
                             <TextBlock FontSize="22" FontWeight="SemiBold" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"/>
@@ -1265,8 +1278,6 @@
         <Grid x:Name="WebsiteBlockingContentGrid" Grid.Row="1" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12">
@@ -1312,6 +1323,12 @@
                     <ui:StatusLabel x:Name="AppStatusText" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" ToolTip="{Binding [CountsAreSessionObservationsNotConfirmed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                 </StackPanel>
             </Border>
+
+            <Grid Grid.Row="1">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                <TabControl x:Name="PolicyTabs" Background="Transparent" BorderThickness="0" SelectionChanged="PolicyTabChanged" Margin="0,0,0,6"><TabItem Style="{StaticResource HeaderTabItemStyle}" Header="{Binding [RPGlobal], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Padding="13,7"/><TabItem Style="{StaticResource HeaderTabItemStyle}" Header="{Binding [RPSchedule], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Padding="13,7"/><TabItem Style="{StaticResource HeaderTabItemStyle}" Header="{Binding [RPClients], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Padding="13,7"/><TabItem Style="{StaticResource HeaderTabItemStyle}" Header="{Binding [RPSpeed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Padding="13,7"/></TabControl>
+                <Grid x:Name="GlobalRules" Grid.Row="1">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
             <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="19" Padding="16" Margin="0,0,0,12">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -1350,6 +1367,39 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
+
+                </Grid>
+                <ScrollViewer x:Name="PolicyEditor" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                    <Border Background="{DynamicResource PanelBrush}" Padding="12" CornerRadius="14">
+                    <StackPanel>
+                        <WrapPanel><TextBlock Text="{Binding [RPSite], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyDomain" Width="230" Text="" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/>
+                            <CheckBox x:Name="ScheduleGlobal" VerticalAlignment="Center" Margin="8" Content="{Binding [RPWhole], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="PolicyScopeChanged"/>
+                        </WrapPanel>
+                        <StackPanel x:Name="ScheduleFields">
+                            <WrapPanel x:Name="PolicyDays"><CheckBox Content="{Binding [RPDay0], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay1], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay2], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay3], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay4], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay5], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Content="{Binding [RPDay6], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/></WrapPanel>
+                            <WrapPanel><TextBlock Text="{Binding [RPFrom], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyStart" Width="80" Text="08:00" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPUntil], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyEnd" Width="80" Text="16:00" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPClock], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/></WrapPanel>
+                        </StackPanel>
+                        <WrapPanel x:Name="SpeedFields"><TextBlock Text="{Binding [RPDown], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyDown" Width="78" Text="2" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPUp], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyUp" Width="78" Text="0" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPApprox], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/></WrapPanel>
+                        <StackPanel x:Name="ScopeFields">
+                        <CheckBox x:Name="EveryClient" Content="{Binding [RPEvery], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="PolicyScopeChanged" Margin="6"/>
+                        <ListBox x:Name="PolicyClients" MaxHeight="114" SelectionMode="Multiple" Background="{DynamicResource PageBrush}" BorderThickness="0" DisplayMemberPath="Label"/>
+                        </StackPanel>
+                        <WrapPanel><Button Content="{Binding [RPSave], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SavePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPNew], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="NewPolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock x:Name="PolicyNote" VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel>
+                        <TextBlock x:Name="PolicyHealth" TextWrapping="Wrap" Margin="6,3" Foreground="{DynamicResource WarningBrush}"/>
+                    </StackPanel></Border>
+                    <ItemsControl x:Name="PolicyList" Margin="0,8">
+                        <ItemsControl.ItemTemplate><DataTemplate>
+                            <Border Background="{DynamicResource PanelBrush}" CornerRadius="12" Margin="0,3" Padding="10">
+                            <DockPanel><WrapPanel DockPanel.Dock="Right"><Button Content="{Binding [RPEdit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EditPolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPSwitch], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="TogglePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPRemove], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RemovePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/></WrapPanel>
+                            <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Domain}" FontWeight="SemiBold"/><TextBlock Text="{Binding Details}" TextWrapping="Wrap"/></StackPanel></DockPanel>
+                            </Border>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
         </Grid>
                 <!-- Kept as a non-visible data source for the existing adapter selection logic. -->
         <DataGrid x:Name="AdaptersGrid" ColumnHeaderStyle="{StaticResource CenteredHeaderStyle}" AutoGeneratingColumn="CenterAdapterColumn" IsReadOnly="True" Visibility="Collapsed"/>

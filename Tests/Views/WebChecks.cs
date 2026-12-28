@@ -1,0 +1,54 @@
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text.Json;
+using HotspotManager.Services;
+
+internal static class WebChecks
+{
+    internal static async Task Run()
+    {
+        if (LanDashboard.Private(IPAddress.Parse("8.8.8.8")) || !LanDashboard.Private(IPAddress.Parse("192.168.1.160")))
+            throw new Exception("Invalid dashboard network boundary");
+        var loopback = NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .First(a => a.Address.Equals(IPAddress.Loopback));
+        using var reservation = new TcpListener(IPAddress.Loopback,0);
+        reservation.Start();
+        var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
+        reservation.Stop();
+        string origin = $"https://127.0.0.1:{port}";
+        var password = Guid.NewGuid().ToString("N");
+        int actions = 0;
+        await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
+            command => Task.FromResult<object>(new { count = ++actions }));
+        await dash.StartAsync();
+        using var handler = new HttpClientHandler
+        {
+            UseProxy = false,
+            ServerCertificateCustomValidationCallback = (_,cert,_,_) =>
+                cert != null && dash.Info.EndsWith(cert.GetCertHashString(HashAlgorithmName.SHA256), StringComparison.Ordinal)
+        };
+        using var client = new HttpClient(handler) { BaseAddress = new Uri(origin) };
+        if (!(await client.GetStringAsync("/")).Contains("RoutePilot")) throw new Exception("Missing dashboard");
+        var query = new { action = "state" };
+        var login = new { username = "admin", password };
+        if ((await client.PostAsJsonAsync("/login",login)).StatusCode != HttpStatusCode.Forbidden)
+            throw new Exception("Missing origin check");
+        client.DefaultRequestHeaders.Add("Origin",origin);
+        if ((await client.PostAsJsonAsync("/api",query)).StatusCode != HttpStatusCode.Unauthorized ||
+            (await client.PostAsJsonAsync("/login",new { username = "admin",password = password+"x" })).StatusCode != HttpStatusCode.Unauthorized)
+            throw new Exception("Unauthorized dashboard request");
+        var response = await client.PostAsJsonAsync("/login",login);
+        response.EnsureSuccessStatusCode();
+        var token = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+        client.DefaultRequestHeaders.Authorization = new("Bearer",token);
+        (await client.PostAsJsonAsync("/api",query)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/logout",query)).EnsureSuccessStatusCode();
+        if ((await client.PostAsJsonAsync("/api",query)).StatusCode != HttpStatusCode.Unauthorized || actions != 1)
+            throw new Exception("Session revocation failed");
+        Console.WriteLine("Local HTTPS, credential, origin and logout checks passed");
+    }
+}

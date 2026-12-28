@@ -10,6 +10,10 @@ public enum NotificationKind
 
 public sealed class EngineSettings
 {
+    public List<SiteRule> SiteRules { get; set; } = [];
+    public int WebPort { get; set; } = 8443;
+    public string? WebAddress { get; set; }
+    public string? WebCredential { get; set; }
     public string InterfaceLanguage { get; set; } = "en";
     public string Ssid { get; set; } = "XLR";
     public string? ProtectedPassword { get; set; }

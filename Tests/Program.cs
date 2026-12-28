@@ -450,6 +450,9 @@ if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP
     wfp.SetBlockedWebsiteAddresses([]);
     var clientIp4 = IPAddress.Parse("192.168.1.50");
     var serverIp4 = IPAddress.Parse("192.0.2.1");
+    wfp.SetSiteFlows([new(clientIp4,serverIp4,true),new(clientIp4,serverIp4,false)]);
+    wfp.SetSiteFlows([new(clientIp4,serverIp4,false)]);
+    wfp.SetSiteFlows([]);
     wfp.BlockApp(mac, clientIp4, serverIp4, "facebook.com", 0);
     wfp.BlockApp(mac, clientIp4, serverIp4, "facebook.com", 2000);
     wfp.BlockApp(mac, IPAddress.Parse("2001:db8::2"), IPAddress.Parse("2001:db8::1"), "facebook.com", 0);
@@ -495,4 +498,42 @@ using (var monitor = new L2HotspotTrafficMonitor())
     Check(attemptsSeen.Count == 2 && attemptsSeen.All(item => item.Outcome == "Rule match" && item.MacAddress == mac)
         && attemptsSeen[0].Method == "TLS / SNI · Website rule" && attemptsSeen[1].Method == "QUIC / nDPI · Family",
         "Missing or misleading rule match when filtering fails");
+}
+
+{
+    var macA = "02:00:00:00:00:11";
+    var macB = "02:00:00:00:00:22";
+    var aIp = IPAddress.Parse("192.168.1.161");
+    var bIp = IPAddress.Parse("192.168.1.162");
+    var server = IPAddress.Parse("192.0.2.10");
+    var other = IPAddress.Parse("192.0.2.11");
+    var rule = new SiteRule(Guid.NewGuid(),"example.org",[macA],2,1320,120,0,0);
+    var monday = new DateTime(2026,12,28);
+    Check(!rule.Active(monday.AddHours(1)) && rule.Active(monday.AddHours(22)) &&
+        rule.Active(monday.AddHours(25)) && !rule.Active(monday.AddHours(26)), "Overnight and end-exclusive schedule");
+    var work = rule with { Start = 480, End = 960 };
+    Check(work.Active(monday.AddHours(8)) && !work.Active(monday.AddHours(16)) && !work.Active(monday.AddHours(33)), "Weekday schedule");
+    var sites = new SitePolicy();
+    sites.Clients([(macA,aIp),(macB,bIp)]);
+    sites.Configure([rule], new() { [rule.Domain] = [server] });
+    Check(sites.DenyAddress(aIp,"www.example.org") && !sites.DenyAddress(bIp,"example.org") &&
+        !sites.DenyAddress(aIp,"notexample.org"),"Scoped DNS");
+    Check(sites.Snapshot(1).SetEquals([new(aIp,server,true),new(aIp,server,false)]),"Client-only flows");
+    sites.Clients([(macA,bIp),(macB,aIp)]);
+    Check(sites.Snapshot(2).All(k => k.Client.Equals(bIp)), "IP reassignment");
+    sites.Configure([rule with { Days=0, Down=0.01, Clients=[] }],new() { [rule.Domain]=[server,other] });
+    Check(sites.Snapshot(10).Count==0,"Site speed does not block idle devices");
+    var ipv4 = new byte[20];
+    ipv4[0]=0x45;
+    server.GetAddressBytes().CopyTo(ipv4,12);
+    sites.Charge(macA,ipv4,true,1000,11);
+    other.GetAddressBytes().CopyTo(ipv4,12);
+    sites.Charge(macA,ipv4,true,1000,11);
+    Check(sites.Snapshot(12).SetEquals([new(bIp,server,true),new(bIp,other,true)]),"Shared download budget isolates users and directions");
+    Check(sites.Snapshot(3000).Count==0,"Reopen after idle");
+    sites.Configure([rule],new());
+    Check(sites.Learn(macA,"www.example.org",[server],4000) && sites.Snapshot(4001).Count==2,"Per-client DNS targets");
+    sites.Configure([],new());
+    Check(sites.Snapshot(4100).Count==0 && !sites.DenyAddress(bIp,"example.org"),"Pause removes site controls");
+    Console.WriteLine("Scheduled rules, device scopes and site rate checks passed");
 }

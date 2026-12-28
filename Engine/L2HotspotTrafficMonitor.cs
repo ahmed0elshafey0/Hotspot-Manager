@@ -40,6 +40,28 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private int _totalQuotaEventRaised;
     private int _running;
     private volatile bool _stopRequested;
+    internal readonly SitePolicy Sites = new();
+    private readonly object _siteGate = new();
+    private bool _siteInstalled;
+    private long _retrySites;
+    private volatile string? _siteError;
+
+    private void ApplySites(long now)
+    {
+        if (!Monitor.TryEnter(_siteGate)) return;
+        try
+        {
+            if (now < _retrySites || _stopRequested || _blocker == null) return;
+            if (!Sites.Enabled && !_siteInstalled) { _siteError = null; return; }
+            var flows = Sites.Snapshot(now);
+            _blocker.SetSiteFlows(flows);
+            _siteInstalled = flows.Count != 0;
+            _siteError = null;
+        }
+        catch (Exception ex) { _siteError = "Site policy: " + ex.Message; _retrySites = now + 1000; }
+        finally { Monitor.Exit(_siteGate); }
+    }
+
     private Timer? _bandwidthTimer;
     private readonly ConcurrentDictionary<string, long> _lastDomainReportedAtMs = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _websiteAddressesGate = new();
@@ -83,7 +105,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         _visitRules = enabled ? rules : [];
         var profiles = enabled ? rules.Select(NetworkPolicy.Profile).Where(p => p.Length > 0).Distinct().ToArray() : [];
         if (enabled && settings.BlockAdultSites) profiles = [.. profiles, FamilyDomains.Profile];
-        _inspectPorts = enabled && (profiles.Length > 0 || settings.ReduceQuicDiscovery || settings.LimitEncryptedDns);
+        _inspectPorts = enabled && (Sites.Enabled || profiles.Length > 0 || settings.ReduceQuicDiscovery || settings.LimitEncryptedDns);
         lock (_websiteAddressesGate)
         {
             if (!_appProfiles.SequenceEqual(profiles))
@@ -92,8 +114,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 _hello.Clear();
                 CleanupApp();
             }
-            if (profiles.Length > 0 && settings.UseNdpi)
-                _classifier ??= new NativeClassifier(ApplyNativeMatch) { FamilyEnabled = () => FamilyActive };
+            if ((Sites.Enabled || profiles.Length > 0) && settings.UseNdpi)
+                _classifier ??= new NativeClassifier(ApplyNativeMatch) { FamilyEnabled = () => FamilyActive, ScopedHost = Sites.Interested };
             else
             {
                 _classifier?.Dispose();
@@ -126,6 +148,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 _localDns?.Dispose();
                 _localDns = new LocalDnsFilter(address, new IPEndPoint(upstream, 53), AllowedDnsClient, rules,
                     reduceQuic: enabled && settings.ReduceQuicDiscovery, limitEncrypted: enabled && settings.LimitEncryptedDns, family: family);
+                _localDns.ClientDenied = Sites.DenyAddress;
                 _localDns.Refused += OnDnsRefused;
             }
         }
@@ -169,9 +192,12 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         lock (_websiteAddressesGate)
         {
-            if (!_appProfiles.Contains(profile) || _stopRequested || _classifier != classifier ||
+            if (_stopRequested || _classifier != classifier ||
                 !Volatile.Read(ref _activeByMac).TryGetValue(mac, out var runtime) ||
                 !runtime.ClientIps.Contains(client) || ShouldBlock(runtime)) return;
+            if (Sites.Enabled && host != null && Sites.Learn(mac,host,[server],Environment.TickCount64))
+                RecordAttempt(mac,client.ToString(),host,quic ? "QUIC / nDPI · Website rule" : "TLS / nDPI · Website rule","Rule match");
+            if (!_appProfiles.Contains(profile)) return;
             try
             {
                 ApplyMatchedFilter(mac, client, server, profile, host, quic ? "QUIC / nDPI" : "TLS / nDPI");
@@ -196,7 +222,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             ? $"L2 meter: RUNNING • {_adapterName} • WFP engine open (verify blocking)"
             : $"L2 meter: RUNNING • BLOCKING ERROR: {_enforcementError}";
     public string? FailureMessage => _failureMessage;
-    public string? EnforcementError => _enforcementError;
+    public string? EnforcementError => _siteError ?? _enforcementError;
     public long SessionTotalBytes => Interlocked.Read(ref _sessionTotalBytes);
     public long PacketsSeen => Interlocked.Read(ref _packetsSeen);
     public long ClientPacketsSeen => Interlocked.Read(ref _clientPacketsSeen);
@@ -346,6 +372,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             active[mac] = runtime;
         }
         Volatile.Write(ref _activeByMac, active);
+        Sites.Clients(active.SelectMany(p => p.Value.ClientIps.Select(ip => (p.Key,ip))));
         ApplyAllPolicies();
     }
 
@@ -531,10 +558,12 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 _classifier?.ObserveUdp(data.AsSpan(offset + 2), sourceMac, runtime.ClientIps);
             }
 
-            if (sourceIsClient && (_appProfiles.Length > 0 || _visitRules.Length > 0) &&
+            if (sourceIsClient && (Sites.Enabled || _appProfiles.Length > 0 || _visitRules.Length > 0) &&
                 _hello.Observe(data.AsSpan(offset + 2), sourceMac, Environment.TickCount64) is { } pair &&
                 runtime.ClientIps.Contains(pair.Client))
             {
+                if (Sites.Enabled && Sites.Learn(sourceMac,pair.Host,[pair.Server],Environment.TickCount64))
+                    RecordAttempt(sourceMac,pair.Client.ToString(),pair.Host,"TLS / SNI · Website rule","Rule match");
                 _classifier?.Submit(pair.Host, sourceMac, pair.Client, pair.Server);
                 if (ActiveProfile(pair.Host) is { } profile)
                 {
@@ -556,8 +585,10 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                     RecordAttempt(sourceMac, pair.Client.ToString(), pair.Host, "TLS / SNI · Website rule", "Rule match");
             }
 
-            if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient, FamilyActive) is { } answer)
+            if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient, FamilyActive, Sites.Enabled ? Sites.Interested : null) is { } answer)
             {
+                if (!sourceIsClient && Sites.Enabled && runtime.ClientIps.Contains(answer.Client))
+                    Sites.Learn(destinationMac,answer.Host,answer.Addresses,Environment.TickCount64);
                 if (ActiveProfile(answer.Host) != null)
                     Interlocked.Increment(ref _dnsMatches);
                 if (!sourceIsClient && FamilyActive && FamilyDomains.Current.Matches(answer.Host))
@@ -585,13 +616,14 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             // These are packet-drop limits (not queue-based shaping), so some protocols may retransmit.
             var packetBytes = data.Length;
             var isUpload = sourceIsClient;
+            Sites.Charge(runtime.MacAddress, data.AsSpan(offset + 2), !isUpload, packetBytes, Environment.TickCount64);
             if (IsRateBlocked(runtime, isUpload, packetBytes)) return;
 
             // Best-effort domain reporting: only plaintext DNS queries visible in captured client frames.
             // HTTPS URLs, DoH/DoT and domains cached by the device cannot be reliably observed here.
             if (sourceIsClient && TryReadDnsQueryDomain(data, offset + 2, out var queriedDomain))
             {
-                var method = LocalDnsFilter.Deny(queriedDomain, _visitRules) ? "DNS · Website rule"
+                var method = LocalDnsFilter.Deny(queriedDomain, _visitRules) || Sites.Deny(sourceMac,queriedDomain) ? "DNS · Website rule"
                     : FamilyActive && FamilyDomains.Current.Matches(queriedDomain) ? "DNS · Family" : "DNS";
                 RecordAttempt(sourceMac, runtime.LastKnownIp, queriedDomain, method, method == "DNS" ? "Observed" : "Rule match");
             }
@@ -717,6 +749,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         if (_stopRequested || !IsRunning) return;
         var tick = Environment.TickCount64;
+        ApplySites(tick);
         if (tick >= Interlocked.Read(ref _nextAppCleanup))
         {
             Interlocked.Exchange(ref _nextAppCleanup, tick + 1000);
@@ -1181,6 +1214,32 @@ internal sealed class WfpMacBlockManager : IDisposable
         }
     }
 
+    private Dictionary<SiteFlow,ulong> _siteIds = new();
+
+    internal void SetSiteFlows(HashSet<SiteFlow> flows)
+    {
+        lock (_gate)
+        {
+            if (!_started || flows.SetEquals(_siteIds.Keys)) return;
+            var next = new Dictionary<SiteFlow,ulong>(_siteIds);
+            InTransaction(() =>
+            {
+                foreach (var (key,id) in _siteIds)
+                {
+                    if (flows.Contains(key)) continue;
+                    var status = Native.FwpmFilterDeleteById0(_engine,id);
+                    if (status != 0 && status != 0x80320003)
+                        throw new Win32Exception(unchecked((int)status), "Unable to remove site limit.");
+                    next.Remove(key);
+                }
+                foreach (var flow in flows)
+                    if (!next.ContainsKey(flow))
+                        next[flow] = AddWebsiteFilter(flow.Server,flow.Client,flow.Download);
+            });
+            _siteIds = next;
+        }
+    }
+
     private void InTransaction(Action update)
     {
         var status = Native.FwpmTransactionBegin0(_engine, 0);
@@ -1416,6 +1475,7 @@ internal sealed class WfpMacBlockManager : IDisposable
             _engine = IntPtr.Zero;
             _filterIds.Clear();
             _websiteFilterIds.Clear();
+            _siteIds.Clear();
             _app.Clear();
             _started = false;
         }

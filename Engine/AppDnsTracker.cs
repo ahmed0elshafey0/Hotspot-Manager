@@ -19,7 +19,7 @@ internal sealed class AppDnsTracker
     }
     private static int U16(ReadOnlySpan<byte> data, int pos) => BinaryPrimitives.ReadUInt16BigEndian(data.Slice(pos, 2));
 
-    internal (string Host, IPAddress[] Addresses, IPAddress Client)? Observe(byte[] frame, int ip, string mac, bool outbound, bool family = false)
+    internal (string Host, IPAddress[] Addresses, IPAddress Client)? Observe(byte[] frame, int ip, string mac, bool outbound, bool family = false, Func<string,bool>? scoped = null)
     {
         if (ip < 0 || frame.Length - ip < 20) return null;
         var v6 = frame[ip] >> 4 == 6;
@@ -44,7 +44,7 @@ internal sealed class AppDnsTracker
         int pos = 12;
         var host = Name(data, ref pos);
         if (host == null || pos + 4 > data.Length || U16(data, pos + 2) != 1 ||
-            !((family && FamilyDomains.Current.Matches(host)) || NetworkPolicy.MatchesAppHost("instagram.com", host) || NetworkPolicy.MatchesAppHost("tiktok.com", host) || NetworkPolicy.MatchesAppHost("facebook.com", host) ||
+            !(scoped?.Invoke(host) == true || (family && FamilyDomains.Current.Matches(host)) || NetworkPolicy.MatchesAppHost("instagram.com", host) || NetworkPolicy.MatchesAppHost("tiktok.com", host) || NetworkPolicy.MatchesAppHost("facebook.com", host) ||
               NetworkPolicy.MatchesAppHost("linkedin.com", host))) return null;
         int type = U16(data, pos);
         if (type != 1 && type != 28) return null;

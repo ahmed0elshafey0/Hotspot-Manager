@@ -14,6 +14,7 @@ internal sealed class NativeClassifier : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private sealed record Sample(string? Host, byte[]? Packet, string Mac, IPAddress Client, IPAddress Server, long Time);
     private readonly Channel<Sample> _queue = Channel.CreateBounded<Sample>(128);
+    internal Func<string,bool>? ScopedHost { get; init; }
     internal Func<bool>? FamilyEnabled { get; init; }
     private volatile string _state = "starting";
     private long _checked, _matched, _udp, _skipped;
@@ -117,8 +118,9 @@ internal sealed class NativeClassifier : IDisposable
                     }
                     if (response == "other")
                     {
-                        if (host == null || item.Host != null || FamilyEnabled?.Invoke() != true || !FamilyDomains.Current.Matches(host)) continue;
-                        response = FamilyDomains.Profile;
+                        if (host == null || item.Host != null) continue;
+                        if (FamilyEnabled?.Invoke() == true && FamilyDomains.Current.Matches(host)) response = FamilyDomains.Profile;
+                        else if (ScopedHost?.Invoke(host) != true) continue;
                     }
                     else if (response is not ("tiktok.com" or "instagram.com" or "facebook.com" or "linkedin.com"))
                         throw new InvalidDataException();

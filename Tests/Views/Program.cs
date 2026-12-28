@@ -133,6 +133,7 @@ internal static class ViewChecks
             return;
         }
         CheckSingleInstance();
+        Task.Run(WebChecks.Run).GetAwaiter().GetResult();
         var app = new App();
         app.InitializeComponent();
         // WPF schedules Startup on its dispatcher. Let the production App create the only window.
@@ -413,6 +414,21 @@ internal static class ViewChecks
                 if (!badge.IsVisible || badge.ActualWidth < 40) throw new InvalidOperationException("Missing routing indicator");
                 if (!view.IsVisible || view.ActualWidth < 600 || view.ActualHeight < 350)
                     throw new InvalidOperationException(pages[i] + " has no usable layout");
+                if (pages[i] == "WebsiteBlocking")
+                {
+                    var policyTabs = (TabControl)window.FindName("PolicyTabs");
+                    if (policyTabs.Items.Count != 4) throw new Exception("Expected four rule scopes");
+                    foreach (int index in new[] {1,2,3,0})
+                    {
+                        policyTabs.SelectedIndex = index;
+                        window.UpdateLayout();
+                        if (((FrameworkElement)window.FindName("GlobalRules")).IsVisible != (index == 0) ||
+                            ((FrameworkElement)window.FindName("PolicyDomain")).IsVisible != (index != 0) ||
+                            ((FrameworkElement)window.FindName("PolicyClients")).IsVisible != (index == 2) ||
+                            ((FrameworkElement)window.FindName("SpeedFields")).IsVisible != (index == 3))
+                            throw new Exception("Incorrect policy tab " + index);
+                    }
+                }
                 if (pages[i] == "Devices")
                 {
                     foreach (var name in new[] { "ManagementDeviceQuotaUnitCombo", "ManagementQuotaPeriodCombo" })

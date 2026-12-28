@@ -86,6 +86,8 @@ internal sealed class LocalDnsFilter : IDisposable
         return null;
     }
 
+    internal Func<IPAddress,string,bool>? ClientDenied { get; set; }
+
     internal static bool Deny(string host, string[] rules) => rules.Any(r =>
         host.Equals(r, StringComparison.OrdinalIgnoreCase) ||
         host.EndsWith("." + r, StringComparison.OrdinalIgnoreCase) || NetworkPolicy.MatchesAppHost(r, host));
@@ -113,7 +115,7 @@ internal sealed class LocalDnsFilter : IDisposable
             return ErrorReply(query, host.Length, 3);
         }
         bool familyMatch = policy.Family && FamilyDomains.Current.Matches(host);
-        if (Deny(host, policy.Rules) || familyMatch)
+        if (Deny(host, policy.Rules) || familyMatch || ClientDenied?.Invoke(clientIp,host) == true)
         {
             Interlocked.Increment(ref _denied);
             Refused?.Invoke(clientIp, host, familyMatch ? "Family DNS refusal" : "Local DNS refusal");
