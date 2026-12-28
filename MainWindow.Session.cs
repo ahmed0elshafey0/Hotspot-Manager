@@ -15,6 +15,56 @@ public partial class MainWindow
     private bool _exiting;
     private NetworkOperatorTetheringManager? _managedHotspot;
 
+    private bool _startingRoute;
+    private int _routeRevision;
+    private bool _checkingIcs;
+    private long _nextIcsCheck;
+
+    private void ShowRouteState(bool starting, bool active)
+    {
+        RoutingIndicatorText.Message = starting ? "Starting…" : active ? "Routing active" : "Routing off";
+        RoutingDot.Fill = ThemeService.Brush(starting ? "ResetBrush" : active ? "SuccessBrush" : "DangerBrush");
+    }
+
+    private async Task ShowRouteStartingAsync()
+    {
+        _startingRoute = true;
+        _routeRevision++;
+        ShowRouteState(true, false);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private async void RefreshRouteState(bool force = false)
+    {
+        if (_startingRoute || _exiting) return;
+        if (!_ethernetSharingActive)
+        {
+            try
+            {
+                var state = (_managedHotspot ?? _tetheringManager)?.TetheringOperationalState;
+                ShowRouteState(state == TetheringOperationalState.InTransition, state == TetheringOperationalState.On);
+            }
+            catch { ShowRouteState(false, false); }
+            return;
+        }
+        if (_checkingIcs || (!force && Environment.TickCount64 < _nextIcsCheck)) return;
+        _checkingIcs = true;
+        var revision = _routeRevision;
+        bool active = false;
+        try
+        {
+            var source = FindAdapterById(_icsSourceAdapterId);
+            var target = FindAdapterById(_icsTargetAdapterId);
+            if (source != null && target != null)
+                active = await Task.Run(() => _icsSharingService.IsPairEnabled(source, target));
+        }
+        catch { /* Do not report an unverified sharing pair as active. */ }
+        finally { _checkingIcs = false; }
+        if (_exiting || _startingRoute || revision != _routeRevision || !_ethernetSharingActive) return;
+        _nextIcsCheck = Environment.TickCount64 + 5000;
+        ShowRouteState(false, active);
+    }
+
     private async Task RunRouteChangeAsync(Func<Task> change)
     {
         if (_exiting || !_routeGate.Wait(0)) return;
@@ -27,6 +77,10 @@ public partial class MainWindow
         {
             HotspotContentGrid.IsEnabled = true;
             _routeGate.Release();
+            _startingRoute = false;
+            _routeRevision++;
+            _nextIcsCheck = 0;
+            RefreshRouteState(true);
         }
     }
 

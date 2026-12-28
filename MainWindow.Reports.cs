@@ -92,7 +92,7 @@ public partial class MainWindow : Window
             var topDomain = _database.GetTopDomains(days: 1, limit: 1).FirstOrDefault();
             ReportTopDomainText.Text = topDomain?.Domain ?? UiLanguage.Display("No data yet");
             ReportTopDomainText.ToolTip = topDomain?.Domain ?? UiLanguage.Display("No DNS observations today");
-            ReportTopDomainCountText.Message = topDomain is null ? "No DNS observations today" : $"{topDomain.QueryCount:N0} DNS queries today";
+            ReportTopDomainCountText.Message = topDomain is null ? "No DNS observations today" : $"{topDomain.QueryCount:N0} site events today";
             _lastReportsRefreshUtc = DateTime.UtcNow;
             DrawUsageChart();
         }
@@ -190,7 +190,7 @@ public partial class MainWindow : Window
         {
             0 => _allSessionReportRows.Select(r => r.Result),
             1 => _allEventReportRows.Select(r => r.EventType),
-            2 => _allSiteVisitReportRows.Select(r => r.DetectionMethod),
+            2 => _allSiteVisitReportRows.SelectMany(r => new[] { r.Outcome, r.DetectionMethod }),
             3 => _allQuotaAlertReportRows.SelectMany(r => new[] { r.Period, r.Level }),
             _ => Enumerable.Empty<string>()
         };
@@ -201,7 +201,7 @@ public partial class MainWindow : Window
             ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = UiLanguage.Display("All values"), Tag = "" });
             foreach (var value in values.Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
                 ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = UiLanguage.Display(value), Tag = value });
-            ReportValueFilterLabel.Message = ReportsTabs.SelectedIndex switch { 0 => "Session result", 1 => "Event type", 2 => "Detection method", 3 => "Cycle / alert level", _ => "Type / level" };
+            ReportValueFilterLabel.Message = ReportsTabs.SelectedIndex switch { 0 => "Session result", 1 => "Event type", 2 => "Status / method", 3 => "Cycle / alert level", _ => "Type / level" };
             ReportValueFilterCombo.SelectedIndex = 0;
             if (!selectAll && !string.IsNullOrWhiteSpace(selectedValue))
                 for (int i = 1; i < ReportValueFilterCombo.Items.Count; i++)
@@ -229,7 +229,7 @@ public partial class MainWindow : Window
 
         _filteredSessionReportRows = _allSessionReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Started, from, to) && SearchMatch(search, r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result) && (ReportsTabs.SelectedIndex != 0 || ValueMatch(0, valueFilter, r.Result))).ToList();
         _filteredEventReportRows = _allEventReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details) && (ReportsTabs.SelectedIndex != 1 || ValueMatch(1, valueFilter, r.EventType))).ToList();
-        _filteredSiteVisitReportRows = _allSiteVisitReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod))).ToList();
+        _filteredSiteVisitReportRows = _allSiteVisitReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod, r.Outcome, UiLanguage.Display(r.Outcome), UiLanguage.Display(r.DetectionMethod)) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod, r.Outcome))).ToList();
         _filteredQuotaAlertReportRows = _allQuotaAlertReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message) && (ReportsTabs.SelectedIndex != 3 || ValueMatch(3, valueFilter, r.Period, r.Level))).ToList();
         _filteredUsageByDeviceReportRows = _allUsageByDeviceReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && SearchMatch(search, r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total)).ToList();
         _filteredHourlyUsageReportRows = _hourlyUsageReportRows.Where(r => (!from.HasValue || r.HourLocal.Date >= from.Value) && (!to.HasValue || r.HourLocal.Date <= to.Value)).ToList();
@@ -373,8 +373,8 @@ public partial class MainWindow : Window
                     lines.AddRange(_filteredEventReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details)));
                     break;
                 case "Site visits (DNS)":
-                    lines.Add(CsvLine("Time", "Device", "MAC", "Domain", "Detection method"));
-                    lines.AddRange(_filteredSiteVisitReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod)));
+                    lines.Add(CsvLine("Time", "Device", "MAC", "Domain", "Detection method", "Status"));
+                    lines.AddRange(_filteredSiteVisitReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod, r.Outcome)));
                     break;
                 case "Quota alerts":
                     lines.Add(CsvLine("Time", "Device", "MAC", "Cycle", "Level", "Used", "Limit", "Message"));

@@ -1,10 +1,16 @@
-# RoutePilot 1.0.25
+# RoutePilot 1.0.26
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
 Build a self-contained version with `Scripts\Publish-Standalone.cmd`. Build the installer with `Scripts\Build-Installer.cmd` after installing .NET 8 SDK and Inno Setup 6.1 or later on the build PC.
 
 Per-device packet metering requires Npcap via SharpPcap. Setup checks the Npcap driver service registration and x64 capture DLLs. If missing, interactive Setup downloads Npcap 1.90 directly from https://npcap.com, verifies its SHA-256 and starts the publisher's wizard. Complete that wizard to continue. If prompted, restart Windows and rerun Setup. For offline or silent deployment, install Npcap first. Updating the pinned download requires updating its SHA-256 in Installer/HotspotManager.iss.
+
+## Routing and visit status
+
+The shared header shows Routing off, Starting, or Routing active. Click it to open Routing. It tracks Windows sharing, not connectivity to the Internet. Ethernet status is checked periodically.
+
+Reports → Site visits includes DNS requests and filter-related hostnames visible in TLS and supported QUIC traffic. Blocked indicates a local DNS refusal. Filter applied indicates that Windows accepted a client-specific blocking filter. Rule match means a rule matched a name without a verified denial. Observed covers ordinary observations and legacy records. A request may be automatic. Neither a page view nor a packet drop can be inferred from a name alone. The same device and domain within 30 seconds retain the strongest evidence. Filter or export these statuses with the report.
 
 ## Website rules
 

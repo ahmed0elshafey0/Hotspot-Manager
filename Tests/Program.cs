@@ -299,6 +299,8 @@ using (var local = new LocalDnsFilter(IPAddress.Loopback, (IPEndPoint)fakeDns.Cl
 using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork))
 {
     var ct = dnsDeadline.Token;
+    var denials = new System.Collections.Concurrent.ConcurrentQueue<(IPAddress Client, string Domain, string Method)>();
+    local.Refused += (ip, host, method) => denials.Enqueue((ip, host, method));
     udpClient.Connect(IPAddress.Loopback, local.Port);
     await udpClient.SendAsync(queryBytes.AsMemory(), ct);
     var negative = (await udpClient.ReceiveAsync(ct)).Buffer;
@@ -311,6 +313,8 @@ using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.Addre
     await stream.WriteAsync(framed, ct);
     await stream.ReadExactlyAsync(framed, ct);
     Check(framed[2..].SequenceEqual(negative), "TCP and UDP DNS policy agree");
+    Check(denials.Count == 2 && denials.All(item => item.Client.Equals(IPAddress.Loopback) &&
+        item.Domain == "api.tiktokv.com" && item.Method == "Local DNS refusal"), "Log UDP and TCP refusals with client and hostname");
     local.SetRules([], reduceQuic: true, limitEncrypted: true);
     var httpsQuery = queryBytes.ToArray();
     httpsQuery[^3] = 65;
@@ -320,6 +324,7 @@ using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.Addre
     byte[] encryptedQuestion = [.. queryBytes[..12], 3, 100, 110, 115, 6, 103, 111, 111, 103, 108, 101, 0, 0, 1, 0, 1];
     await udpClient.SendAsync(encryptedQuestion.AsMemory(), ct);
     Check((await udpClient.ReceiveAsync(ct)).Buffer[3] == 131 && fakeDns.Available == 0, "Known encrypted resolver DNS name");
+    Check(denials.Count == 3 && denials.Last().Method == "Secure DNS refusal", "Do not label HTTPS hint suppression as a block");
     local.SetRules([], family: true);
     await udpClient.SendAsync(queryBytes.AsMemory(), ct);
     var familyRequest = await familyDns.ReceiveAsync(ct);

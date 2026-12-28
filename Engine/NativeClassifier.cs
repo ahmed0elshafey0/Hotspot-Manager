@@ -18,7 +18,7 @@ internal sealed class NativeClassifier : IDisposable
     private volatile string _state = "starting";
     private long _checked, _matched, _udp, _skipped;
     public string Status => $"nDPI {_state} · TLS {Interlocked.Read(ref _checked)} · QUIC {Interlocked.Read(ref _udp)} · matches {Interlocked.Read(ref _matched)} · skipped {Interlocked.Read(ref _skipped)}";
-    internal NativeClassifier(Action<NativeClassifier, string, IPAddress, IPAddress, string> match, string? testDirectory = null)
+    internal NativeClassifier(Action<NativeClassifier, string, IPAddress, IPAddress, string, string?, bool> match, string? testDirectory = null)
     {
         _ = Task.Run(() => Run(match, _stop.Token, testDirectory));
     }
@@ -68,7 +68,7 @@ internal sealed class NativeClassifier : IDisposable
         Enqueue(new(null, packet, mac, client, server, Environment.TickCount64));
     }
 
-    private async Task Run(Action<NativeClassifier, string, IPAddress, IPAddress, string> match, CancellationToken token, string? testDirectory)
+    private async Task Run(Action<NativeClassifier, string, IPAddress, IPAddress, string, string?, bool> match, CancellationToken token, string? testDirectory)
     {
         // Single-file builds may extract managed content into a temp directory.
         // Only use the installed sibling folder, never the working directory or PATH.
@@ -107,10 +107,17 @@ internal sealed class NativeClassifier : IDisposable
                     var response = await Read();
                     if (item.Host == null) Interlocked.Increment(ref _udp);
                     else Interlocked.Increment(ref _checked);
-                    if (response == "other") continue;
-                    if (response.StartsWith("host:", StringComparison.Ordinal))
+                    string? host = item.Host;
+                    int split = response.IndexOf(':');
+                    if (item.Host == null && split > 0)
                     {
-                        if (FamilyEnabled?.Invoke() != true || !FamilyDomains.Current.Matches(response[5..])) continue;
+                        host = response[(split + 1)..];
+                        if (host.Length > 253 || Uri.CheckHostName(host) != UriHostNameType.Dns) host = null;
+                        response = response[..split];
+                    }
+                    if (response == "other")
+                    {
+                        if (host == null || item.Host != null || FamilyEnabled?.Invoke() != true || !FamilyDomains.Current.Matches(host)) continue;
                         response = FamilyDomains.Profile;
                     }
                     else if (response is not ("tiktok.com" or "instagram.com" or "facebook.com" or "linkedin.com"))
@@ -118,7 +125,7 @@ internal sealed class NativeClassifier : IDisposable
                     if (!token.IsCancellationRequested)
                     {
                         Interlocked.Increment(ref _matched);
-                        match(this, item.Mac, item.Client, item.Server, response);
+                        match(this, item.Mac, item.Client, item.Server, response, host, item.Host == null);
                     }
                 }
                 return;
@@ -143,7 +150,7 @@ internal sealed class NativeClassifier : IDisposable
     internal static async Task<bool> SelfTest()
     {
         var first = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var helper = new NativeClassifier((_, _, _, _, profile) => first.TrySetResult(profile));
+        using var helper = new NativeClassifier((_, _, _, _, profile, _, _) => first.TrySetResult(profile));
         helper.Submit("example.org", "", IPAddress.Loopback, IPAddress.Parse("192.0.2.2"));
         helper.Submit("www.tiktok.com", "", IPAddress.Loopback, IPAddress.Parse("192.0.2.2"));
         try { return await first.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false) == "tiktok.com"; }

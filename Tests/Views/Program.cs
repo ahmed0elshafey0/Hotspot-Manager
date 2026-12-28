@@ -205,6 +205,15 @@ internal static class ViewChecks
         editor.Text = "192.168.1.161";
         if (outputMode.SelectedIndex != 1 || targets.SelectedItem != lan)
             throw new InvalidOperationException("Editing a gateway must keep ICS on the same target");
+        var badge = (Button)window.FindName("RoutingIndicator");
+        var stateLabel = (TextBlock)window.FindName("RoutingIndicatorText");
+        foreach (var (starting, running, label) in new[] { (true, false, "Starting…"), (false, true, "Routing active"), (false, false, "Routing off") })
+        {
+            CallRoute("ShowRouteState", starting, running);
+            if (stateLabel.Text != label) throw new InvalidOperationException("Routing state: " + stateLabel.Text);
+        }
+        badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (nav.SelectedIndex != 1) throw new InvalidOperationException("Routing shortcut");
         CallRoute("SaveGateway", lan, editor.Text);
         var otherLan = new AdapterRow { Id = Guid.NewGuid().ToString(), Name = "Other Ethernet",
             NetworkType = "Ethernet", IPv4 = "192.168.8.1", Status = "Up" };
@@ -401,6 +410,7 @@ internal static class ViewChecks
                 nav.SelectedIndex = i;
                 window.UpdateLayout();
                 var view = (Grid)window.FindName(pages[i] + "ContentGrid");
+                if (!badge.IsVisible || badge.ActualWidth < 40) throw new InvalidOperationException("Missing routing indicator");
                 if (!view.IsVisible || view.ActualWidth < 600 || view.ActualHeight < 350)
                     throw new InvalidOperationException(pages[i] + " has no usable layout");
                 if (pages[i] == "Devices")
@@ -513,7 +523,16 @@ internal static class ViewChecks
         var exported = window.CreateDeviceBackup().Devices;
         if (!exported.Contains(entry) || !exported.Any(d => d.Mac == clientB))
             throw new InvalidOperationException("Device policy round-trip or merge failed");
-        db.RecordSiteVisit(clientA, "one.example", DateTime.UtcNow);
+        db.Initialize();
+        var visitTime = DateTime.UtcNow;
+        db.RecordSiteVisit(clientA, "one.example", visitTime);
+        db.RecordSiteVisit(clientA, "one.example", visitTime.AddSeconds(1), "TLS / SNI", "Filter applied");
+        db.RecordSiteVisit(clientA, "one.example", visitTime.AddSeconds(2), "Local DNS refusal", "Blocked");
+        db.RecordSiteVisit(clientA, "one.example", visitTime.AddSeconds(3), "DNS", "Rule match");
+        var attempt = db.GetSiteVisitReports().Single(r => r.MacAddress == clientA);
+        if (attempt.Outcome != "Blocked" || attempt.DetectionMethod != "Local DNS refusal")
+            throw new InvalidOperationException("Lost refusal during visit merge");
+        Console.WriteLine("Routing indicator and blocked visit merge passed");
         db.RecordSiteVisit(clientB, "two.example", DateTime.UtcNow);
         if (db.ClearSiteVisits(clientA) != 1 || !db.GetSiteVisitReports().Any(v => v.MacAddress == clientB))
             throw new InvalidOperationException("Per-device visit deletion failed");

@@ -217,6 +217,7 @@ public partial class MainWindow : Window
         _trafficEngine.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
         _quotaTimer.Tick += QuotaTimer_Tick;
         _quotaTimer.Start();
+        RefreshRouteState();
         _deviceRefreshTimer.Tick += (_, _) => RefreshDevices_Click(this, new RoutedEventArgs());
         _deviceRefreshTimer.Start();
         RefreshAdapters();
@@ -1033,6 +1034,7 @@ public partial class MainWindow : Window
         {
             StartHotspotButton.IsEnabled = false;
             StopHotspotButton.IsEnabled = false;
+            await ShowRouteStartingAsync();
             HotspotStatusText.Message = "Starting Windows hotspot…";
             HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
             _tetheringManager ??= CreateManagerForAdapter(_selectedAdapter);
@@ -1627,6 +1629,7 @@ public partial class MainWindow : Window
 
         _sourceSelectionExplicit = true;
         StartEthernetSharingButton.IsEnabled = false;
+        await ShowRouteStartingAsync();
         RoutingStatusText.Message = $"Starting ICS: {source.Name} → {target.Name}…";
         try
         {
@@ -3064,6 +3067,7 @@ public partial class MainWindow : Window
 
     private void QuotaTimer_Tick(object? sender, EventArgs e)
     {
+        RefreshRouteState();
         if (_ethernetSharingActive && _fixedIcsPlan is { } plan && !_exiting && _routeGate.CurrentCount > 0)
         {
             try
@@ -3214,9 +3218,9 @@ public partial class MainWindow : Window
             if (!_databaseReady) return;
             try
             {
-                if (!_exitCleanupCompleted && ReferenceEquals(sender, _trafficMonitor) && _engineSettings.WebsiteFiltersEnabled)
+                if (e.Method == "DNS" && !_exitCleanupCompleted && ReferenceEquals(sender, _trafficMonitor) && _engineSettings.WebsiteFiltersEnabled)
                     _observeWebsiteHost?.Invoke(e.Domain);
-                _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc);
+                _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc, e.Method, e.Outcome);
                 // The reports timer refreshes the grid in batches during DNS bursts.
             }
             catch (Exception ex) { ManagementStatusText.Message = "Could not record DNS domain: " + ex.Message; }
@@ -3290,7 +3294,7 @@ public partial class MainWindow : Window
             else
                 await StopHotspotInternalAsync("Total hotspot quota reached — hotspot stopped automatically.");
         }
-        finally { _routeGate.Release(); }
+        finally { _routeGate.Release(); _routeRevision++; RefreshRouteState(true); }
     }
 
     private void UpdateQuotaStatus(string? prefix = null)

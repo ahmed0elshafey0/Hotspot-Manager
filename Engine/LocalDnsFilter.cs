@@ -99,7 +99,9 @@ internal sealed class LocalDnsFilter : IDisposable
         return reply;
     }
 
-    private async Task<byte[]?> Answer(byte[] query, bool stream, CancellationToken token)
+    internal event Action<IPAddress, string, string>? Refused;
+
+    private async Task<byte[]?> Answer(byte[] query, bool stream, IPAddress clientIp, CancellationToken token)
     {
         var host = Question(query);
         if (host == null || query[6] != 0 || query[7] != 0 || query[8] != 0 || query[9] != 0) return null;
@@ -107,11 +109,14 @@ internal sealed class LocalDnsFilter : IDisposable
         if (policy.LimitEncrypted && SecureDnsHosts.Any(h => host == h || host.EndsWith("." + h, StringComparison.Ordinal)))
         {
             Interlocked.Increment(ref _encrypted);
+            Refused?.Invoke(clientIp, host, "Secure DNS refusal");
             return ErrorReply(query, host.Length, 3);
         }
-        if (Deny(host, policy.Rules) || (policy.Family && FamilyDomains.Current.Matches(host)))
+        bool familyMatch = policy.Family && FamilyDomains.Current.Matches(host);
+        if (Deny(host, policy.Rules) || familyMatch)
         {
             Interlocked.Increment(ref _denied);
+            Refused?.Invoke(clientIp, host, familyMatch ? "Family DNS refusal" : "Local DNS refusal");
             return ErrorReply(query, host.Length, 3); // NXDOMAIN
         }
         // Remove HTTPS RR discovery for opt-in clients. This does not prevent
@@ -218,7 +223,7 @@ internal sealed class LocalDnsFilter : IDisposable
     {
         try
         {
-            var reply = await Answer(request.Buffer, false, token);
+            var reply = await Answer(request.Buffer, false, request.RemoteEndPoint.Address, token);
             if (reply != null) await _udp.SendAsync(reply.AsMemory(), request.RemoteEndPoint, token);
         }
         catch { Interlocked.Increment(ref _failed); }
@@ -249,7 +254,7 @@ internal sealed class LocalDnsFilter : IDisposable
         {
             wait.CancelAfter(5000);
             var network = client.GetStream();
-            var reply = await Answer(await ReadMessage(network, wait.Token), true, wait.Token);
+            var reply = await Answer(await ReadMessage(network, wait.Token), true, ((IPEndPoint)client.Client.RemoteEndPoint!).Address, wait.Token);
             if (reply != null) await WriteMessage(network, reply, wait.Token);
         }
         catch { Interlocked.Increment(ref _failed); }

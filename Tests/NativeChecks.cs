@@ -15,7 +15,7 @@ internal static class NativeChecks
         Console.WriteLine($"Family list checks passed: {family.Count} domains");
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var udp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var helper = new NativeClassifier((_, mac, _, _, profile) =>
+        using var helper = new NativeClassifier((_, mac, _, _, profile, _, _) =>
             (mac == "quic" ? udp : done).TrySetResult(mac + "/" + profile), Path.Combine(root, "Classifier"));
         helper.Submit("example.org", "unrelated", IPAddress.Loopback, IPAddress.Parse("192.0.2.1"));
         helper.Submit("www.tiktok.com", "expected", IPAddress.Loopback, IPAddress.Parse("192.0.2.2"));

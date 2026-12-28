@@ -32,6 +32,7 @@ public sealed class SiteVisitReportRow
     public string DeviceName { get; set; } = "";
     public string MacAddress { get; set; } = "";
     public string Domain { get; set; } = "";
+    public string Outcome { get; set; } = "Observed";
     public string DetectionMethod { get; set; } = "DNS query (best effort)";
 }
 

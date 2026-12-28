@@ -502,6 +502,16 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,16" LastChildFill="False">
                 <TextBlock Text="{Binding SelectedItem.Content, ElementName=MainTabControl}" FontWeight="SemiBold" FontSize="27"/>
+                <Button x:Name="RoutingIndicator" Margin="16,0,0,0" Padding="12,6" VerticalAlignment="Center"
+                        Style="{StaticResource ThemedButtonStyle}" Click="GoToRouting_Click"
+                        Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}"
+                        Foreground="{DynamicResource TextBrush}" ToolTip="{Binding [RoutingHint], Source={x:Static ui:UiLanguage.Current}}"
+                        AutomationProperties.Name="{Binding Text, ElementName=RoutingIndicatorText}">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="RoutingDot" Width="10" Height="10" Margin="0,0,8,0"/>
+                        <ui:StatusLabel x:Name="RoutingIndicatorText" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="ExitButton" DockPanel.Dock="Right" Content="{Binding [Exit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="Exit_Click" Margin="12,0,0,0" Padding="18,7"
                         ToolTip="{Binding [StopSharingAndExitHotspotManager], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Background="{DynamicResource NegativeBrush}"
                         Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}"/>
@@ -1157,7 +1167,8 @@
                             <TextBlock Text="{Binding [SelectAVisitToClearThat], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </DockPanel>
                         <DataGrid Grid.Row="1" x:Name="SiteVisitsReportGrid" Style="{StaticResource ReportDataGridStyle}">
-                            <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Time], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Timestamp}" MinWidth="34" Width="1.55*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceName}" MinWidth="34" Width="1.7*"/><DataGridTextColumn ElementStyle="{StaticResource AddressCellStyle}" Header="MAC" Binding="{Binding MacAddress}" MinWidth="34" Width="1.65*"/><DataGridTextColumn ElementStyle="{StaticResource AddressCellStyle}" Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Domain}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [DetectionMethod], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DetectionMethod, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="2.1*"/></DataGrid.Columns>
+                            <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Time], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Timestamp}" MinWidth="34" Width="1.55*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceName}" MinWidth="34" Width="1.7*"/><DataGridTextColumn ElementStyle="{StaticResource AddressCellStyle}" Header="MAC" Binding="{Binding MacAddress}" MinWidth="34" Width="1.65*"/><DataGridTextColumn ElementStyle="{StaticResource AddressCellStyle}" Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Domain}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [DetectionMethod], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DetectionMethod, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*"/>
+                                <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}}" ElementStyle="{StaticResource CenteredCellTextStyle}" Binding="{Binding Outcome, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="70" Width="1.25*"/></DataGrid.Columns>
                         </DataGrid>
                     </Grid>
                 </TabItem>

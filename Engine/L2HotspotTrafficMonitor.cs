@@ -49,6 +49,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private string? _dnsError;
     private long _helloMatches, _udp443Seen, _dnsMatches;
     private volatile bool _inspectPorts;
+    private volatile string[] _visitRules = [];
     private volatile string[] _appProfiles = [];
     private bool FamilyActive => _appProfiles.Contains(FamilyDomains.Profile);
     private long _familyHits;
@@ -79,6 +80,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         if (!IsRunning || _stopRequested) return;
         bool enabled = settings.WebsiteFiltersEnabled;
+        _visitRules = enabled ? rules : [];
         var profiles = enabled ? rules.Select(NetworkPolicy.Profile).Where(p => p.Length > 0).Distinct().ToArray() : [];
         if (enabled && settings.BlockAdultSites) profiles = [.. profiles, FamilyDomains.Profile];
         _inspectPorts = enabled && (profiles.Length > 0 || settings.ReduceQuicDiscovery || settings.LimitEncryptedDns);
@@ -124,6 +126,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 _localDns?.Dispose();
                 _localDns = new LocalDnsFilter(address, new IPEndPoint(upstream, 53), AllowedDnsClient, rules,
                     reduceQuic: enabled && settings.ReduceQuicDiscovery, limitEncrypted: enabled && settings.LimitEncryptedDns, family: family);
+                _localDns.Refused += OnDnsRefused;
             }
         }
         catch (Exception ex)
@@ -134,7 +137,23 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
     }
 
-    private void ApplyNativeMatch(NativeClassifier classifier, string mac, IPAddress client, IPAddress server, string profile)
+    private void OnDnsRefused(IPAddress ip, string host, string method)
+    {
+        foreach (var entry in Volatile.Read(ref _activeByMac))
+        {
+            if (!entry.Value.ClientIps.Contains(ip)) continue;
+            RecordAttempt(entry.Key, ip.ToString(), host, method, "Blocked");
+            return;
+        }
+    }
+
+    private void RecordAttempt(string mac, string ip, string host, string method, string outcome)
+    {
+        if (_stopRequested || !ShouldReportDomain(mac, outcome + "|" + host)) return;
+        SiteVisitDetected?.Invoke(this, new SiteVisitDetectedEventArgs(mac, ip, host, DateTime.UtcNow, method, outcome));
+    }
+
+    private void ApplyNativeMatch(NativeClassifier classifier, string mac, IPAddress client, IPAddress server, string profile, string? host, bool quic)
     {
         lock (_websiteAddressesGate)
         {
@@ -143,7 +162,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 !runtime.ClientIps.Contains(client) || ShouldBlock(runtime)) return;
             try
             {
-                _blocker?.BlockApp(mac, client, server, profile, Environment.TickCount64);
+                if (_blocker?.BlockApp(mac, client, server, profile, Environment.TickCount64) != true) return;
+                if (host != null) RecordAttempt(mac, client.ToString(), host, quic ? "QUIC / nDPI" : "TLS / nDPI", "Filter applied");
                 if (profile == FamilyDomains.Profile) Interlocked.Increment(ref _familyHits);
             }
             catch (Exception ex) { _appError = "nDPI filter failed. " + ex.Message; }
@@ -501,7 +521,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 _classifier?.ObserveUdp(data.AsSpan(offset + 2), sourceMac, runtime.ClientIps);
             }
 
-            if (sourceIsClient && _appProfiles.Length > 0 &&
+            if (sourceIsClient && (_appProfiles.Length > 0 || _visitRules.Length > 0) &&
                 _hello.Observe(data.AsSpan(offset + 2), sourceMac, Environment.TickCount64) is { } pair &&
                 runtime.ClientIps.Contains(pair.Client))
             {
@@ -515,7 +535,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                         {
                             try
                             {
-                                blocker.BlockApp(sourceMac, pair.Client, pair.Server, profile, Environment.TickCount64);
+                                if (blocker.BlockApp(sourceMac, pair.Client, pair.Server, profile, Environment.TickCount64))
+                                    RecordAttempt(sourceMac, pair.Client.ToString(), pair.Host, "TLS / SNI", "Filter applied");
                                 if (profile == FamilyDomains.Profile) Interlocked.Increment(ref _familyHits);
                                 _appError = null;
                             }
@@ -523,6 +544,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                         }
                     }
                 }
+                else if (LocalDnsFilter.Deny(pair.Host, _visitRules))
+                    RecordAttempt(sourceMac, pair.Client.ToString(), pair.Host, "TLS / SNI", "Rule match");
             }
 
             if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient, FamilyActive) is { } answer)
@@ -541,7 +564,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                             {
                                 foreach (var server in answer.Addresses.Where(ip => ip.AddressFamily == answer.Client.AddressFamily))
                                 {
-                                    gate.BlockApp(destinationMac, answer.Client, server, FamilyDomains.Profile, Environment.TickCount64);
+                                    if (gate.BlockApp(destinationMac, answer.Client, server, FamilyDomains.Profile, Environment.TickCount64))
+                                        RecordAttempt(destinationMac, answer.Client.ToString(), answer.Host, "DNS / WFP", "Filter applied");
                                     Interlocked.Increment(ref _familyHits);
                                 }
                             }
@@ -560,8 +584,10 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
             // Best-effort domain reporting: only plaintext DNS queries visible in captured client frames.
             // HTTPS URLs, DoH/DoT and domains cached by the device cannot be reliably observed here.
-            if (sourceIsClient && TryReadDnsQueryDomain(data, offset + 2, out var queriedDomain) && ShouldReportDomain(sourceMac, queriedDomain))
-                SiteVisitDetected?.Invoke(this, new SiteVisitDetectedEventArgs(sourceMac, runtime.LastKnownIp, queriedDomain, DateTime.UtcNow));
+            if (sourceIsClient && TryReadDnsQueryDomain(data, offset + 2, out var queriedDomain))
+                RecordAttempt(sourceMac, runtime.LastKnownIp, queriedDomain, "DNS",
+                    LocalDnsFilter.Deny(queriedDomain, _visitRules) || (FamilyActive && FamilyDomains.Current.Matches(queriedDomain))
+                        ? "Rule match" : "Observed");
 
             lock (runtime.SampleGate)
             {
@@ -1169,23 +1195,24 @@ internal sealed class WfpMacBlockManager : IDisposable
     private readonly Dictionary<(string Mac, IPAddress Client, IPAddress Server, string Profile), (FilterPair Id, long Until)> _app = new();
     internal int AppBlockCount { get { lock (_gate) return _app.Count; } }
 
-    internal void BlockApp(string mac, IPAddress client, IPAddress server, string profile, long now)
+    internal bool BlockApp(string mac, IPAddress client, IPAddress server, string profile, long now)
     {
-        if (client.AddressFamily != server.AddressFamily || !AppDnsTracker.PublicDestination(server)) return;
+        if (client.AddressFamily != server.AddressFamily || !AppDnsTracker.PublicDestination(server)) return false;
         lock (_gate)
         {
-            if (!_started || _engine == IntPtr.Zero) return;
+            if (!_started || _engine == IntPtr.Zero) return false;
             var key = (mac, client, server, profile);
             if (_app.TryGetValue(key, out var existing))
             {
                 _app[key] = (existing.Id, now + 120000);
-                return;
+                return true;
             }
             if (_app.Count >= 512 || _app.Keys.Count(k => k.Mac == mac) >= 64)
                 throw new InvalidOperationException("Temporary app filter limit reached.");
             FilterPair added = default;
             InTransaction(() => added = AddPair(server, client));
             _app[key] = (added, now + 120000);
+            return true;
         }
     }
 
@@ -1488,8 +1515,10 @@ internal sealed class WfpMacBlockManager : IDisposable
     }
 }
 
-public sealed class SiteVisitDetectedEventArgs(string macAddress, string ipAddress, string domain, DateTime timestampUtc) : EventArgs
+public sealed class SiteVisitDetectedEventArgs(string macAddress, string ipAddress, string domain, DateTime timestampUtc, string method = "DNS", string outcome = "Observed") : EventArgs
 {
+    public string Method { get; } = method;
+    public string Outcome { get; } = outcome;
     public string MacAddress { get; } = macAddress;
     public string IpAddress { get; } = ipAddress;
     public string Domain { get; } = domain;

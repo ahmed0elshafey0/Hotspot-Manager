@@ -65,7 +65,8 @@ public sealed class DatabaseService
                 TimestampUtc TEXT NOT NULL,
                 DeviceMac TEXT NOT NULL,
                 Domain TEXT NOT NULL,
-                DetectionMethod TEXT NOT NULL DEFAULT 'DNS query (best effort)'
+                DetectionMethod TEXT NOT NULL DEFAULT 'DNS query (best effort)',
+                Outcome TEXT NOT NULL DEFAULT 'Observed'
             );
             CREATE INDEX IF NOT EXISTS IX_SiteVisits_Time ON SiteVisits(TimestampUtc);
             CREATE INDEX IF NOT EXISTS IX_SiteVisits_Device_Domain ON SiteVisits(DeviceMac, Domain);
@@ -91,6 +92,12 @@ public sealed class DatabaseService
         command.ExecuteNonQuery();
 
         // Add columns to databases created by earlier versions without deleting user records.
+        using (var check = connection.CreateCommand())
+        {
+            check.CommandText = "SELECT COUNT(*) FROM pragma_table_info('SiteVisits') WHERE name = 'Outcome' COLLATE NOCASE";
+            if (Convert.ToInt64(check.ExecuteScalar()) == 0)
+                AddColumn(connection, "ALTER TABLE SiteVisits ADD COLUMN Outcome TEXT NOT NULL DEFAULT 'Observed';");
+        }
         var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var migration = connection.CreateCommand())
         {
@@ -516,17 +523,41 @@ public sealed class DatabaseService
         transaction.Commit();
     }
 
-    public void RecordSiteVisit(string mac, string domain, DateTime timestampUtc, string method = "DNS query (best effort)")
+    public void RecordSiteVisit(string mac, string domain, DateTime timestampUtc, string method = "DNS query (best effort)", string outcome = "Observed")
     {
         if (string.IsNullOrWhiteSpace(mac) || string.IsNullOrWhiteSpace(domain)) return;
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO SiteVisits(TimestampUtc,DeviceMac,Domain,DetectionMethod) VALUES($time,$mac,$domain,$method);";
+        // Fold DNS, TLS and enforcement signals for one attempt into the strongest result.
+        using var transaction = connection.BeginTransaction();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT Id, Outcome FROM SiteVisits WHERE DeviceMac=$mac AND Domain=$domain
+              AND TimestampUtc BETWEEN $since AND $until ORDER BY Id DESC LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$since", timestampUtc.AddSeconds(-30).ToString("O"));
+        command.Parameters.AddWithValue("$until", timestampUtc.AddSeconds(30).ToString("O"));
         command.Parameters.AddWithValue("$time", timestampUtc.ToString("O"));
         command.Parameters.AddWithValue("$mac", mac);
         command.Parameters.AddWithValue("$domain", domain.ToLowerInvariant());
         command.Parameters.AddWithValue("$method", method);
+        command.Parameters.AddWithValue("$outcome", outcome);
+        long? id = null;
+        using (var reader = command.ExecuteReader())
+        {
+            if (reader.Read())
+            {
+                static int Rank(string value) => value switch { "Blocked" => 3, "Filter applied" => 2, "Rule match" => 1, _ => 0 };
+                if (Rank(reader.GetString(1)) >= Rank(outcome)) return;
+                id = reader.GetInt64(0);
+            }
+        }
+        if (id.HasValue) command.Parameters.AddWithValue("$id", id.Value);
+        command.CommandText = id.HasValue
+            ? "UPDATE SiteVisits SET DetectionMethod=$method,Outcome=$outcome WHERE Id=$id;"
+            : "INSERT INTO SiteVisits(TimestampUtc,DeviceMac,Domain,DetectionMethod,Outcome) VALUES($time,$mac,$domain,$method,$outcome);";
         command.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     public void RecordQuotaAlert(string? mac, string period, int thresholdPercent, long usedBytes, long limitBytes, string message)
@@ -589,13 +620,13 @@ public sealed class DatabaseService
     {
         using var connection = Open(); using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT v.Id,v.TimestampUtc,COALESCE(NULLIF(d.DisplayName,''),NULLIF(d.DetectedName,''),v.DeviceMac),v.DeviceMac,v.Domain,v.DetectionMethod
+            SELECT v.Id,v.TimestampUtc,COALESCE(NULLIF(d.DisplayName,''),NULLIF(d.DetectedName,''),v.DeviceMac),v.DeviceMac,v.Domain,v.DetectionMethod,v.Outcome
             FROM SiteVisits v LEFT JOIN Devices d ON UPPER(d.MacAddress)=UPPER(v.DeviceMac)
             ORDER BY v.Id DESC LIMIT $limit;
             """;
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 10000));
         using var reader=command.ExecuteReader(); var rows=new List<SiteVisitReportRow>();
-        while(reader.Read()) rows.Add(new SiteVisitReportRow { Id=reader.GetInt64(0), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), Domain=reader.GetString(4), DetectionMethod=reader.GetString(5) });
+        while(reader.Read()) rows.Add(new SiteVisitReportRow { Id=reader.GetInt64(0), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), Domain=reader.GetString(4), DetectionMethod=reader.GetString(5), Outcome=reader.GetString(6) });
         return rows;
     }
 
