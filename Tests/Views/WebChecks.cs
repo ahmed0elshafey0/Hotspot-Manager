@@ -27,8 +27,9 @@ internal static class WebChecks
             throw new Exception("Web password limits");
         var password = "123";
         int actions = 0;
+        string? saved = null;
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
-            command => Task.FromResult<object>(new { count = ++actions }), () => "redwood");
+            command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; });
         await dash.StartAsync();
         if (dash.Url.AbsoluteUri != origin + "/" || !dash.Subnet.Contains(IPAddress.Loopback) ||
             dash.Subnet.Contains(IPAddress.Parse("192.168.1.201")))
@@ -59,6 +60,17 @@ internal static class WebChecks
         (await client.PostAsJsonAsync("/logout",query)).EnsureSuccessStatusCode();
         if ((await client.PostAsJsonAsync("/api",query)).StatusCode != HttpStatusCode.Unauthorized || actions != 1)
             throw new Exception("Session revocation failed");
+        var fresh = await client.PostAsJsonAsync("/login",login);
+        var body = await fresh.Content.ReadFromJsonAsync<JsonElement>();
+        if (!body.GetProperty("weak").GetBoolean()) throw new Exception("Weak password warning missing");
+        client.DefaultRequestHeaders.Authorization = new("Bearer",body.GetProperty("token").GetString());
+        var sessions = await (await client.PostAsJsonAsync("/sessions",query)).Content.ReadFromJsonAsync<JsonElement>();
+        if (sessions.GetArrayLength()!=1 || sessions[0].TryGetProperty("token",out _)) throw new Exception("Session list");
+        (await client.PostAsJsonAsync("/password",new { current=password,next="abc" })).EnsureSuccessStatusCode();
+        if (saved == null || saved=="abc" || (await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized ||
+            (await client.PostAsJsonAsync("/login",login)).StatusCode!=HttpStatusCode.Unauthorized)
+            throw new Exception("Credential rotation");
+        (await client.PostAsJsonAsync("/login",new { username="admin",password="abc" })).EnsureSuccessStatusCode();
         Console.WriteLine("Local HTTPS, credential, origin and logout checks passed");
     }
 }

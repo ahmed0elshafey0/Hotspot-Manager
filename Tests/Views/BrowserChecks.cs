@@ -26,7 +26,9 @@ internal static class BrowserChecks
                 <script>
                 try {
                   loginView(true);
-                  for (const theme of ['mint','blue','dark','redwood']) {
+                  for (const lang of ['en','ar']) for (const theme of ['mint','blue','dark','redwood']) {
+                    language.value=lang;language.onchange();
+                    if(document.documentElement.dir!==(lang==='en'?'ltr':'rtl'))throw Error('Direction');
                     state={theme,active:true,route:'Wi-Fi → ICS · Ethernet · 192.168.1.201',status:'التوجيه نشط',
                       monthly:'500 MB',master:true,global:[{domain:'example.org',enabled:true,id:1}],
                       clients:[{name:'هاتف 1',ip:'192.168.1.161',mac:'02:00:00:00:00:01',online:true,
@@ -52,7 +54,7 @@ internal static class BrowserChecks
                 </script>
                 </html>
                 """));
-            foreach (int width in new[] { 360, 1280 })
+            foreach (int width in new[] { 320, 360, 390, 768, 1366, 1920 })
             {
                 var info = new ProcessStartInfo(browser)
                 {

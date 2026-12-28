@@ -126,7 +126,16 @@ public partial class MainWindow
             LanDashboard? candidate = null;
             candidate = new LanDashboard(lan,_engineSettings.WebPort,_engineSettings.WebCredential,
                 command => Dispatcher.InvokeAsync(() => _web == candidate && !_exiting
-                    ? DashboardAction(command) : throw new InvalidOperationException()).Task.Unwrap(), () => _engineSettings.InterfaceTheme);
+                    ? DashboardAction(command) : throw new InvalidOperationException()).Task.Unwrap(), () => "redwood", () => _engineSettings.InterfaceLanguage,
+                credential => Dispatcher.InvokeAsync(() =>
+                {
+                    if (_exiting || _web != candidate || _webBusy) throw new InvalidOperationException();
+                    var previous = _engineSettings.WebCredential;
+                    _engineSettings.WebCredential = credential;
+                    try { WriteSettings(); }
+                    catch { _engineSettings.WebCredential = previous; throw; }
+                    UpdatePasswordHint();
+                }).Task);
             _web = candidate;
             await candidate.StartAsync();
             WebStatus.Text = candidate.Info + T("\nLocal HTTPS check passed. Connect from ", "\nنجح اختبار HTTPS المحلي. اتصل من شبكة ") + candidate.Subnet;
@@ -156,6 +165,26 @@ public partial class MainWindow
         switch (c.Action)
         {
             case "state": break;
+            case "rename":
+                var device = Client();
+                if (c.Alias is not { Length: <= 64 } || c.Alias.Any(char.IsControl)) throw new ArgumentException();
+                _database.SaveDeviceName(device.MacAddress, c.Alias.Trim());
+                LoadManagementDeviceRows(_lastDiscoveredClients.Select(x => new DiscoveredClient(x.MacAddress,x.IpAddresses,string.Empty)).ToList());
+                break;
+            case "reports":
+                if (c.From == null || c.To == null || c.From > c.To || (c.To.Value - c.From.Value).TotalDays > 366 ||
+                    c.From.Value.Year < 2000 || c.To.Value.Year > 2200) throw new ArgumentException();
+                var from = DateTime.SpecifyKind(c.From.Value.Date,DateTimeKind.Unspecified);
+                var to = DateTime.SpecifyKind(c.To.Value.Date,DateTimeKind.Unspecified);
+                var prior = from.AddDays(-(to-from).Days-1);
+                return await Task.Run<object>(() => new {
+                    usage = _database.GetUsageByDevice(30,c.Mac,from,to),
+                    previous = _database.GetUsageByDevice(30,c.Mac,prior,from.AddDays(-1)).Sum(r=>r.TotalBytes),
+                    sessions = _database.GetSessionReports(500,from,to,c.Mac),
+                    requests = _database.GetSiteVisitReports(1000,from,to,c.Mac),
+                    events = _database.GetEventReports(500,from,to,c.Mac),
+                    alerts = _database.GetQuotaAlertReports(500,from,to,c.Mac)
+                });
             case "access":
                 var client = Client();
                 if (c.Enabled && client.QuotaExceeded) throw new InvalidOperationException();
@@ -230,11 +259,17 @@ public partial class MainWindow
             default: throw new ArgumentException();
         }
         if (c.Action != "state")
-            _database.RecordEvent(c.Action is "access" or "limits" or "quota" or "group" ? c.Mac : null,"WEB_ADMIN",c.Action);
+            _database.RecordEvent(c.Action is "rename" or "access" or "limits" or "quota" or "group" ? c.Mac : null,"WEB_ADMIN",c.Action);
         var full = _database.GetWebsiteBlockRules();
         var now = DateTime.Now;
         return new {
-            theme = _engineSettings.InterfaceTheme,
+            language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
+            source = (AdapterSelector.SelectedItem as AdapterRow)?.Name,
+            target = (TargetAdapterSelector.SelectedItem as AdapterRow)?.Name,
+            gateway = GatewayIpBox.Text, dns = _engineSettings.LocalDnsEnabled,
+            speed = FormatSpeed(_trafficEngine.Devices.Sum(d=>d.DownloadKbps), _trafficEngine.Devices.Sum(d=>d.UploadKbps)),
+            events = _database.GetEventReports(5).Select(e=>new {e.Timestamp,e.EventType}).ToArray(),
+            hourly = _database.GetHourlyUsage(24).Select(h=>new { h.HourLabel,h.DownloadBytes,h.UploadBytes }).ToArray(),
             status = RoutingIndicatorText.Text, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
             clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,

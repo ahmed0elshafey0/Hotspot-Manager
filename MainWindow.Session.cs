@@ -111,14 +111,19 @@ public partial class MainWindow
         SaveEngineSettings();
     }
 
+    private void WriteSettings()
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_engineSettingsPath)!);
+        var temp = _engineSettingsPath + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(_engineSettings));
+        File.Move(temp, _engineSettingsPath, true);
+    }
+
     private void SaveEngineSettings()
     {
         try
         {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_engineSettingsPath)!);
-            var temp = _engineSettingsPath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(_engineSettings));
-            File.Move(temp, _engineSettingsPath, true);
+            WriteSettings();
         }
         catch (Exception ex)
         {

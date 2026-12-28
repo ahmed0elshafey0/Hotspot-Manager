@@ -14,13 +14,17 @@ namespace HotspotManager.Services;
 
 internal sealed record WebCommand(string Action, string? Mac = null, string? Domain = null, long Id = 0,
     bool Enabled = false, string? Down = null, string? Up = null, decimal Value = 0, string? Period = null,
-    string? Route = null, Guid Rule = default, string[]? Clients = null, int Days = 0, int Start = 0, int End = 0);
+    string? Route = null, Guid Rule = default, string[]? Clients = null, int Days = 0, int Start = 0, int End = 0, string? Alias = null, DateTime? From = null, DateTime? To = null);
 
 internal sealed class LanDashboard : IAsyncDisposable
 {
     private readonly WebApplication _server;
     private readonly X509Certificate2 _certificate;
-    private readonly Dictionary<string,long> _sessions = new();
+    private sealed record Session(Guid Id, string Address, long Until);
+    private sealed record PasswordChange(string Current, string Next);
+    private sealed record Revoke(Guid Id);
+    private readonly SemaphoreSlim _credentialGate = new(1,1);
+    private readonly Dictionary<string,Session> _sessions = new();
     private readonly Queue<long> _attempts = new();
     private volatile bool _closed;
     public Uri Url { get; }
@@ -78,7 +82,7 @@ internal sealed class LanDashboard : IAsyncDisposable
 
     private sealed record Login(string Username,string Password);
 
-    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null)
+    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null)
     {
         var ip = lan.Address;
         bool loopback = IPAddress.IsLoopback(ip) && ip.Equals(IPAddress.Loopback);
@@ -117,8 +121,8 @@ internal sealed class LanDashboard : IAsyncDisposable
             if (req.Method == "GET" && req.Path == "/")
             {
                 res.ContentType = "text/html; charset=utf-8";
-                var palette = theme?.Invoke() switch { "blue" => "blue", "dark" => "dark", "redwood" => "redwood", _ => "mint" };
-                await res.WriteAsync(html.Replace("data-theme=\"mint\"", $"data-theme=\"{palette}\""));
+                var palette = (theme?.Invoke() ?? "redwood") switch { "blue" => "blue", "dark" => "dark", "redwood" => "redwood", _ => "mint" };
+                await res.WriteAsync(html.Replace("data-desktop=\"ar\"", language?.Invoke()=="ar" ? "data-desktop=\"ar\"" : "data-desktop=\"en\"").Replace("data-theme=\"mint\"", $"data-theme=\"{palette}\""));
                 return;
             }
             if (req.Method != "POST" || req.Headers.Origin.ToString() != origin || !req.HasJsonContentType())
@@ -135,23 +139,74 @@ internal sealed class LanDashboard : IAsyncDisposable
                         _attempts.Enqueue(now);
                     }
                     var login = await req.ReadFromJsonAsync<Login>();
+                    await _credentialGate.WaitAsync(context.RequestAborted);
+                    try
+                    {
                     if (login?.Username != "admin" || !ValidPassword(login.Password) ||
                         !CryptographicOperations.FixedTimeEquals(Hash(login.Password,secret[..16]),secret[16..]))
                     { res.StatusCode=401; return; }
                     var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                     lock (_sessions)
                     {
-                        if (_sessions.Count >= 32) _sessions.Remove(_sessions.MinBy(p=>p.Value).Key);
-                        _sessions["Bearer "+token] = now + 1800000;
+                        if (_sessions.Count >= 32) _sessions.Remove(_sessions.MinBy(p=>p.Value.Until).Key);
+                        _sessions["Bearer "+token] = new Session(Guid.NewGuid(), remote.ToString(), now + 1800000);
                     }
-                    await res.WriteAsJsonAsync(new {token});
+                    await res.WriteAsJsonAsync(new {token, weak = login.Password == InitialPassword || login.Password.Length < 8});
+                    }
+                    finally { _credentialGate.Release(); }
                     return;
                 }
                 var auth = req.Headers.Authorization.ToString();
                 lock (_sessions)
                 {
-                    if (!_sessions.TryGetValue(auth,out var until) || until <= now) { res.StatusCode=401; return; }
+                    if (!_sessions.TryGetValue(auth,out var session) || session.Until <= now) { res.StatusCode=401; return; }
                     if (req.Path == "/logout") { _sessions.Remove(auth); res.StatusCode=204; return; }
+                }
+                if (req.Path == "/sessions")
+                {
+                    object items;
+                    lock (_sessions) items = _sessions.Where(p=>p.Value.Until > now).Select(p=>new {
+                        p.Value.Id, p.Value.Address, current=p.Key==auth, seconds=(p.Value.Until-now)/1000
+                    }).ToArray();
+                    await res.WriteAsJsonAsync(items);
+                    return;
+                }
+                if (req.Path == "/revoke")
+                {
+                    var revoke = await req.ReadFromJsonAsync<Revoke>();
+                    lock (_sessions)
+                    {
+                        var key = _sessions.FirstOrDefault(p=>p.Value.Id == revoke?.Id).Key;
+                        if (key != null) _sessions.Remove(key);
+                    }
+                    res.StatusCode=204;
+                    return;
+                }
+                if (req.Path == "/password" && persist != null)
+                {
+                    var update = await req.ReadFromJsonAsync<PasswordChange>();
+                    if (update == null || !ValidPassword(update.Current) || !ValidPassword(update.Next))
+                    { res.StatusCode=400; return; }
+                    lock (_attempts)
+                    {
+                        while (_attempts.TryPeek(out var t) && now-t > 60000) _attempts.Dequeue();
+                        if (_attempts.Count >= 8) { res.StatusCode=429; return; }
+                        _attempts.Enqueue(now);
+                    }
+                    await _credentialGate.WaitAsync(context.RequestAborted);
+                    try
+                    {
+                        lock (_sessions) if (!_sessions.ContainsKey(auth)) { res.StatusCode=401; return; }
+                        if (!CryptographicOperations.FixedTimeEquals(Hash(update.Current,secret[..16]),secret[16..]))
+                        { res.StatusCode=400; return; }
+                        var credential = CreateCredential(update.Next);
+                        await persist(credential);
+                        secret = Convert.FromBase64String(credential);
+                        lock (_sessions) _sessions.Clear();
+                        res.StatusCode=204;
+                    }
+                    finally { _credentialGate.Release(); }
+                    return;
                 }
                 if (req.Path != "/api") { res.StatusCode=404; return; }
                 var command = await req.ReadFromJsonAsync<WebCommand>();
