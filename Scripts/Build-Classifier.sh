@@ -16,5 +16,5 @@ for f in $(ldd ./Classifier.exe ./libndpi-*.dll | awk '$3 ~ /^\/ucrt64\/bin\// {
 done
 printf 'www.tiktok.com\nexample.org\n' | ./Classifier.exe | tr -d '\r' > actual.txt
 cat actual.txt
-diff -u <(printf 'ready\ntiktok\nother\n') actual.txt
+diff -u <(printf 'ready\ntiktok.com\nother\n') actual.txt
 rm actual.txt

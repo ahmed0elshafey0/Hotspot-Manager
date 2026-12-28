@@ -10,6 +10,11 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args is ["--classifier-self-test"])
+        {
+            Shutdown(Engine.NativeClassifier.SelfTest().ConfigureAwait(false).GetAwaiter().GetResult() ? 0 : 2);
+            return;
+        }
         try
         {
             _instance = new SingleInstanceCoordinator(SingleInstanceCoordinator.ApplicationKey);

@@ -112,11 +112,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
     }
 
-    private void ApplyNativeMatch(NativeClassifier classifier, string mac, IPAddress client, IPAddress server)
+    private void ApplyNativeMatch(NativeClassifier classifier, string mac, IPAddress client, IPAddress server, string profile)
     {
         lock (_websiteAddressesGate)
         {
-            if (_stopRequested || !_tikTokEnabled || _classifier != classifier ||
+            if (profile != "tiktok.com" || _stopRequested || !_tikTokEnabled || _classifier != classifier ||
                 !Volatile.Read(ref _activeByMac).TryGetValue(mac, out var runtime) ||
                 !runtime.ClientIps.Contains(client) || ShouldBlock(runtime)) return;
             try { _blocker?.BlockTikTok(mac, client, server, Environment.TickCount64); }
