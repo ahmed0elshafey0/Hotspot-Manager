@@ -17,3 +17,5 @@ Never modify a real network in tests. Push to main automatically publishes. Only
 - [ ] Version, README, bilingual notes, Ahmed Elshafey commit, Actions, release assets and discovery, Arabic report.
 
 Local SDK 8.0.428 could not initialize NuGet mutex. Use Windows workflow_dispatch on branch. Next: implement and test updater.
+
+Updater implemented in Services/GitHubUpdateService.cs, MainWindow.Updates.cs, MainWindow.xaml(.cs), Services/UiLanguage.cs. Tests/TransferChecks.cs and Tests/Program.cs exercise Range and full responses, cancellation and checksum selection. Windows run 52366133859 built and passed traffic/HTTPS/single-instance, then the Mint-only palette assertion rejected Redwood. Now check default first then select Mint. Next: rerun Windows and implement startup.

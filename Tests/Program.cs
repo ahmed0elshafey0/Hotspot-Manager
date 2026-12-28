@@ -145,6 +145,7 @@ finally { staging.Delete(true); }
 Check(GitHubUpdateService.IsNewerVersion("v1.0.13", "1.0.12"), "Updater detects a newer GitHub release");
 Check(!GitHubUpdateService.IsNewerVersion("v1.0.12", "1.0.12"), "Updater ignores the installed version");
 Check(!GitHubUpdateService.IsNewerVersion("not-a-version", "1.0.12"), "Updater rejects malformed release tags");
+await TransferChecks.Run();
 Console.WriteLine("GitHub updater version checks passed");
 
 var folder = Directory.CreateTempSubdirectory();

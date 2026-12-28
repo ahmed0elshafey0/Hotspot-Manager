@@ -292,8 +292,10 @@ public partial class MainWindow : Window
 
     private async Task CheckForUpdatesAsync(bool silent)
     {
-        if (_updateCheckInProgress) return;
+        if (_transfer != null || _updateCheckInProgress) return;
         _updateCheckInProgress = true;
+        TransferBadge.Text = ReleaseDetails.Text = "";
+        CancelUpdateButton.Visibility = TransferBar.Visibility = Visibility.Collapsed;
         DownloadUpdateButton.Visibility = InstallUpdateButton.Visibility = Visibility.Collapsed;
         _availableUpdate = null;
         _downloadedUpdatePath = null;
@@ -317,7 +319,11 @@ public partial class MainWindow : Window
                 if (silent) ShowNotification(NotificationKind.SoftwareUpdate, "Update available", $"Open About to download RoutePilot {release.Version}.");
                 DownloadUpdateButton.Visibility = Visibility.Visible;
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
-                UpdateStatusText.Message = $"Version {release.Version} is available.\n{release.Name}\n{release.Notes}";
+                UpdateStatusText.Message = $"RoutePilot {CurrentAppVersion()} → {release.Version}";
+                ReleaseDetails.Text = release.Name + "\n" + release.Notes;
+                var partial = GitHubUpdateService.CanResume(release);
+                DownloadUpdateButton.Content = UiLanguage.Current[partial ? "ResumeTransfer" : "DownloadUpdate"];
+                CancelUpdateButton.Visibility = partial ? Visibility.Visible : Visibility.Collapsed;
                 UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             }
         }
@@ -334,36 +340,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e)
-    {
-        if (_availableUpdate == null) return;
-        DownloadUpdateButton.IsEnabled = false;
-        CheckForUpdatesButton.IsEnabled = false;
-        UpdateStatusText.Message = $"Downloading RoutePilot {_availableUpdate.Version}…";
-        UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
-        var progress = new Progress<int>(percent =>
-            UpdateStatusText.Message = $"Downloading RoutePilot {_availableUpdate.Version}… {percent}%");
-        try
-        {
-            _downloadedUpdatePath = await _updateService.DownloadAndVerifyAsync(_availableUpdate, progress);
-            DownloadUpdateButton.Visibility = Visibility.Collapsed;
-            InstallUpdateButton.Visibility = Visibility.Visible;
-            UpdateStatusText.Message = $"Download verified successfully (SHA-256). Ready to install version {_availableUpdate.Version}.";
-            UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
-        }
-        catch (Exception ex)
-        {
-            UpdateStatusText.Message = "Update download failed: " + ex.Message;
-            UpdateStatusText.Foreground = ThemeService.Brush("DangerBrush");
-            ThemedMessageDialog.Show(UpdateStatusText.Message, "Update download failed", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally
-        {
-            DownloadUpdateButton.IsEnabled = true;
-            CheckForUpdatesButton.IsEnabled = true;
-        }
-    }
-
     private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_downloadedUpdatePath) || !File.Exists(_downloadedUpdatePath)) return;
@@ -372,6 +348,8 @@ public partial class MainWindow : Window
             "Install update", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
         if (_availableUpdate == null || _exiting) return;
+        if (_availableUpdate.Version <= CurrentAppVersion() ||
+            IOPath.GetFileName(_downloadedUpdatePath) != $"Setup_{_availableUpdate.Version}.exe") return;
         var path = _downloadedUpdatePath;
         var digest = _availableUpdate.Sha256;
         await ExitCoreAsync(() =>

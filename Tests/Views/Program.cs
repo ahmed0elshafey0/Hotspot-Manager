@@ -152,7 +152,10 @@ internal static class ViewChecks
         var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking", "About" };
         if (window.WindowState != WindowState.Maximized || window.FindName("ThemeSelector") is not ListBox themes || themes.Items.Count != 4)
             throw new InvalidOperationException("Expected maximized startup with four themes");
-        string[] allowed = ["#FFE5EEE4", "#FFF6F4E8", "#FFC0E1D2", "#FFDC9B9B",
+        if (themes.SelectedIndex != 3 || ((CornerRadius)app.Resources["Radius12"]).TopLeft != 4)
+            throw new InvalidOperationException("Expected Redwood on a new profile");
+        themes.SelectedIndex = 0; // Validate the Mint palette independently of startup defaults.
+        string[] allowed = ["#FFE5EEE4", "#FFF6F4E8", "#FFC0E1D2", "#FFAD6046", "#FF316749",
             "#FF2E4F4F", "#FF2C3333", "#FF0E8388", "#FFAE445A", "#FFFA932C", "#FFFFFFFF", "#FF000000"];
         foreach (var key in app.Resources.Keys.OfType<string>().Where(k => k.EndsWith("Brush")))
         {

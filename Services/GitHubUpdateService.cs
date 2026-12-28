@@ -12,7 +12,7 @@ public sealed class GitHubUpdateService
     private const string Repository = "ahmed0elshafey0/Hotspot-Manager";
     private static readonly HttpClient Client = CreateClient();
 
-    public sealed record ReleaseInfo(Version Version, string Tag, string Name, string Notes, Uri PageUri, Uri AssetUri, string Sha256);
+    public sealed record ReleaseInfo(Version Version, string Tag, string Name, string Notes, Uri PageUri, Uri AssetUri, string Sha256, long Size);
 
     private static HttpClient CreateClient()
     {
@@ -25,6 +25,9 @@ public sealed class GitHubUpdateService
 
     public async Task<ReleaseInfo?> GetLatestReleaseAsync(CancellationToken cancellationToken = default)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        cancellationToken = deadline.Token;
         using var response = await Client.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest",
             HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
@@ -53,49 +56,107 @@ public sealed class GitHubUpdateService
         return new ReleaseInfo(version, tag,
             root.TryGetProperty("name", out var name) ? name.GetString() ?? tag : tag,
             root.TryGetProperty("body", out var body) ? body.GetString() ?? string.Empty : string.Empty,
-            page, download, digest["sha256:".Length..].ToLowerInvariant());
+            page, download, digest["sha256:".Length..].ToLowerInvariant(), asset.GetProperty("size").GetInt64());
     }
 
-    public async Task<string> DownloadAndVerifyAsync(ReleaseInfo release, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
+    public sealed record Transfer(long Received, long Total, double Speed)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(10));
-        cancellationToken = timeout.Token;
-        // Setup runs elevated. Stage it outside user-writable download and temp folders.
+        public int Percent => (int)Math.Min(99, Received * 100 / Total);
+    }
+
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static string Destination(ReleaseInfo r)
+    {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (!Path.IsPathFullyQualified(root)) throw new IOException("Program Files is unavailable.");
-        var folder = Path.Combine(root, "HotspotManager-Update-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(root, "RoutePilot", "Updates");
         Directory.CreateDirectory(folder);
-        var destination = Path.Combine(folder, $"Setup_{release.Version}.exe");
-        var temporary = destination + ".download";
+        return Path.Combine(folder, $"Setup_{r.Version}.exe");
+    }
+
+    private static string Partial(ReleaseInfo r) => Destination(r) + "." + r.Sha256 + ".part";
+    public static bool CanResume(ReleaseInfo r) => File.Exists(Partial(r));
+    public static void Discard(ReleaseInfo r) => File.Delete(Partial(r));
+
+    internal static bool MatchesManifest(string manifest, ReleaseInfo release) =>
+        manifest.Trim().Equals($"SHA256: {release.Sha256}  Setup_{release.Version}.exe", StringComparison.OrdinalIgnoreCase);
+
+    public async Task<string> DownloadAndVerifyAsync(ReleaseInfo release, IProgress<Transfer> progress, CancellationToken token)
+    {
+        if (!await Gate.WaitAsync(0, token)) throw new InvalidOperationException("An update is already downloading.");
         try
         {
-            using var response = await Client.GetAsync(release.AssetUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var total = response.Content.Headers.ContentLength;
-            await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            if (release.Tag != $"v{release.Version}" ||
+                release.AssetUri.OriginalString != $"https://github.com/{Repository}/releases/download/{release.Tag}/Setup_{release.Version}.exe" ||
+                release.Size is <= 0 or > 536870912 || release.Sha256.Length != 64 || !release.Sha256.All(Uri.IsHexDigit))
+                throw new InvalidDataException("Invalid release metadata.");
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            var manifest = await Client.GetStringAsync(new Uri(release.AssetUri, "SHA256SUMS.txt"), timeout.Token);
+            if (!MatchesManifest(manifest, release)) throw new InvalidDataException("Release checksums disagree.");
+            var temp = Partial(release);
+            var path = Destination(release);
+            try
             {
-                var buffer = new byte[81920];
-                long received = 0;
-                int read;
-                while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
-                {
-                    if (received + read > 512L * 1024 * 1024) throw new InvalidDataException("Installer exceeds 512 MB.");
-                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    received += read;
-                    if (total is > 0) progress?.Report((int)Math.Clamp(received * 100 / total.Value, 0, 100));
-                }
-                await output.FlushAsync(cancellationToken);
+                await ReceiveAsync(Client, release, temp, progress, token);
+                await VerifyAndMoveAsync(temp, path, release.Sha256, token);
+                return path;
             }
-            await VerifyAndMoveAsync(temporary, destination, release.Sha256, cancellationToken);
-            progress?.Report(100);
-            return destination;
+            catch (InvalidDataException) { File.Delete(temp); throw; }
         }
-        finally
+        finally { Gate.Release(); }
+    }
+
+    internal static async Task ReceiveAsync(HttpClient client, ReleaseInfo release, string temp,
+        IProgress<Transfer> progress, CancellationToken token)
+    {
+        long offset = File.Exists(temp) ? new FileInfo(temp).Length : 0;
+        if (offset == release.Size) return; // Still needs verification.
+        if (offset > release.Size) offset = 0;
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var limit = TimeSpan.FromSeconds(45);
+        idle.CancelAfter(limit);
+        using var request = new HttpRequestMessage(HttpMethod.Get, release.AssetUri);
+        if (offset > 0) request.Headers.Range = new RangeHeaderValue(offset, null);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, idle.Token);
+        if (response.StatusCode == HttpStatusCode.OK) offset = 0;
+        else if (response.StatusCode == HttpStatusCode.PartialContent)
         {
-            try { File.Delete(temporary); if (!File.Exists(destination)) Directory.Delete(folder); } catch (IOException) { }
+            var range = response.Content.Headers.ContentRange;
+            if (range?.Unit != "bytes" || range.From != offset || range.To != release.Size - 1 || range.Length != release.Size)
+                throw new InvalidDataException("Invalid resume range.");
         }
+        else if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && offset > 0)
+        {
+            File.Delete(temp);
+            await ReceiveAsync(client, release, temp, progress, token);
+            return;
+        }
+        else throw new HttpRequestException($"Installer request failed ({(int)response.StatusCode}).");
+        if (response.Content.Headers.ContentLength is long length && length != release.Size - offset)
+            throw new InvalidDataException("Installer size changed.");
+        await using var input = await response.Content.ReadAsStreamAsync(idle.Token);
+        await using var output = new FileStream(temp, offset == 0 ? FileMode.Create : FileMode.Append,
+            FileAccess.Write, FileShare.None, 81920, true);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var buffer = new byte[81920];
+        long last = offset;
+        while (true)
+        {
+            idle.CancelAfter(limit);
+            int count = await input.ReadAsync(buffer, idle.Token);
+            if (count == 0) break;
+            if (offset + count > release.Size) throw new InvalidDataException("Oversized installer.");
+            await output.WriteAsync(buffer.AsMemory(0, count), token);
+            offset += count;
+            if (clock.ElapsedMilliseconds >= 300 || offset == release.Size)
+            {
+                progress.Report(new(offset, release.Size, (offset - last) / Math.Max(.001, clock.Elapsed.TotalSeconds)));
+                last = offset;
+                clock.Restart();
+            }
+        }
+        if (offset != release.Size) throw new EndOfStreamException("Incomplete installer. Retry to resume.");
     }
 
     internal static async Task VerifyAndMoveAsync(string temporary, string destination, string digest, CancellationToken token)
@@ -106,7 +167,8 @@ public sealed class GitHubUpdateService
             if (!CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(digest)))
                 throw new InvalidDataException("Installer SHA-256 mismatch. The download was rejected.");
         }
-        File.Move(temporary, destination);
+        token.ThrowIfCancellationRequested();
+        File.Move(temporary, destination, true);
     }
 
     public static bool IsNewerVersion(string candidate, string current)
