@@ -460,7 +460,7 @@ internal static class ViewChecks
             var saved = System.Text.Json.JsonSerializer.Deserialize<EngineSettings>(File.ReadAllText(localePath));
             var rail = (Border)window.FindName("NavigationRail");
             if (saved.InterfaceTheme != themeNames[theme] || (rail.Margin == new Thickness(0)) != (theme == 3) ||
-                ((SolidColorBrush)rail.Background).Color.ToString() != new[] { "#FFF6F4E8", "#FFFCFDFF", "#FF1A1A1A", "#FF312D2A" }[theme])
+                ((SolidColorBrush)rail.Background).Color.ToString() != new[] { "#FFF6F4E8", "#FFF8FAFC", "#FF1A1A1A", "#FF312D2A" }[theme])
                 throw new InvalidOperationException("Theme not applied and saved: " + themeNames[theme]);
             foreach (var (language, width, height) in new[] { (1, 1366, 768), (1, 1000, 620), (0, 1366, 768), (0, 1000, 620) })
             {

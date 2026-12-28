@@ -1,0 +1,19 @@
+# RoutePilot 1.0.37 — work in progress
+
+Base v1.0.36, main f420ce4b329f0b7024c05e8c1bde73380b2c6ccf. Work on feature/routepilot-1037.
+Read the original Arabic brief in the chat attachment for acceptance criteria.
+Never modify a real network in tests. Push to main automatically publishes. Only fast-forward after checking latest main, reviewing changes and completing tests. No separate static NAT or site speeds.
+
+- [x] Check repository, release metadata, updater manifest format and CI triggers.
+- [ ] Themes — new settings default to Redwood, saved choices retained. Updated Engine/EngineSettings.cs, Services/{ThemeService,ThemedMessageDialog}.cs, MainWindow.xaml and Tests/Views/Program.cs. Verify interactions and four themes in both languages. Reference Oracle JET 18.1.4 Redwood core radii.
+- [ ] Updates — resume, pause, cancel, retry, telemetry, release notes, trust and integrity, interruption tests.
+- [ ] Startup — Task Scheduler, tray, close, restore, adapter retries, custom gateway, uninstall.
+- [ ] Reports and SQLite — periods, totals, sessions, DNS semantics, indexes, filters, exports, retention, migration backups.
+- [ ] Web — login, overview, routing, devices/details, rules, reports, settings, responsive offline assets.
+- [ ] Localization — desktop follow, manual language, RTL, technical identifiers.
+- [ ] Security — LAN/HTTPS, validation, weak password warning, sessions, expiry, throttling, audit.
+- [ ] Health, backup/restore, activity, UX, performance and refactoring.
+- [ ] Test traffic, WPF, upgrade, single instance, storage, web at 320/360/390/768/1366/1920. Document hardware gaps.
+- [ ] Version, README, bilingual notes, Ahmed Elshafey commit, Actions, release assets and discovery, Arabic report.
+
+Local SDK 8.0.428 could not initialize NuGet mutex. Use Windows workflow_dispatch on branch. Next: implement and test updater.

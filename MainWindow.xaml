@@ -68,7 +68,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <ContentPresenter VerticalAlignment="Center" Margin="0,0,12,0" RecognizesAccessKey="True"/>
-                                <Border x:Name="Track" Grid.Column="1" Width="44" Height="24" CornerRadius="12"
+                                <Border x:Name="Track" Grid.Column="1" Width="44" Height="24" CornerRadius="{DynamicResource Radius12}"
                                         Background="{DynamicResource SelectedBrush}" BorderBrush="{DynamicResource StrongEdgeBrush}"
                                         BorderThickness="1" VerticalAlignment="Center">
                                     <Border x:Name="Thumb" Width="16" Height="16" CornerRadius="{DynamicResource Radius8}" Margin="3"
@@ -462,10 +462,10 @@
                     <ProgressBar.Template>
                         <ControlTemplate TargetType="ProgressBar">
                             <Grid>
-                                <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="12"/>
-                                <Border Background="{TemplateBinding Foreground}" Opacity="0.10" CornerRadius="12"/>
+                                <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Radius12}"/>
+                                <Border Background="{TemplateBinding Foreground}" Opacity="0.10" CornerRadius="{DynamicResource Radius12}"/>
                                 <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" Opacity="0.46"
-                                        HorizontalAlignment="Left" CornerRadius="12"/>
+                                        HorizontalAlignment="Left" CornerRadius="{DynamicResource Radius12}"/>
                             </Grid>
                         </ControlTemplate>
                     </ProgressBar.Template>

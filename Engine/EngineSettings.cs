@@ -44,7 +44,7 @@ public sealed class EngineSettings
     public int WebPort { get; set; } = 8443;
     public string? WebAddress { get; set; }
     public string? WebCredential { get; set; }
-    public string InterfaceTheme { get; set; } = "mint";
+    public string InterfaceTheme { get; set; } = "redwood";
     public string InterfaceLanguage { get; set; } = "en";
     public bool WifiCompatibility { get; set; }
     public string Ssid { get; set; } = "XLR";

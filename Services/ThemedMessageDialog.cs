@@ -100,7 +100,7 @@ public sealed class ThemedMessageDialog : Window
         {
             Width = 42,
             Height = 42,
-            CornerRadius = new CornerRadius(21),
+            CornerRadius = new CornerRadius(ThemeService.Redwood ? 6 : 21),
             Background = Brush(accent.Background),
             BorderBrush = Brush(accent.Foreground),
             BorderThickness = new Thickness(1),
@@ -146,7 +146,7 @@ public sealed class ThemedMessageDialog : Window
             Background = Brush(Panel),
             BorderBrush = Brush(BorderColor),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(ThemeService.Redwood ? 4 : 8),
             Padding = new Thickness(15, 13, 15, 13),
             Margin = new Thickness(0, 0, 0, 20),
             Child = new TextBlock

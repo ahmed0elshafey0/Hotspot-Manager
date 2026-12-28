@@ -23,7 +23,7 @@ internal static class ThemeService
         ("AccentBrush", 0x2E4F4F),
         ("FocusBrush", 0x0E8388),
         ("LinkBrush", 0x2E4F4F),
-        ("SuccessBrush", 0x2E4F4F),
+        ("SuccessBrush", 0x316749),
         ("WarningBrush", 0x2E4F4F),
         ("DangerBrush", 0xAE445A),
         ("VioletBrush", 0x2E4F4F),
@@ -35,7 +35,7 @@ internal static class ThemeService
         ("OnRedBrush", 0xF6F4E8),
         ("OnFillBrush", 0xF6F4E8),
         ("DownloadBrush", 0x0E8388),
-        ("UploadBrush", 0xDC9B9B),
+        ("UploadBrush", 0xAD6046),
         ("SeriesPurpleBrush", 0x2C3333),
         ("SeriesGoldBrush", 0xAE445A),
         ("SeriesRoseBrush", 0x2E4F4F),
@@ -73,28 +73,30 @@ internal static class ThemeService
         if (theme == "blue")
             return original switch
             {
-                0xC0E1D2 => 0x4688BD,
-                0xE5EEE4 => 0xE6EFF7,
-                0xF6F4E8 => 0xFCFDFF,
+                0xC0E1D2 when key is "LineBrush" or "EdgeBrush" => 0xCEDDE7,
+                0xC0E1D2 => 0xDCE8F1,
+                0xE5EEE4 => 0xEDF3F7,
+                0xF6F4E8 => 0xF8FAFC,
                 0x2C3333 => 0x05131F,
-                0x2E4F4F when key is "BodyBrush" or "MutedBrush" or "DisabledBrush" or "LinkBrush" => 0x0B1D30,
-                0x2E4F4F => 0x214E75,
-                0x0E8388 => 0x236BA5,
+                0x2E4F4F when key is "BodyBrush" or "MutedBrush" or "DisabledBrush" or "LinkBrush" => 0x36566D,
+                0x2E4F4F => 0x365F7D,
+                0x0E8388 => 0x3976A6,
                 _ => original
             };
         if (theme != "dark") return original;
         return key switch
         {
             "PageBrush" or "RailBrush" or "ChartSurfaceBrush" => 0x1A1A1A,
-            "PanelBrush" or "AlternateBrush" or "ErrorSurfaceBrush" => 0x252525,
-            "RaisedBrush" or "SelectedBrush" or "WarningSurfaceBrush" => 0x283E51,
-            "LineBrush" or "EdgeBrush" => 0x405262,
+            "PanelBrush" or "AlternateBrush" or "ErrorSurfaceBrush" => 0x232323,
+            "RaisedBrush" or "SelectedBrush" or "WarningSurfaceBrush" => 0x303E49,
+            "LineBrush" or "EdgeBrush" => 0x40474D,
             "AccentBrush" or "NavActiveBrush" or "PositiveBrush" or "IconSurfaceBrush" => 0x4688BD,
             "HeroBrush" => 0x234464,
-            "OnFillBrush" or "NavInkBrush" => 0x050F18,
+            "OnFillBrush" or "NavInkBrush" => 0x030B12,
             "BodyBrush" or "MutedBrush" or "DisabledBrush" => 0xCBD8E3,
             "StrongEdgeBrush" or "LinkBrush" or "FocusBrush" or "DownloadBrush" => 0x8BC9FF,
             "SuccessBrush" => 0x87DDB4,
+            "OnRedBrush" => 0xFFFFFF,
             "DangerBrush" or "UploadBrush" or "SeriesGoldBrush" => 0xFF94A8,
             "NegativeBrush" or "CautionBrush" or "ResetBrush" => original,
             _ => 0xF0F5F9
@@ -105,7 +107,7 @@ internal static class ThemeService
 
     public static bool Redwood { get; private set; }
 
-    public static void Initialize(string theme = "mint")
+    public static void Initialize(string theme = "redwood")
     {
         var resources = Application.Current.Resources;
         Redwood = theme == "redwood";
