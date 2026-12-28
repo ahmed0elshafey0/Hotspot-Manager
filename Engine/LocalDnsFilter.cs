@@ -28,7 +28,7 @@ internal sealed class LocalDnsFilter : IDisposable
     public IPAddress Address { get; }
     internal int Port => ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
     public IPAddress Upstream => _upstream.Address;
-    public string Status => Interlocked.Read(ref _denied) + Interlocked.Read(ref _allowedCount) + Interlocked.Read(ref _hints) + Interlocked.Read(ref _failed) == 0
+    public string Status => Interlocked.Read(ref _denied) + Interlocked.Read(ref _allowedCount) + Interlocked.Read(ref _hints) + Interlocked.Read(ref _encrypted) + Interlocked.Read(ref _failed) == 0
         ? $"Waiting for DNS queries · set client DNS to {Address}"
         : $"DNS {Address} · refused {Interlocked.Read(ref _denied)} · relayed {Interlocked.Read(ref _allowedCount)} · HTTPS hints suppressed {Interlocked.Read(ref _hints)} · secure DNS names denied {Interlocked.Read(ref _encrypted)} · errors {Interlocked.Read(ref _failed)}";
     public void SetRules(string[] rules, bool reduceQuic = false, bool limitEncrypted = false) =>

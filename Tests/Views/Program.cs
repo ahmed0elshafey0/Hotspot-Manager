@@ -280,7 +280,7 @@ internal static class ViewChecks
             foreach (var key in new[] { "WebsiteFiltersToggle", "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "NdpiToggle" })
             {
                 var control = (ToggleButton)window.FindName(key);
-                var hint = control.ToolTip?.ToString() ?? "";
+                var hint = (control.ToolTip as ToolTip)?.Content?.ToString() ?? "";
                 if (hint.Length < 35 || hint.Any(c => c >= 'ء' && c <= 'ي') != rtl ||
                     (hint + control.Content).Contains("tiktok", StringComparison.OrdinalIgnoreCase) ||
                     ToolTipService.GetInitialShowDelay(control) < 700)
@@ -357,8 +357,10 @@ internal static class ViewChecks
         window.WindowState = WindowState.Normal;
         CheckTables(window);
         int rendered = 0;
-        foreach (var (width, height) in new[] { (1366, 768), (1000, 620) })
+        foreach (var (language, width, height) in new[] { (1, 1366, 768), (1, 1000, 620), (0, 1366, 768), (0, 1000, 620) })
         {
+            selector.SelectedIndex = language;
+            app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             window.Width = width;
             window.Height = height;
             for (int i = 0; i < pages.Length; i++)
@@ -397,7 +399,7 @@ internal static class ViewChecks
                 var frame = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
                 frame.Render((Visual)window.Content);
                 rendered++;
-                Console.WriteLine($"Light {width} {pages[i]} rendered");
+                Console.WriteLine($"Light {UiLanguage.Current.Direction} {width} {pages[i]} rendered");
             }
         }
         nav.SelectedIndex = 2;

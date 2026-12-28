@@ -90,8 +90,8 @@ public partial class MainWindow : Window
             ReportDailyUsageText.Text = FormatUsage(dailyUsage.DownloadBytes + dailyUsage.UploadBytes);
             ReportDailyUsageBreakdownText.Text = $"↓ {FormatUsage(dailyUsage.DownloadBytes)}  •  ↑ {FormatUsage(dailyUsage.UploadBytes)}";
             var topDomain = _database.GetTopDomains(days: 1, limit: 1).FirstOrDefault();
-            ReportTopDomainText.Text = topDomain?.Domain ?? "No data yet";
-            ReportTopDomainText.ToolTip = topDomain?.Domain ?? "No DNS observations today";
+            ReportTopDomainText.Text = topDomain?.Domain ?? UiLanguage.Display("No data yet");
+            ReportTopDomainText.ToolTip = topDomain?.Domain ?? UiLanguage.Display("No DNS observations today");
             ReportTopDomainCountText.Message = topDomain is null ? "No DNS observations today" : $"{topDomain.QueryCount:N0} DNS queries today";
             _lastReportsRefreshUtc = DateTime.UtcNow;
             DrawUsageChart();
@@ -149,7 +149,7 @@ public partial class MainWindow : Window
         try
         {
             ReportDeviceFilterCombo.Items.Clear();
-            ReportDeviceFilterCombo.Items.Add(new ComboBoxItem { Content = "All devices", Tag = "" });
+            ReportDeviceFilterCombo.Items.Add(new ComboBoxItem { Content = UiLanguage.Display("All devices"), Tag = "" });
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var d in _database.GetDevices())
             {
@@ -324,12 +324,12 @@ public partial class MainWindow : Window
             var uploadH = plotHeight * row.UploadBytes / maxTotal;
             if (downloadH > 0)
             {
-                var downBar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = downloadH, Fill = ThemeService.Brush("DownloadBrush"), ToolTip = $"{row.HourLabel} download: {FormatUsage(row.DownloadBytes)}" };
+                var downBar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = downloadH, Fill = ThemeService.Brush("DownloadBrush"), ToolTip = UiLanguage.Display($"{row.HourLabel} download: {FormatUsage(row.DownloadBytes)}") };
                 Canvas.SetLeft(downBar, x); Canvas.SetTop(downBar, top + plotHeight - downloadH); UsageChartCanvas.Children.Add(downBar);
             }
             if (uploadH > 0)
             {
-                var upBar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = uploadH, Fill = ThemeService.Brush("UploadBrush"), ToolTip = $"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}" };
+                var upBar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = uploadH, Fill = ThemeService.Brush("UploadBrush"), ToolTip = UiLanguage.Display($"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}") };
                 Canvas.SetLeft(upBar, x); Canvas.SetTop(upBar, top + plotHeight - downloadH - uploadH); UsageChartCanvas.Children.Add(upBar);
             }
             if (i % 3 == 0 || i == rows.Count - 1)

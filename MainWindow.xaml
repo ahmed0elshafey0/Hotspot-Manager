@@ -7,6 +7,20 @@
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
+        <Style x:Key="FilterHelpStyle" TargetType="ToolTip">
+            <Setter Property="FlowDirection" Value="{Binding Direction, Source={x:Static ui:UiLanguage.Current}}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" FontSize="13" MaxWidth="345" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="SettingsToggleStyle" TargetType="ToggleButton">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -1248,15 +1262,34 @@
                     <DockPanel>
                         <ToggleButton x:Name="WebsiteFiltersToggle" DockPanel.Dock="Right" VerticalAlignment="Center"
                                       Style="{StaticResource SettingsToggleStyle}" Content="{Binding [EnableWebsiteFilters], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
-                                      ToolTip="{Binding [ApplyEnabledRulesToTrafficShared], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
-                                      ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click"/>
+                                      ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
+                            <ToggleButton.ToolTip>
+                                <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [ApplyEnabledRulesToTrafficShared], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            </ToggleButton.ToolTip>
+                        </ToggleButton>
                         <TextBlock Text="{Binding [DomainFilters], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="18" FontWeight="SemiBold"/>
                     </DockPanel>
                     <WrapPanel Margin="0,8,0,0">
-                        <ToggleButton x:Name="QuicToggle" Content="{Binding [ReduceQUICDNS], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click" ToolTip="{Binding [QUICCarriesHTTP3OverUDPLocal], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                        <ToggleButton x:Name="SecureDnsToggle" Content="{Binding [LimitEncryptedDNS], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click" ToolTip="{Binding [LocalDNSRefusesKnownNamesFor], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                        <ToggleButton x:Name="LocalDnsToggle" Content="{Binding [LocalDNS], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click" ToolTip="{Binding [AnswerDNSQueriesFromApprovedDevices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                        <ToggleButton x:Name="NdpiToggle" Content="{Binding [NDPIAppDetection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,0,4" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click" ToolTip="{Binding [IdentifySupportedAppsLocallyFromVisible], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                        <ToggleButton x:Name="QuicToggle" Content="{Binding [ReduceQUICDNS], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
+                            <ToggleButton.ToolTip>
+                                <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [QUICCarriesHTTP3OverUDPLocal], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            </ToggleButton.ToolTip>
+                        </ToggleButton>
+                        <ToggleButton x:Name="SecureDnsToggle" Content="{Binding [LimitEncryptedDNS], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
+                            <ToggleButton.ToolTip>
+                                <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [LocalDNSRefusesKnownNamesFor], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            </ToggleButton.ToolTip>
+                        </ToggleButton>
+                        <ToggleButton x:Name="LocalDnsToggle" Content="{Binding [LocalDNS], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,18,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
+                            <ToggleButton.ToolTip>
+                                <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [AnswerDNSQueriesFromApprovedDevices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            </ToggleButton.ToolTip>
+                        </ToggleButton>
+                        <ToggleButton x:Name="NdpiToggle" Content="{Binding [NDPIAppDetection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource SettingsToggleStyle}" Margin="0,0,0,4" ToolTipService.BetweenShowDelay="0" ToolTipService.InitialShowDelay="850" ToolTipService.ShowDuration="30000" Click="WebsiteFiltersToggle_Click">
+                            <ToggleButton.ToolTip>
+                                <ToolTip Style="{StaticResource FilterHelpStyle}" Content="{Binding [IdentifySupportedAppsLocallyFromVisible], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            </ToggleButton.ToolTip>
+                        </ToggleButton>
                     </WrapPanel>
                     <TextBlock Text="{Binding [ForDNSFilteringSetEachDevice], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <ui:StatusLabel x:Name="AppStatusText" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" ToolTip="{Binding [CountsAreSessionObservationsNotConfirmed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>

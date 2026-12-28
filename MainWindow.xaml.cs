@@ -562,6 +562,8 @@ public partial class MainWindow : Window
             menu.Items[1].Text = UiLanguage.Display("Hide to tray");
             menu.Items[3].Text = UiLanguage.Display("Exit Hotspot Manager");
         }
+        if (ReportDeviceFilterCombo.Items.Count > 0 && ReportDeviceFilterCombo.Items[0] is ComboBoxItem all)
+            all.Content = UiLanguage.Display("All devices");
         foreach (var item in ReportValueFilterCombo.Items.OfType<ComboBoxItem>())
             item.Content = UiLanguage.Display(item.Tag is string tag && tag.Length > 0 ? tag : "All values");
         foreach (var grid in new[] { WebsiteBlockRulesGrid, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid,

@@ -370,6 +370,20 @@ static byte[] HelloSegment(byte[] packet, int start, int length)
     System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(part.AsSpan(24), (uint)start);
     return part;
 }
+foreach (var (rule, host) in new[]
+{
+    ("facebook.com", "b-graph.facebook.com"),
+    ("www.instagram.com", "i.instagram.com"),
+    ("linkedin.com", "media.licdn.com"),
+    ("www.tiktok.com", "v16.ttlivecdn.com")
+})
+{
+    var observed = new TikTokHello().Observe(MakeHello(host), "test", 0);
+    Check(observed?.Host == host && NetworkPolicy.MatchesAppHost(NetworkPolicy.Profile(rule), observed.Value.Host),
+        "Identify app in client TLS with a saved rule: " + rule);
+    Check(!NetworkPolicy.MatchesAppHost(rule, host + ".example.org"), "Respect domain boundary");
+}
+Console.WriteLine("All four app profiles passed TLS checks");
 var fragments = new TikTokHello();
 for (int split = 1; split < helloPacket.Length - 40; ++split)
 {

@@ -19,4 +19,4 @@ The app does not use or ship WinDivert.
 
 ## nDPI classifier
 
-Release builds include an isolated hostname classifier using the replaceable nDPI 5.0 shared library under LGPLv3 or later. The LGPL is in Classifier/nDPI-LGPL.txt. Corresponding upstream source: https://github.com/ntop/nDPI/tree/375f99ef9fb4999d778b57bbeece171b3fa9fba6 . The helper source is Native/Classifier.c. See Scripts/Build-Classifier.sh to build or relink it with a modified library. Reverse engineering for debugging library modifications is permitted.
+Release builds include an isolated local classifier for TLS hostnames and QUIC connection starts using the replaceable nDPI 5.0 shared library under LGPLv3 or later. The LGPL is in Classifier/nDPI-LGPL.txt. Corresponding upstream source: https://github.com/ntop/nDPI/tree/375f99ef9fb4999d778b57bbeece171b3fa9fba6 . The helper source is Native/Classifier.c. See Scripts/Build-Classifier.sh to build or relink it with a modified library. Reverse engineering for debugging library modifications is permitted.
