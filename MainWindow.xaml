@@ -1429,11 +1429,11 @@
                         <CheckBox x:Name="EveryClient" Content="{Binding [RPEvery], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="PolicyScopeChanged" Margin="6"/>
                         <ListBox x:Name="PolicyClients" MaxHeight="114" SelectionMode="Multiple" Background="{DynamicResource PageBrush}" BorderThickness="0" DisplayMemberPath="Label"/>
                         </StackPanel>
-                        <WrapPanel><Button Content="{Binding [RPSave], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SavePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPNew], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="NewPolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                        <WrapPanel><Button x:Name="SaveSiteRuleButton" Content="{Binding [RPSave], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SavePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPNew], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="NewPolicy" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
                         <TextBlock x:Name="PolicyNote" VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel>
                         <TextBlock x:Name="PolicyHealth" TextWrapping="Wrap" Margin="6,3" Foreground="{DynamicResource WarningBrush}"/>
                     </StackPanel></Border>
-                    <DataGrid x:Name="PolicyList" MinHeight="88" RowHeight="Auto" Margin="0,8" Style="{StaticResource ReportDataGridStyle}">
+                    <DataGrid x:Name="PolicyList" MinHeight="88" MinRowHeight="44" RowHeight="NaN" Margin="0,8" Style="{StaticResource ReportDataGridStyle}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Domain}" Width="1.2*" ElementStyle="{StaticResource PolicyText}"/>
                             <DataGridTextColumn Header="{Binding [RPGlobal], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding FullBlock}" Width="*" ElementStyle="{StaticResource FullMembership}"/>

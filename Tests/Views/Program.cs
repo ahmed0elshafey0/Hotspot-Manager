@@ -504,6 +504,42 @@ internal static class ViewChecks
         if (!((DeviceRow)devices.Items[0]).IsUnknown)
             throw new InvalidOperationException("Polling must preserve manual sorts");
         Console.WriteLine("Device ordering and in-place updates passed");
+        nav.SelectedIndex = 4;
+        ((TabControl)window.FindName("PolicyTabs")).SelectedIndex = 2;
+        var picker = (ComboBox)window.FindName("DevicePicker");
+        picker.SelectedItem = first;
+        var groups = (DataGrid)window.FindName("DeviceGroupList");
+        var policyGrid = (DataGrid)window.FindName("PolicyList");
+        void ClickRow(DataGrid grid, object row, int buttonIndex)
+        {
+            var actions = grid.Columns.OfType<DataGridTemplateColumn>().Last();
+            var buttons = (WrapPanel)actions.CellTemplate.LoadContent();
+            buttons.DataContext = row;
+            ((Button)buttons.Children[buttonIndex]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        object DeviceGroup() => groups.Items.Cast<object>().Single(r =>
+            (string)r.GetType().GetProperty("Mac").GetValue(r) == first.MacAddress);
+        ClickRow(groups, DeviceGroup(), 1);
+        if (groups.IsVisible || !((FrameworkElement)window.FindName("DeviceRuleHeading")).IsVisible)
+            throw new Exception("Expected a separate device editor");
+        ((TextBox)window.FindName("PolicyDomain")).Text = "device-policy.example";
+        ((Button)window.FindName("SaveSiteRuleButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        object DeviceSite() => policyGrid.Items.Cast<object>().Single(r =>
+            (string)r.GetType().GetProperty("Domain").GetValue(r) == "device-policy.example");
+        bool DisabledSite() => (bool)DeviceSite().GetType().GetProperty("Inactive").GetValue(DeviceSite());
+        ClickRow(policyGrid, DeviceSite(), 1);
+        if (!DisabledSite()) throw new Exception("Device rule toggle did not disable the domain");
+        var scopes = (TabControl)window.FindName("PolicyTabs");
+        scopes.SelectedIndex = 0;
+        scopes.SelectedIndex = 2;
+        ClickRow(groups, DeviceGroup(), 0);
+        ClickRow(groups, DeviceGroup(), 0);
+        ClickRow(groups, DeviceGroup(), 1);
+        if (!DisabledSite()) throw new Exception("Resuming device rules lost an individual preference");
+        ClickRow(policyGrid, DeviceSite(), 2);
+        scopes.SelectedIndex = 0;
+        nav.SelectedIndex = 2;
+        Console.WriteLine("Device selection, scoped editor, group resume and rule actions passed");
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var state = typeof(MainWindow).GetField("_quotaState", flags).GetValue(window);
         T Read<T>(string key) => (T)state.GetType().GetProperty(key).GetValue(state);
