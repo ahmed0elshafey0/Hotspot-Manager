@@ -1400,6 +1400,15 @@
                                     </Grid>
                                 </StackPanel>
                             </Border>
+                            <Border Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}" Padding="22" Margin="0,14,0,0">
+                                <StackPanel>
+                                    <TextBlock FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" Text="{Binding [StartupTitle], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                                    <ToggleButton x:Name="StartOnLogonToggle" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [StartOnLogon], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
+                                    <ToggleButton x:Name="StartInTrayToggle" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [StartInTray], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
+                                    <ToggleButton x:Name="RestoreRoutingToggle" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [RestoreRouting], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
+                                    <ToggleButton x:Name="CloseToTrayToggle" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [CloseToTray], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
+                                </StackPanel>
+                            </Border>
                             <Border Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}" Padding="22" Margin="0,14,0,14">
                                 <StackPanel>
                                     <DockPanel Margin="0">

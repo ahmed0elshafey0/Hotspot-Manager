@@ -89,6 +89,28 @@ public partial class MainWindow
         }
     }
 
+    private async void StartupSetting_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender == StartOnLogonToggle)
+        {
+            var enabled = StartOnLogonToggle.IsChecked == true;
+            StartOnLogonToggle.IsEnabled = false;
+            try { await Task.Run(() => StartupTask.Configure(enabled)); }
+            catch (Exception ex)
+            {
+                StartOnLogonToggle.IsChecked = _engineSettings.StartOnLogon;
+                ThemedMessageDialog.Show(ex.Message, "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            finally { StartOnLogonToggle.IsEnabled = true; }
+        }
+        if (sender == StartOnLogonToggle) _engineSettings.StartOnLogon = StartOnLogonToggle.IsChecked == true;
+        _engineSettings.StartInTray = StartInTrayToggle.IsChecked == true;
+        _engineSettings.RestoreRouting = RestoreRoutingToggle.IsChecked == true;
+        _engineSettings.CloseToTray = CloseToTrayToggle.IsChecked == true;
+        SaveEngineSettings();
+    }
+
     private void SaveEngineSettings()
     {
         try
@@ -114,7 +136,7 @@ public partial class MainWindow
         var target = TargetAdapterSelector.SelectedItem as AdapterRow;
         settings.TargetAdapterId = settings.EthernetMode ? _icsTargetAdapterId ?? target?.Id :
             IsWirelessAdapter(target) ? target!.Id : null;
-        settings.ResumeSharing = !_quotaStopRequested && wifiActive;
+        settings.ResumeSharing = settings.RestoreRouting && !_quotaStopRequested && (wifiActive || _ethernetSharingActive);
         settings.WifiCompatibility = WifiCompatibility.IsChecked == true;
         settings.Ssid = SsidBox.Text.Trim();
         settings.ProtectedPassword = Convert.ToBase64String(ProtectedData.Protect(
@@ -143,6 +165,19 @@ public partial class MainWindow
             }
         }
         if (settings.InternetAdapterId == null) return;
+        if (settings.RestoreRouting && settings.ResumeSharing)
+        {
+            var revision = _routeRevision;
+            for (int attempt = 0; attempt < 12; attempt++)
+            {
+                var upstream = FindAdapterById(settings.InternetAdapterId);
+                if (upstream != null && IsUsableInternetSource(upstream) &&
+                    _targetAdapters.Any(a => SameAdapterId(a.Id, settings.TargetAdapterId ?? ""))) break;
+                await Task.Delay(2500);
+                if (_exiting || revision != _routeRevision || !settings.RestoreRouting) return;
+                RefreshAdapters();
+            }
+        }
         var source = FindAdapterById(settings.InternetAdapterId);
         var target = _targetAdapters.FirstOrDefault(a => SameAdapterId(a.Id, settings.TargetAdapterId ?? ""));
         if (source != null)
@@ -150,7 +185,7 @@ public partial class MainWindow
             AdapterSelector.SelectedItem = source;
             _sourceSelectionExplicit = true;
         }
-        var resume = settings.ResumeSharing;
+        var resume = settings.ResumeSharing && settings.RestoreRouting;
         if (resume)
         {
             settings.ResumeSharing = false;
@@ -158,6 +193,15 @@ public partial class MainWindow
         }
         var canResume = RestoreRouteSelection(source, target);
         if (!resume) return;
+        if (settings.EthernetMode && source != null && target != null && IsUsableInternetSource(source) &&
+            AdapterSelector.SelectedItem == source && TargetAdapterSelector.SelectedItem == target &&
+            IsTargetEthernetSelected() && IsEthernetAdapter(target) &&
+            GatewayIpBox.Text.Trim() == (settings.GatewayAddress ?? "").Trim())
+        {
+            var route = WebRoute();
+            await RunRouteChangeAsync(() => StartWiredAsync(route));
+            return;
+        }
         if (!canResume)
         {
             GoToRouting_Click(this, e);
@@ -207,6 +251,7 @@ public partial class MainWindow
     {
         if (_exiting) return;
         _exiting = true;
+        _transfer?.Cancel();
         IsEnabled = false;
         await _routeGate.WaitAsync();
         try

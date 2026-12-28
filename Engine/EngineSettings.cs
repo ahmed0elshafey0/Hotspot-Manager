@@ -52,6 +52,10 @@ public sealed class EngineSettings
     public string? TargetAdapterId { get; set; }
     public string? GatewayAddress { get; set; }
     public bool EthernetMode { get; set; }
+    public bool StartOnLogon { get; set; } = false;
+    public bool StartInTray { get; set; } = false;
+    public bool RestoreRouting { get; set; } = true;
+    public bool CloseToTray { get; set; } = true;
     public bool ResumeSharing { get; set; }
     public bool WebsiteFiltersEnabled { get; set; } = true;
     public bool ReduceQuicDiscovery { get; set; }

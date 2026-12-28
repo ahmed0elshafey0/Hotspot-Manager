@@ -19,3 +19,5 @@ Never modify a real network in tests. Push to main automatically publishes. Only
 Local SDK 8.0.428 could not initialize NuGet mutex. Use Windows workflow_dispatch on branch. Next: implement and test updater.
 
 Updater implemented in Services/GitHubUpdateService.cs, MainWindow.Updates.cs, MainWindow.xaml(.cs), Services/UiLanguage.cs. Tests/TransferChecks.cs and Tests/Program.cs exercise Range and full responses, cancellation and checksum selection. Windows run 52366133859 built and passed traffic/HTTPS/single-instance, then the Mint-only palette assertion rejected Redwood. Now check default first then select Mint. Next: rerun Windows and implement startup.
+
+Startup: Engine/EngineSettings.cs, MainWindow.Session.cs, MainWindow.xaml(.cs), Services/StartupTask.cs and UiLanguage.cs, Installer/HotspotManager.iss. Installed default Program Files path only. Tests/Views/Program.cs now expects wired restore intent. Run 52366467884 exposed pre-cancelled HTTP handler truncation; check cancellation before sending. Next rerun Windows, inspect report limits.

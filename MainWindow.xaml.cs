@@ -221,7 +221,12 @@ public partial class MainWindow : Window
         AdultSitesToggle.IsChecked = _engineSettings.BlockAdultSites;
         LocalDnsToggle.IsChecked = _engineSettings.LocalDnsEnabled;
         NdpiToggle.IsChecked = _engineSettings.UseNdpi;
+        StartOnLogonToggle.IsChecked = _engineSettings.StartOnLogon;
+        StartInTrayToggle.IsChecked = _engineSettings.StartInTray;
+        RestoreRoutingToggle.IsChecked = _engineSettings.RestoreRouting;
+        CloseToTrayToggle.IsChecked = _engineSettings.CloseToTray;
         Loaded += RestoreSession;
+        Loaded += (_, _) => { if (_engineSettings.StartInTray && _trayIcon != null) HideToTray(); };
         Loaded += DashboardLoaded;
         Loaded += MainWindow_UpdateLoaded;
         TotalQuotaBox.Text = (_quotaState.TotalQuotaGb * 1024m).ToString("0.##");
@@ -455,9 +460,9 @@ public partial class MainWindow : Window
     {
         if (!_reallyClosing)
         {
-            // Closing the window keeps the app and its background services alive.
             e.Cancel = true;
-            HideToTray();
+            if (_engineSettings.CloseToTray && _trayIcon != null) HideToTray();
+            else Dispatcher.BeginInvoke(new Action(ExitFromTray));
             return;
         }
 

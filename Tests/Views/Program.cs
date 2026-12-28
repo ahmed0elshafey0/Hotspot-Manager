@@ -269,7 +269,7 @@ internal static class ViewChecks
         ReloadRoute();
         lan.IPv4 = "192.168.137.1";
         targets.SelectedItem = null;
-        if ((bool)Setting("ResumeSharing") || (string)Setting("GatewayAddress") != "192.168.1.160" ||
+        if (!(bool)Setting("ResumeSharing") || (string)Setting("GatewayAddress") != "192.168.1.160" ||
             (bool)CallRoute("RestoreRouteSelection", wan, lan) || outputMode.SelectedIndex != 1 ||
             editor.Text != "192.168.1.160" || ((TextBlock)window.FindName("RoutingTargetAddress")).Text != lan.IPv4)
             throw new InvalidOperationException("Restore the saved ICS gateway separately from the live address");

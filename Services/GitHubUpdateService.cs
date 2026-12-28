@@ -110,6 +110,7 @@ public sealed class GitHubUpdateService
     internal static async Task ReceiveAsync(HttpClient client, ReleaseInfo release, string temp,
         IProgress<Transfer> progress, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         long offset = File.Exists(temp) ? new FileInfo(temp).Length : 0;
         if (offset == release.Size) return; // Still needs verification.
         if (offset > release.Size) offset = 0;

@@ -37,6 +37,9 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "..\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[UninstallRun]
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN RoutePilot.Logon /F"; Flags: runhidden waituntilterminated
+
 [InstallDelete]
 Type: files; Name: "{commonprograms}\Hotspot Manager\Hotspot Manager.lnk"
 Type: files; Name: "{autodesktop}\Hotspot Manager.lnk"; Tasks: desktopicon
