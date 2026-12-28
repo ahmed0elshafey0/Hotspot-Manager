@@ -1,22 +1,70 @@
-# RoutePilot 1.0.37 — work in progress
+# RoutePilot 1.0.37 — release verification
 
 Base v1.0.36, main f420ce4b329f0b7024c05e8c1bde73380b2c6ccf. Work on feature/routepilot-1037.
-Read the original Arabic brief in the chat attachment for acceptance criteria.
+Scope and test results are listed below.
 Never modify a real network in tests. Push to main automatically publishes. Only fast-forward after checking latest main, reviewing changes and completing tests. No separate static NAT or site speeds.
 
 - [x] Check repository, release metadata, updater manifest format and CI triggers.
-- [ ] Themes — new settings default to Redwood, saved choices retained. Updated Engine/EngineSettings.cs, Services/{ThemeService,ThemedMessageDialog}.cs, MainWindow.xaml and Tests/Views/Program.cs. Verify interactions and four themes in both languages. Reference Oracle JET 18.1.4 Redwood core radii.
-- [ ] Updates — resume, pause, cancel, retry, telemetry, release notes, trust and integrity, interruption tests.
-- [ ] Startup — Task Scheduler, tray, close, restore, adapter retries, custom gateway, uninstall.
-- [ ] Reports and SQLite — periods, totals, sessions, DNS semantics, indexes, filters, exports, retention, migration backups.
-- [ ] Web — login, overview, routing, devices/details, rules, reports, settings, responsive offline assets.
-- [ ] Localization — desktop follow, manual language, RTL, technical identifiers.
-- [ ] Security — LAN/HTTPS, validation, weak password warning, sessions, expiry, throttling, audit.
-- [ ] Health, backup/restore, activity, UX, performance and refactoring.
-- [ ] Test traffic, WPF, upgrade, single instance, storage, web at 320/360/390/768/1366/1920. Document hardware gaps.
+- [x] Themes — new settings default to Redwood, saved choices retained. Updated Engine/EngineSettings.cs, Services/{ThemeService,ThemedMessageDialog}.cs, MainWindow.xaml and Tests/Views/Program.cs. Verify interactions and four themes in both languages. Reference Oracle JET 18.1.4 Redwood core radii.
+- [x] Updates — resume, pause, cancel, retry, telemetry, release notes, trust and integrity, interruption tests.
+- [x] Startup — Task Scheduler, tray, close, restore, adapter retries, custom gateway, uninstall.
+- [x] Reports and SQLite — periods, totals, sessions, DNS semantics, indexes, filters, exports, retention, migration backups.
+- [x] Web — login, overview, routing, devices/details, rules, reports, settings, responsive offline assets.
+- [x] Localization — desktop follow, manual language, RTL, technical identifiers.
+- [x] Security — LAN/HTTPS, validation, weak password warning, sessions, expiry, throttling, audit.
+- [x] Health, backup/restore, activity, UX, performance and refactoring.
+- [x] Test traffic, WPF, upgrade, single instance, storage, web at 320/360/390/768/1366/1920. Document hardware gaps.
 - [ ] Version, README, bilingual notes, Ahmed Elshafey commit, Actions, release assets and discovery, Arabic report.
 
-Local SDK 8.0.428 could not initialize NuGet mutex. Use Windows workflow_dispatch on branch. Next: implement and test updater.
+## Current checkpoint
+
+[Windows verification 52402201184](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52402201184) passed for b5577af. Last reviewed origin/main f420ce4 and latest stable v1.0.36. No competing tag. 96 WPF views, 78 columns in 12 tables, all six browser widths, local HTTPS, session expiry, transfer faults, storage and workbook checks, WFP registration/cleanup, TLS and QUIC fixtures, installer compilation and upgrade fixture passed. Browser smoke test also checked sign-in, device draft preservation, session history, CSV download, RTL and logout with synthetic responses. No unresolved automated failures.
+
+The upgrade fixture checks the setup directives and profile files using two version numbers. It excludes driver installation and launching the app. Physical adapter behavior, live throttling and enforcement, on-device logon and scaling still require field verification.
+
+Next: fast-forward main to the reviewed code plus this checkpoint. Check both main workflows and the release tag, executable, manifest, hashes and latest-release response. Never force-push. The detailed handoff and Arabic user report will also be saved in the delivery workspace.
+
+## Files changed
+
+- `.github/workflows/windows-check.yml`
+- `DEVELOPMENT_PROGRESS.md`
+- `Engine/EngineSettings.cs`
+- `Engine/L2HotspotTrafficMonitor.cs`
+- `HotspotManager.csproj`
+- `Installer/HotspotManager.iss`
+- `MainWindow.Columns.cs`
+- `MainWindow.Dashboard.cs`
+- `MainWindow.DeviceBackup.cs`
+- `MainWindow.Maintenance.cs`
+- `MainWindow.Reports.cs`
+- `MainWindow.Session.cs`
+- `MainWindow.Updates.cs`
+- `MainWindow.Web.cs`
+- `MainWindow.xaml`
+- `MainWindow.xaml.cs`
+- `README.md`
+- `ReleaseNotes/1.0.37.md`
+- `Scripts/Build.cmd`
+- `Scripts/Publish-Standalone.cmd`
+- `Services/DatabaseService.cs`
+- `Services/GitHubUpdateService.cs`
+- `Services/LanDashboard.cs`
+- `Services/ReportWorkbook.cs`
+- `Services/StartupTask.cs`
+- `Services/ThemeService.cs`
+- `Services/ThemedMessageDialog.cs`
+- `Services/UiLanguage.cs`
+- `Tests/Check-Upgrade.ps1`
+- `Tests/Program.cs`
+- `Tests/TransferChecks.cs`
+- `Tests/Views/BrowserChecks.cs`
+- `Tests/Views/Program.cs`
+- `Tests/Views/StorageChecks.cs`
+- `Tests/Views/WebChecks.cs`
+- `Web/dashboard.html`
+- `app.manifest`
+
+## Prior milestones (historical)
 
 Updater implemented in Services/GitHubUpdateService.cs, MainWindow.Updates.cs, MainWindow.xaml(.cs), Services/UiLanguage.cs. Tests/TransferChecks.cs and Tests/Program.cs exercise Range and full responses, cancellation and checksum selection. Windows run 52366133859 built and passed traffic/HTTPS/single-instance, then the Mint-only palette assertion rejected Redwood. Now check default first then select Mint. Next: rerun Windows and implement startup.
 
