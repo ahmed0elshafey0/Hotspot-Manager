@@ -71,7 +71,7 @@ internal static class ViewChecks
             if (!table.IsVisible || table.ActualWidth < 1) continue;
             var view = FindVisual<ScrollViewer>(table);
             if (view != null && view.ScrollableWidth > 2)
-                throw new InvalidOperationException($"{name}: horizontal overflow at default widths ({view.ScrollableWidth})");
+                throw new InvalidOperationException($"{name}: horizontal overflow at default widths ({view.ScrollableWidth}) viewport {view.ViewportWidth}, total {table.Columns.Sum(c => c.ActualWidth)}");
         }
     }
 
@@ -277,6 +277,12 @@ internal static class ViewChecks
                 editor.Text != beforeIp || editor.FlowDirection != FlowDirection.LeftToRight ||
                 ((DataGrid)window.FindName("WebsiteBlockRulesGrid")).Columns[0].Header?.ToString() != (rtl ? "النطاق" : "Domain"))
                 throw new InvalidOperationException("Language, layout or preserved values failed: " + lang);
+            foreach (var name in TableNames)
+            {
+                var table = (DataGrid)window.FindName(name);
+                if (table.Columns[0].DisplayIndex != (rtl ? table.Columns.Count - 1 : 0))
+                    throw new InvalidOperationException("Incorrect column order: " + name);
+            }
             foreach (var key in new[] { "WebsiteFiltersToggle", "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "NdpiToggle" })
             {
                 var control = (ToggleButton)window.FindName(key);

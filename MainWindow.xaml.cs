@@ -551,6 +551,7 @@ public partial class MainWindow : Window
         _trayIconImage = null;
     }
 
+    private bool _mirroredColumns;
     private void ApplyLanguage()
     {
         UiLanguage.Current.Select(_engineSettings.InterfaceLanguage);
@@ -566,9 +567,22 @@ public partial class MainWindow : Window
             all.Content = UiLanguage.Display("All devices");
         foreach (var item in ReportValueFilterCombo.Items.OfType<ComboBoxItem>())
             item.Content = UiLanguage.Display(item.Tag is string tag && tag.Length > 0 ? tag : "All values");
+        // A mirrored WPF DataGrid can retain a stale horizontal extent when a hidden
+        // tab is resized. Keep the scrolling surface LTR and mirror the visual order
+        // of columns, preserving user widths, sorting, keys and the source collection.
         foreach (var grid in new[] { WebsiteBlockRulesGrid, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid,
-            SessionsReportGrid, SiteVisitsReportGrid, QuotaAlertsReportGrid })
+            SessionsReportGrid, EventsReportGrid, SiteVisitsReportGrid, QuotaAlertsReportGrid,
+            UsageByDeviceReportGrid, TopDomainsReportGrid })
+        {
+            grid.FlowDirection = System.Windows.FlowDirection.LeftToRight;
+            if (_mirroredColumns != UiLanguage.Current.Arabic)
+            {
+                var order = grid.Columns.OrderBy(c => c.DisplayIndex).Reverse().ToArray();
+                for (int i = 0; i < order.Length; i++) order[i].DisplayIndex = i;
+            }
             grid.Items.Refresh();
+        }
+        _mirroredColumns = UiLanguage.Current.Arabic;
     }
 
     private void LoadEngineSettings()

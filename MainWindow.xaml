@@ -411,6 +411,7 @@
             </Setter>
         </Style>
         <Style x:Key="CenteredCellTextStyle" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="{Binding Direction, Source={x:Static ui:UiLanguage.Current}}"/>
             <Setter Property="TextAlignment" Value="Center"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
