@@ -430,6 +430,7 @@ public partial class MainWindow : Window
     private static string CsvEscape(string? value)
     {
         value ??= "";
+        if (value.TrimStart().FirstOrDefault() is '=' or '+' or '-' or '@') value = "'" + value;
         return "\"" + value.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
     }
     private static string MakeSafeFileName(string value) => string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '-')).Trim('-');

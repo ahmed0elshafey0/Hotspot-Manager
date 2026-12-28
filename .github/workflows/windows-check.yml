@@ -8,7 +8,7 @@ permissions:
 jobs:
   verify:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +37,7 @@ jobs:
           & $compiler "/DMyAppVersion=$version" Installer\HotspotManager.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "SETUP_NAME=Setup_$version" >> $env:GITHUB_ENV
+          .\Tests\Check-Upgrade.ps1 -Compiler $compiler -Version $version
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.SETUP_NAME }}

@@ -1,0 +1,58 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows.Controls;
+
+namespace HotspotManager;
+
+public partial class MainWindow
+{
+    private sealed record ColumnPreference(int Order, double? Width);
+
+    private DataGrid[] ManagedGrids() =>
+    [
+        WebsiteBlockRulesGrid, DeviceGroupList, PolicyList, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid,
+        SessionsReportGrid, EventsReportGrid, SiteVisitsReportGrid, QuotaAlertsReportGrid,
+        UsageByDeviceReportGrid, TopDomainsReportGrid
+    ];
+
+    private string ColumnPath => Path.Combine(Path.GetDirectoryName(_engineSettingsPath)!, "columns.json");
+
+    private void SaveColumns()
+    {
+        try
+        {
+            var preferences = ManagedGrids().ToDictionary(g => g.Name, g => g.Columns.Select(c =>
+                new ColumnPreference(_mirroredColumns ? g.Columns.Count-1-c.DisplayIndex : c.DisplayIndex,
+                    c.Width.IsAbsolute ? c.Width.Value : null)).ToArray());
+            Directory.CreateDirectory(Path.GetDirectoryName(ColumnPath)!);
+            File.WriteAllText(ColumnPath+".tmp", JsonSerializer.Serialize(preferences));
+            File.Move(ColumnPath+".tmp",ColumnPath,true);
+        }
+        catch (Exception ex) { Trace.TraceWarning("Column settings: " + ex.Message); }
+    }
+
+    private void RestoreColumns()
+    {
+        if (!File.Exists(ColumnPath)) return;
+        try
+        {
+            var saved = JsonSerializer.Deserialize<Dictionary<string, ColumnPreference[]>>(File.ReadAllText(ColumnPath));
+            if (saved == null) return;
+            foreach (var grid in ManagedGrids())
+            {
+                if (!saved.TryGetValue(grid.Name, out var columns) || columns == null || columns.Length != grid.Columns.Count ||
+                    columns.Any(c => c == null) || !columns.Select(c=>c.Order).Order().SequenceEqual(Enumerable.Range(0,columns.Length))) continue;
+                var ordered = grid.Columns.Zip(columns).OrderBy(pair=>_mirroredColumns ? -pair.Second.Order : pair.Second.Order).ToArray();
+                for (var i=0;i<ordered.Length;i++)
+                {
+                    var (column, preference)=ordered[i];
+                    column.DisplayIndex=i;
+                    if (preference.Width is double width && width is >= 16 and <= 8192)
+                        column.Width=new DataGridLength(Math.Clamp(width,column.MinWidth,column.MaxWidth));
+                }
+            }
+        }
+        catch (Exception ex) { Trace.TraceWarning("Column settings: " + ex.Message); }
+    }
+}
