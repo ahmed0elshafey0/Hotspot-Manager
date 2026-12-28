@@ -44,7 +44,7 @@ internal sealed class AppDnsTracker
         int pos = 12;
         var host = Name(data, ref pos);
         if (host == null || pos + 4 > data.Length || U16(data, pos + 2) != 1 ||
-            !(NetworkPolicy.MatchesAppHost("tiktok.com", host) || NetworkPolicy.MatchesAppHost("facebook.com", host) ||
+            !(NetworkPolicy.MatchesAppHost("instagram.com", host) || NetworkPolicy.MatchesAppHost("tiktok.com", host) || NetworkPolicy.MatchesAppHost("facebook.com", host) ||
               NetworkPolicy.MatchesAppHost("linkedin.com", host))) return null;
         int type = U16(data, pos);
         if (type != 1 && type != 28) return null;

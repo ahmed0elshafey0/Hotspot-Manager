@@ -125,12 +125,12 @@ public partial class MainWindow : Window
     private Action<string>? _observeWebsiteHost;
     private Action<string, IPAddress[]>? _acceptAppDns;
 
-    private void UpdateTikTokStatus()
+    private void UpdateAppStatus()
     {
-        var status = string.Join("   •   ", new[] { _trafficMonitor?.TikTokStatus, _trafficMonitor?.AdvancedStatus }
+        var status = string.Join("   •   ", new[] { _trafficMonitor?.AppStatus, _trafficMonitor?.AdvancedStatus }
             .Where(value => !string.IsNullOrWhiteSpace(value)));
-        TikTokStatusText.Text = status;
-        TikTokStatusText.Visibility = status.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        AppStatusText.Text = status;
+        AppStatusText.Visibility = status.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
     }
 
     private void AttachAppDns(L2HotspotTrafficMonitor monitor)
@@ -172,10 +172,9 @@ public partial class MainWindow : Window
             var enabled = _engineSettings.WebsiteFiltersEnabled;
             var rules = _database.GetWebsiteBlockRules();
             var now = DateTime.UtcNow;
-            var tikTokEnabled = enabled && rules.Any(r => r.IsEnabled && NetworkPolicy.MatchesAppHost(r.Domain, "tiktok.com"));
             _trafficMonitor?.ConfigureFilters(_engineSettings, rules.Where(r => enabled && r.IsEnabled)
                 .Select(r => r.Domain).ToArray(), _icsSourceAdapterId ?? _selectedAdapter?.Id ??
-                (AdapterSelector.SelectedItem as AdapterRow)?.Id, tikTokEnabled);
+                (AdapterSelector.SelectedItem as AdapterRow)?.Id);
             var activeIds = rules.Where(r => enabled && r.IsEnabled).Select(r => r.Id).ToHashSet();
             foreach (var id in _websiteCaches.Keys.Where(id => !activeIds.Contains(id)).ToArray())
                 _websiteCaches.Remove(id);
@@ -195,17 +194,17 @@ public partial class MainWindow : Window
                 string? error = null;
                 if (active)
                 {
-                    try { _trafficMonitor!.SetBlockedWebsiteAddresses(targets, tikTokEnabled); }
+                    try { _trafficMonitor!.SetBlockedWebsiteAddresses(targets); }
                     catch (Exception ex) { error = ex.Message; }
                 }
-                UpdateTikTokStatus();
+                UpdateAppStatus();
                 WebsiteBlockRulesGrid.ItemsSource = rules.Select(r => new WebsiteBlockRuleDisplayRow
                 {
                     Id = r.Id, Domain = r.Domain, IsEnabled = r.IsEnabled,
                     ResolvedAddresses = addresses[r.Id].Count == 0 ? "—" : string.Join(", ", addresses[r.Id].Select(ip => ip.ToString()).Order()),
                     Status = !r.IsEnabled ? "Disabled" : !enabled ? "Paused" : pending ? "Resolving…" :
                         addresses[r.Id].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
-                        error != null ? "Check filter status" : partial.Contains(r.Id) ? "Partial DNS / cached" : "Filters installed"
+                        error != null ? "Check filter status" : partial.Contains(r.Id) ? "Partial DNS / cached" : "IP rules loaded"
                 }).ToList();
                 WebsiteBlockStatusText.Text = error ?? $"{rules.Count} rules · {targets.Length} addresses · " +
                     (!enabled ? "Website filters paused" : pending ? "Refreshing DNS…" : active ? "Monitoring active" : "Waiting for traffic monitor");

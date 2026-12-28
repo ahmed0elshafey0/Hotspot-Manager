@@ -49,34 +49,46 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private string? _dnsError;
     private long _helloMatches, _udp443Seen, _dnsMatches;
     private volatile bool _inspectPorts;
-    private volatile bool _tikTokEnabled;
-    private volatile string? _tikTokError;
-    private long _nextTikTokCleanup;
-    public string TikTokStatus => !IsRunning ? "" : _tikTokError ?? (!_tikTokEnabled ? "" :
-        $"TikTok · Active TLS blocks: {_blocker?.TikTokBlockCount ?? 0} (client/server pairs, up to 2 minutes)");
+    private volatile string[] _appProfiles = [];
+    private string? ActiveProfile(string host)
+    {
+        foreach (var profile in _appProfiles)
+            if (NetworkPolicy.MatchesAppHost(profile, host)) return profile;
+        return null;
+    }
+    private volatile string? _appError;
+    private long _nextAppCleanup;
+    public string AppStatus => !IsRunning ? "" : _appError ?? (_appProfiles.Length == 0 ? "" :
+        $"Temporary app filters: {_blocker?.AppBlockCount ?? 0} (client/server pairs, up to 2 minutes)");
     public string AdvancedStatus => !IsRunning ? "" : string.Join("   •   ", new[] {
         _dnsError ?? _localDns?.Status, _classifier?.Status,
-        _inspectPorts ? $"Session observations: UDP 443 {Interlocked.Read(ref _udp443Seen)} · TikTok SNI {Interlocked.Read(ref _helloMatches)} · TikTok DNS replies {Interlocked.Read(ref _dnsMatches)}" : null
+        _inspectPorts ? $"Session observations: UDP 443 {Interlocked.Read(ref _udp443Seen)} · SNI {Interlocked.Read(ref _helloMatches)} · DNS replies {Interlocked.Read(ref _dnsMatches)}" : null
     }.Where(s => !string.IsNullOrWhiteSpace(s)));
 
     private bool AllowedDnsClient(IPAddress address) =>
         Volatile.Read(ref _activeByMac).Any(p => p.Value.ClientIps.Contains(address) && !ShouldBlock(p.Value));
 
-    public void ConfigureFilters(EngineSettings settings, string[] rules, string? sourceId, bool tikTok)
+    public void ConfigureFilters(EngineSettings settings, string[] rules, string? sourceId)
     {
         if (!IsRunning || _stopRequested) return;
         bool enabled = settings.WebsiteFiltersEnabled;
-        _inspectPorts = enabled && (tikTok || settings.ReduceQuicDiscovery || settings.LimitEncryptedDns);
+        var profiles = enabled ? rules.Select(NetworkPolicy.Profile).Where(p => p.Length > 0).Distinct().ToArray() : [];
+        _inspectPorts = enabled && (profiles.Length > 0 || settings.ReduceQuicDiscovery || settings.LimitEncryptedDns);
         lock (_websiteAddressesGate)
         {
-            if (enabled && tikTok && settings.UseNdpi)
+            if (!_appProfiles.SequenceEqual(profiles))
+            {
+                _appProfiles = profiles;
+                _hello.Clear();
+                CleanupApp();
+            }
+            if (profiles.Length > 0 && settings.UseNdpi)
                 _classifier ??= new NativeClassifier(ApplyNativeMatch);
             else
             {
                 _classifier?.Dispose();
                 _classifier = null;
             }
-            if (!enabled || !tikTok) _hello.Clear();
         }
         _dnsError = null;
         if (!settings.LocalDnsEnabled)
@@ -116,11 +128,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         lock (_websiteAddressesGate)
         {
-            if (profile != "tiktok.com" || _stopRequested || !_tikTokEnabled || _classifier != classifier ||
+            if (!_appProfiles.Contains(profile) || _stopRequested || _classifier != classifier ||
                 !Volatile.Read(ref _activeByMac).TryGetValue(mac, out var runtime) ||
                 !runtime.ClientIps.Contains(client) || ShouldBlock(runtime)) return;
-            try { _blocker?.BlockTikTok(mac, client, server, Environment.TickCount64); }
-            catch (Exception ex) { _tikTokError = "nDPI filter failed. " + ex.Message; }
+            try { _blocker?.BlockApp(mac, client, server, profile, Environment.TickCount64); }
+            catch (Exception ex) { _appError = "nDPI filter failed. " + ex.Message; }
         }
     }
 
@@ -149,7 +161,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public long BlockedClientCount => Interlocked.Read(ref _blockedClientCount);
 
     /// <summary>Updates best-effort IP destination blocks for traffic forwarded from hotspot clients.</summary>
-    public void SetBlockedWebsiteAddresses(IEnumerable<IPAddress> addresses, bool tikTokEnabled = false)
+    public void SetBlockedWebsiteAddresses(IEnumerable<IPAddress> addresses)
     {
         var normalized = addresses
             .Where(NetworkPolicy.Usable)
@@ -158,8 +170,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         lock (_websiteAddressesGate)
         {
             _blockedWebsiteAddresses = normalized;
-            _tikTokEnabled = tikTokEnabled;
-            if (!tikTokEnabled) CleanupTikTok();
+
             if (IsRunning && _blocker != null) _blocker.SetBlockedWebsiteAddresses(normalized);
         }
     }
@@ -404,18 +415,18 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         return samples;
     }
 
-    private void CleanupTikTok()
+    private void CleanupApp()
     {
         lock (_websiteAddressesGate)
         {
             try
             {
                 var active = Volatile.Read(ref _activeByMac);
-                _blocker?.PruneTikTok(Environment.TickCount64, (mac, ip) =>
-                    _tikTokEnabled && active.TryGetValue(mac, out var client) && client.ClientIps.Contains(ip));
-                if (!_tikTokEnabled) _tikTokError = null;
+                _blocker?.PruneApp(Environment.TickCount64, (mac, ip, profile) =>
+                    _appProfiles.Contains(profile) && active.TryGetValue(mac, out var client) && client.ClientIps.Contains(ip));
+                if (_appProfiles.Length == 0) _appError = null;
             }
-            catch (Exception ex) { _tikTokError = "Could not remove TikTok filters. " + ex.Message; }
+            catch (Exception ex) { _appError = "Could not remove app filters. " + ex.Message; }
         }
     }
 
@@ -471,26 +482,29 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             }
 
             if (sourceIsClient && _inspectPorts && IsUdp443(data.AsSpan(offset + 2)))
+            {
                 Interlocked.Increment(ref _udp443Seen);
+                _classifier?.ObserveUdp(data.AsSpan(offset + 2), sourceMac, runtime.ClientIps);
+            }
 
-            if (sourceIsClient && _tikTokEnabled &&
+            if (sourceIsClient && _appProfiles.Length > 0 &&
                 _hello.Observe(data.AsSpan(offset + 2), sourceMac, Environment.TickCount64) is { } pair &&
                 runtime.ClientIps.Contains(pair.Client))
             {
                 _classifier?.Submit(pair.Host, sourceMac, pair.Client, pair.Server);
-                if (NetworkPolicy.MatchesAppHost("tiktok.com", pair.Host))
+                if (ActiveProfile(pair.Host) is { } profile)
                 {
                     Interlocked.Increment(ref _helloMatches);
                     lock (_websiteAddressesGate)
                     {
-                        if (_tikTokEnabled && !_stopRequested && _blocker is { } blocker)
+                        if (_appProfiles.Contains(profile) && !_stopRequested && _blocker is { } blocker)
                         {
                             try
                             {
-                                blocker.BlockTikTok(sourceMac, pair.Client, pair.Server, Environment.TickCount64);
-                                _tikTokError = null;
+                                blocker.BlockApp(sourceMac, pair.Client, pair.Server, profile, Environment.TickCount64);
+                                _appError = null;
                             }
-                            catch (Exception ex) { _tikTokError = "Could not apply TikTok filter. " + ex.Message; }
+                            catch (Exception ex) { _appError = "Could not apply app filter. " + ex.Message; }
                         }
                     }
                 }
@@ -498,7 +512,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
             if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient) is { } answer)
             {
-                if (_tikTokEnabled && NetworkPolicy.MatchesAppHost("tiktok.com", answer.Host))
+                if (ActiveProfile(answer.Host) != null)
                     Interlocked.Increment(ref _dnsMatches);
                 AppResolved?.Invoke(answer.Host, answer.Addresses);
             }
@@ -635,11 +649,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         if (_stopRequested || !IsRunning) return;
         var tick = Environment.TickCount64;
-        if (tick >= Interlocked.Read(ref _nextTikTokCleanup))
+        if (tick >= Interlocked.Read(ref _nextAppCleanup))
         {
-            Interlocked.Exchange(ref _nextTikTokCleanup, tick + 1000);
+            Interlocked.Exchange(ref _nextAppCleanup, tick + 1000);
             _hello.Expire(tick);
-            if (_blocker?.TikTokBlockCount > 0) CleanupTikTok();
+            if (_blocker?.AppBlockCount > 0) CleanupApp();
         }
         foreach (var entry in _runtimeByMac)
         {
@@ -969,7 +983,8 @@ internal sealed class WfpMacBlockManager : IDisposable
 {
     private readonly uint _interfaceIndex;
     private readonly Dictionary<string, ulong> _filterIds = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, ulong> _websiteFilterIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly record struct FilterPair(ulong Upload, ulong Download);
+    private Dictionary<string, FilterPair> _websiteFilterIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private IntPtr _engine;
     private bool _started;
@@ -984,6 +999,7 @@ internal sealed class WfpMacBlockManager : IDisposable
     private static readonly Guid EtherTypeCondition = new("fd08948d-a219-4d52-bb98-1a5540ee7b4e");
     private static readonly Guid SourceAddressCondition = new("ae96897e-2e94-4bc9-b313-b27ee80e574d");
     private static readonly Guid DestinationAddressCondition = new("2d79133b-b390-45c6-8699-acaceaafed33"); // FWPM_CONDITION_IP_DESTINATION_ADDRESS
+    private static readonly Guid DestinationInterfaceIndexCondition = new("35cf6522-4139-45ee-a0d5-67b80949d879");
     private static readonly Guid SourceInterfaceIndexCondition = new("2311334d-c92d-45bf-9496-edf447820e2d"); // FWPM_CONDITION_SOURCE_INTERFACE_INDEX
     // WFP sublayer keys must be unique across concurrently running instances.
     private readonly Guid _sublayerKey = Guid.NewGuid();
@@ -1081,17 +1097,15 @@ internal sealed class WfpMacBlockManager : IDisposable
             if (!_started || _engine == IntPtr.Zero) throw new InvalidOperationException("WFP block engine is not running.");
 
             if (desired.SetEquals(_websiteFilterIds.Keys)) return;
-            var next = new Dictionary<string, ulong>(_websiteFilterIds, StringComparer.OrdinalIgnoreCase);
+            var next = new Dictionary<string, FilterPair>(_websiteFilterIds, StringComparer.OrdinalIgnoreCase);
             // Keep both WFP and our handle map unchanged if any operation fails.
             InTransaction(() =>
             {
                 foreach (var key in desired)
-                    if (!next.ContainsKey(key)) next[key] = AddWebsiteFilter(IPAddress.Parse(key));
+                    if (!next.ContainsKey(key)) next[key] = AddPair(IPAddress.Parse(key));
                 foreach (var key in _websiteFilterIds.Keys.Where(key => !desired.Contains(key)))
                 {
-                    var result = Native.FwpmFilterDeleteById0(_engine, next[key]);
-                    if (result != 0 && result != 0x80320003)
-                        throw new Win32Exception(unchecked((int)result), $"Could not remove website destination filter for {key}.");
+                    RemovePair(next[key]);
                     next.Remove(key);
                 }
             });
@@ -1117,48 +1131,59 @@ internal sealed class WfpMacBlockManager : IDisposable
     }
 
     // A client-supplied name must never create a network-wide destination block.
-    private readonly Dictionary<(string Mac, IPAddress Client, IPAddress Server), (ulong Id, long Until)> _tikTok = new();
-    internal int TikTokBlockCount { get { lock (_gate) return _tikTok.Count; } }
+    private readonly Dictionary<(string Mac, IPAddress Client, IPAddress Server, string Profile), (FilterPair Id, long Until)> _app = new();
+    internal int AppBlockCount { get { lock (_gate) return _app.Count; } }
 
-    internal void BlockTikTok(string mac, IPAddress client, IPAddress server, long now)
+    internal void BlockApp(string mac, IPAddress client, IPAddress server, string profile, long now)
     {
         if (client.AddressFamily != server.AddressFamily || !AppDnsTracker.PublicDestination(server)) return;
         lock (_gate)
         {
             if (!_started || _engine == IntPtr.Zero) return;
-            var key = (mac, client, server);
-            if (_tikTok.TryGetValue(key, out var existing))
+            var key = (mac, client, server, profile);
+            if (_app.TryGetValue(key, out var existing))
             {
-                _tikTok[key] = (existing.Id, now + 120000);
+                _app[key] = (existing.Id, now + 120000);
                 return;
             }
-            if (_tikTok.Count >= 512 || _tikTok.Keys.Count(k => k.Mac == mac) >= 64)
-                throw new InvalidOperationException("Temporary TikTok filter limit reached.");
-            _tikTok[key] = (AddWebsiteFilter(server, client), now + 120000);
+            if (_app.Count >= 512 || _app.Keys.Count(k => k.Mac == mac) >= 64)
+                throw new InvalidOperationException("Temporary app filter limit reached.");
+            FilterPair added = default;
+            InTransaction(() => added = AddPair(server, client));
+            _app[key] = (added, now + 120000);
         }
     }
 
-    internal void PruneTikTok(long now, Func<string, IPAddress, bool> active)
+    internal void PruneApp(long now, Func<string, IPAddress, string, bool> active)
     {
         lock (_gate)
         {
             if (!_started || _engine == IntPtr.Zero) return;
-            var expired = _tikTok.Where(p => p.Value.Until <= now || !active(p.Key.Mac, p.Key.Client)).ToArray();
+            var expired = _app.Where(p => p.Value.Until <= now || !active(p.Key.Mac, p.Key.Client, p.Key.Profile)).ToArray();
             if (expired.Length == 0) return;
             InTransaction(() =>
             {
-                foreach (var pair in expired)
-                {
-                    var result = Native.FwpmFilterDeleteById0(_engine, pair.Value.Id);
-                    if (result != 0 && result != 0x80320003)
-                        throw new Win32Exception(unchecked((int)result), "WFP could not remove a temporary filter.");
-                }
+                foreach (var pair in expired) RemovePair(pair.Value.Id);
             });
-            foreach (var pair in expired) _tikTok.Remove(pair.Key);
+            foreach (var pair in expired) _app.Remove(pair.Key);
         }
     }
 
-    private ulong AddWebsiteFilter(IPAddress address, IPAddress? client = null)
+    // IPFORWARD sees the shared interface on opposite sides for requests and replies.
+    private FilterPair AddPair(IPAddress address, IPAddress? client = null) =>
+        new(AddWebsiteFilter(address, client, false), AddWebsiteFilter(address, client, true));
+
+    private void RemovePair(FilterPair pair)
+    {
+        foreach (var id in new[] { pair.Upload, pair.Download })
+        {
+            var result = Native.FwpmFilterDeleteById0(_engine, id);
+            if (result != 0 && result != 0x80320003)
+                throw new Win32Exception(unchecked((int)result), "Could not remove website filter.");
+        }
+    }
+
+    private ulong AddWebsiteFilter(IPAddress address, IPAddress? client, bool reverse)
     {
         var ipv6 = address.AddressFamily == AddressFamily.InterNetworkV6;
         var clientPointer = IntPtr.Zero;
@@ -1172,7 +1197,7 @@ internal sealed class WfpMacBlockManager : IDisposable
             {
                 new()
                 {
-                    FieldKey = SourceInterfaceIndexCondition,
+                    FieldKey = reverse ? DestinationInterfaceIndexCondition : SourceInterfaceIndexCondition,
                     MatchType = 0,
                     ConditionValue = new FwpConditionValue { Type = 3, UInt32 = _interfaceIndex } // FWP_UINT32
                 }
@@ -1187,7 +1212,7 @@ internal sealed class WfpMacBlockManager : IDisposable
                 }
                 conditions.Add(new FwpmFilterCondition0
                 {
-                    FieldKey = SourceAddressCondition,
+                    FieldKey = reverse ? DestinationAddressCondition : SourceAddressCondition,
                     MatchType = 0,
                     ConditionValue = ipv6 ? new FwpConditionValue { Type = 11, Pointer = clientPointer } :
                         new FwpConditionValue { Type = 3, UInt32 = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(source) }
@@ -1203,7 +1228,7 @@ internal sealed class WfpMacBlockManager : IDisposable
             }, maskPointer, false);
             conditions.Add(new FwpmFilterCondition0
             {
-                FieldKey = DestinationAddressCondition,
+                FieldKey = reverse ? SourceAddressCondition : DestinationAddressCondition,
                 MatchType = 0,
                 ConditionValue = new FwpConditionValue { Type = ipv6 ? 11u : 256u, Pointer = maskPointer }
             });
@@ -1322,7 +1347,7 @@ internal sealed class WfpMacBlockManager : IDisposable
             _engine = IntPtr.Zero;
             _filterIds.Clear();
             _websiteFilterIds.Clear();
-            _tikTok.Clear();
+            _app.Clear();
             _started = false;
         }
     }

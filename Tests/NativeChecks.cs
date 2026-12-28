@@ -21,6 +21,8 @@ internal static class NativeChecks
 
         // Generate a real client connection start entirely on loopback. No DNS
         // resolution, outside server or certificate validation override.
+        // .NET 8 marks the loopback MsQuic client as preview. Keep the opt-in local to this test.
+#pragma warning disable CA2252
         if (!OperatingSystem.IsWindows() || !QuicConnection.IsSupported)
         {
             Console.WriteLine("No MsQuic runtime for loopback test");
@@ -43,6 +45,7 @@ internal static class NativeChecks
         try { await using var connection = await connect; }
         catch (OperationCanceledException) { }
         catch (QuicException) { }
+#pragma warning restore CA2252
         byte[] packet = new byte[28 + sample.Length];
         packet[0] = 0x45;
         packet[8] = 64;

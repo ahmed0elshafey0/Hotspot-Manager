@@ -214,13 +214,14 @@ foreach (var endpoint in new[] { "facebook.com", "www.facebook.com", "graph.face
     Check(facebook.Contains(endpoint), $"Missing Facebook endpoint {endpoint}");
 Check(facebook.Distinct().Count() == facebook.Length && facebook.All(host =>
     host == "facebook.com" || host.EndsWith(".facebook.com", StringComparison.Ordinal)), "Facebook scope");
-foreach (var other in new[] { "notfacebook.com", "facebook.com.example.org", "graph.facebook.com", "instagram.com" })
+foreach (var other in new[] { "notfacebook.com", "facebook.com.example.org", "graph.facebook.com", "notinstagram.com" })
     Check(NetworkPolicy.Hosts(other).SequenceEqual(new[] { other, "www." + other }), $"Rule scope {other}");
 foreach (var (domain, alias, endpoint) in new[]
 {
     ("tiktok.com", "www.tiktok.com", "api16-normal-c-alisg.tiktokv.com"),
     ("tiktok.com", "vm.tiktok.com", "v16m.tiktokcdn.com"),
     ("linkedin.com", "m.linkedin.com", "media.licdn.com"),
+    ("instagram.com", "www.instagram.com", "i.instagram.com"),
     ("facebook.com", "web.facebook.com", "graph.facebook.com")
 })
 {
@@ -419,14 +420,18 @@ if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP
     wfp.SetBlockedWebsiteAddresses([]);
     var clientIp4 = IPAddress.Parse("192.168.1.50");
     var serverIp4 = IPAddress.Parse("192.0.2.1");
-    wfp.BlockTikTok(mac, clientIp4, serverIp4, 0);
-    wfp.BlockTikTok(mac, clientIp4, serverIp4, 2000);
-    wfp.BlockTikTok(mac, IPAddress.Parse("2001:db8::2"), IPAddress.Parse("2001:db8::1"), 0);
-    Check(wfp.TikTokBlockCount == 2, "Unique client and server pairs");
-    wfp.PruneTikTok(120001, (_, _) => true);
-    Check(wfp.TikTokBlockCount == 1, "Expiry respects the last match");
-    wfp.PruneTikTok(120002, (_, _) => false);
-    Check(wfp.TikTokBlockCount == 0, "Remove inactive client filters");
+    wfp.BlockApp(mac, clientIp4, serverIp4, "facebook.com", 0);
+    wfp.BlockApp(mac, clientIp4, serverIp4, "facebook.com", 2000);
+    wfp.BlockApp(mac, IPAddress.Parse("2001:db8::2"), IPAddress.Parse("2001:db8::1"), "facebook.com", 0);
+    Check(wfp.AppBlockCount == 2, "Unique client and server pairs");
+    wfp.BlockApp(mac, clientIp4, serverIp4, "instagram.com", 2000);
+    Check(wfp.AppBlockCount == 3, "Shared IP retains separate rule ownership");
+    wfp.PruneApp(2001, (_, _, profile) => profile == "facebook.com");
+    Check(wfp.AppBlockCount == 2, "Disabling one profile keeps the other active");
+    wfp.PruneApp(120001, (_, _, _) => true);
+    Check(wfp.AppBlockCount == 1, "Expiry respects the last match");
+    wfp.PruneApp(120002, (_, _, _) => false);
+    Check(wfp.AppBlockCount == 0, "Remove inactive client filters");
     Console.WriteLine("Windows filter registration and cleanup passed");
 }
 

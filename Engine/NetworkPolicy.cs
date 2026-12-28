@@ -59,9 +59,15 @@ internal static class NetworkPolicy
                 "facebook.com", "www.facebook.com", "m.facebook.com", "mobile.facebook.com", "web.facebook.com",
                 "graph.facebook.com", "b-graph.facebook.com", "b-graph-fallback.facebook.com",
                 "api.facebook.com", "b-api.facebook.com", "gateway.facebook.com",
-                "edge-mqtt.facebook.com", "mqtt-mini.facebook.com", "star.fallback.c10r.facebook.com"
+                "upload.facebook.com", "connect.facebook.com", "edge-chat.facebook.com", "edge-mqtt.facebook.com", "mqtt-mini.facebook.com", "star.fallback.c10r.facebook.com"
             ];
         }
+        if (Profile(domain) == "instagram.com")
+            return [
+                "instagram.com", "www.instagram.com", "i.instagram.com", "b.i.instagram.com",
+                "graph.instagram.com", "api.instagram.com", "scontent.cdninstagram.com",
+                "static.cdninstagram.com", "edge-chat.instagram.com"
+            ];
         if (Profile(domain) == "tiktok.com")
             return [
                 "tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
@@ -90,13 +96,14 @@ internal static class NetworkPolicy
         return [root, "www." + root];
     }
 
-    private static string Profile(string domain)
+    internal static string Profile(string domain)
     {
         var name = domain.TrimEnd('.').ToLowerInvariant();
         if (name.StartsWith("www.", StringComparison.Ordinal)) name = name[4..];
         return name switch
         {
             "tiktok.com" or "tiktokv.com" or "tiktokcdn.com" or "m.tiktok.com" or "vm.tiktok.com" or "vt.tiktok.com" => "tiktok.com",
+            "instagram.com" or "m.instagram.com" => "instagram.com",
             "linkedin.com" or "m.linkedin.com" or "mobile.linkedin.com" => "linkedin.com",
             "facebook.com" or "m.facebook.com" or "mobile.facebook.com" or "web.facebook.com" => "facebook.com",
             _ => ""
@@ -120,6 +127,7 @@ internal static class NetworkPolicy
                 Under("tiktok.tps.dv.tech") ||
                 (host.StartsWith("p16-tiktok-", StringComparison.OrdinalIgnoreCase) && Under("ibyteimg.com")) ||
                 (host.StartsWith("tiktokv.", StringComparison.OrdinalIgnoreCase) && Under("edgesuite.net")),
+            "instagram.com" => Under("instagram.com") || Under("cdninstagram.com"),
             "linkedin.com" => Under("linkedin.com") || Under("licdn.com"),
             "facebook.com" => Under("facebook.com") || Under("fbcdn.net") || Under("facebook.net"),
             _ => false
