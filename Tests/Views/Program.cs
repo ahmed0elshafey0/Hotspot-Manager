@@ -65,13 +65,16 @@ internal static class ViewChecks
 
     private static void CheckVisibleTableWidths(MainWindow window)
     {
+        // DataGrid queues star-width redistribution at Render priority when a
+        // hidden tab returns at a different width. Measure the displayed frame.
+        window.Dispatcher.Invoke(window.UpdateLayout, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         foreach (var name in TableNames)
         {
             var table = (DataGrid)window.FindName(name);
             if (!table.IsVisible || table.ActualWidth < 1) continue;
             var view = FindVisual<ScrollViewer>(table);
             if (view != null && view.ScrollableWidth > 2)
-                throw new InvalidOperationException($"{name}: horizontal overflow at default widths ({view.ScrollableWidth}) viewport {view.ViewportWidth}, total {table.Columns.Sum(c => c.ActualWidth)}");
+                throw new InvalidOperationException($"{name}: horizontal overflow at default widths ({view.ScrollableWidth}) viewport {view.ViewportWidth}, columns {string.Join(",", table.Columns.Select(c => $"{c.Width.Value}*={c.ActualWidth}"))}");
         }
     }
 
