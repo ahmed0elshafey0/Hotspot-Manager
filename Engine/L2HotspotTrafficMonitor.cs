@@ -137,6 +137,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             var nics = NetworkInterface.GetAllNetworkInterfaces();
             var address = nics.First(n => n.Id.Equals(CaptureAdapterId, StringComparison.OrdinalIgnoreCase))
                 .GetIPProperties().UnicastAddresses.Select(a => a.Address)
+                .OrderByDescending(ip => ip.Equals(_ethernetGateway))
                 .First(ip => ip.AddressFamily == AddressFamily.InterNetwork && NetworkPolicy.Usable(ip));
             bool family = enabled && settings.BlockAdultSites;
             var upstream = nics.FirstOrDefault(n => n.Id.Equals(sourceId, StringComparison.OrdinalIgnoreCase))
@@ -279,8 +280,10 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     // Install default-deny before ICS can forward packets. Keep the same WFP
     // session while Windows rebinds Npcap, including during rollback.
-    public void PrepareEthernet(string id)
+    private IPAddress? _ethernetGateway;
+    public void PrepareEthernet(string id, IPAddress? gateway = null)
     {
+        _ethernetGateway = gateway;
         if (!Guid.TryParse(id, out var requested)) throw new ArgumentException("Invalid Ethernet adapter ID.");
         var adapter = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n =>
             Guid.TryParse(n.Id, out var actual) && actual == requested)

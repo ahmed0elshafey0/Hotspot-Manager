@@ -719,8 +719,12 @@ public partial class MainWindow : Window
                 {
                     var stats = nic.GetIPv4Statistics();
                     var properties = nic.GetIPProperties();
+                    var preferred = SameAdapterId(nic.Id, _icsTargetAdapterId ?? "") ? _fixedIcsPlan?.Address : null;
                     var ipv4 = properties.UnicastAddresses
-                        .FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork)?.Address.ToString() ?? "—";
+                        .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+                        .OrderByDescending(a => a.Address.Equals(preferred))
+                        .ThenBy(a => a.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal))
+                        .FirstOrDefault()?.Address.ToString() ?? "—";
                     var gateway = properties.GatewayAddresses
                         .Select(g => g.Address)
                         .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any))?.ToString() ?? "";
@@ -1683,7 +1687,7 @@ public partial class MainWindow : Window
             SaveGateway(target, requestedAddress);
             _trafficMonitor?.Dispose();
             _trafficMonitor = new L2HotspotTrafficMonitor();
-            _trafficMonitor.PrepareEthernet(target.Id);
+            _trafficMonitor.PrepareEthernet(target.Id, plan?.Address);
             if (attach && plan is { NeedsChange: false }) CheckFixedIcs(source, target, plan);
             var result = _icsSharingService.Start(source, target, attach);
             _fixedIcsPlan = plan;
@@ -1698,7 +1702,7 @@ public partial class MainWindow : Window
                 await Task.Delay(2000);
                 if (!_icsSharingService.IsPairEnabled(source, target))
                     throw new InvalidOperationException("Windows did not activate the selected ICS pair.");
-                await EthernetAddressService.ConfigureAsync(source, target, plan);
+                await EthernetAddressService.ConfigureAsync(source, target, plan, () => _icsSharingService.IsPairEnabled(source, target));
                 await Task.Delay(1500);
                 CheckFixedIcs(source, target, plan);
                 RefreshAdapters();
@@ -1766,6 +1770,8 @@ public partial class MainWindow : Window
                 _trafficMonitor?.Dispose();
                 _trafficMonitor = null;
             }
+            _startingRoute = false;
+            ShowRouteState(false, _ethernetSharingActive);
             RoutingStatusText.Message = "Ethernet sharing failed: " + ex.Message;
             EthernetSharingStatusText.Message = RoutingStatusText.Message;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
@@ -1813,11 +1819,14 @@ public partial class MainWindow : Window
             {
                 if (_icsSharingService.GetSharingConflict(source, target) == null)
                 {
-                    var current = EthernetAddressService.Plan(source, target, plan.Address.ToString());
-                    if (current.NeedsChange && current.Index == plan.Index && current.Prefix == plan.Prefix &&
+                    var current = await EthernetAddressService.WaitForPlanAsync(
+                        () => EthernetAddressService.Plan(source, target, plan.Address.ToString()), Task.Delay);
+                    if (current.NeedsChange && current.Index == plan.Index && (current.Prefix == plan.Prefix || current.Prefix == 24) &&
                         NetworkInterface.GetAllNetworkInterfaces().Any(n => SameAdapterId(n.Id, target.Id) &&
-                            n.GetIPProperties().UnicastAddresses.Any(a => a.Address.ToString() == "192.168.137.1")))
-                        await EthernetAddressService.ConfigureAsync(source, target, plan);
+                            n.GetIPProperties().UnicastAddresses.Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+                                .All(a => a.Address.ToString() == "192.168.137.1" ||
+                                    a.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal) && a.PrefixOrigin != PrefixOrigin.Manual)))
+                        await EthernetAddressService.ConfigureAsync(source, target, plan, () => _icsSharingService.GetSharingConflict(source, target) == null);
                 }
             }
             catch (Exception ex)

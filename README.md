@@ -1,4 +1,4 @@
-# RoutePilot 1.0.32
+# RoutePilot 1.0.33
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -68,6 +68,8 @@ If the phone stalls at Obtaining IP, stop the hotspot and any existing Windows s
 ## Ethernet Sharing (ICS)
 
 Enter the desired client gateway next to the target. Apply selection and Start sharing save it per adapter. Leave it blank to use automatic Windows ICS addressing. Starting ICS may briefly set 192.168.137.1. After Windows activates the selected pair, the app applies your address, disables DHCP on the target adapter and removes its IPv4 default gateway. This setting persists. The app verifies the address and requests shutdown on a mismatch.
+
+While Windows changes interfaces, RoutePilot retries transient address conflicts. It accepts the requested static IP alongside the Windows 192.168.137.1/24 alias when DHCP is off and there is no default gateway on the output. It reports unexpected static aliases and multiple gateways without overwriting them.
 
 If Windows already shares the exact source and target, confirm to manage that pair. An already correct fixed address is verified without restarting ICS or rewriting the IP. Stop, Exit and monitoring failures request shutdown of the managed pair. Unrelated shares are left alone.
 

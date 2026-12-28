@@ -100,6 +100,31 @@ foreach (var changed in new[] { fixedPlan with { Index = 9 }, fixedPlan with { P
     Check(rejected, "Reject ICS address drift");
 }
 
+var manualLan = new EthernetAddressService.AddressEntry(existingGateway.Address, 24);
+var autoLan = new EthernetAddressService.AddressEntry(IPAddress.Parse("192.168.137.1"), 24);
+var linkLocal = new EthernetAddressService.AddressEntry(IPAddress.Parse("169.254.23.224"), 16, true);
+EthernetAddressService.LanPlan InspectLan(EthernetAddressService.AddressEntry[] entries, IPAddress[] routes) =>
+    EthernetAddressService.Inspect("LEGION", 7, existingGateway.Address, false, entries, routes);
+Check(InspectLan([autoLan, manualLan, linkLocal], []) == existingGateway, "Keep selected static address alongside temporary ICS and APIPA addresses");
+Check(InspectLan([manualLan, autoLan], []) == existingGateway, "ICS alias order must not matter");
+Check(InspectLan([autoLan, linkLocal], []).NeedsChange, "Restore the requested gateway if Windows replaced it");
+Check(InspectLan([manualLan, manualLan], []) == existingGateway, "Ignore repeated address entries");
+var transientReads = 0;
+var settled = await EthernetAddressService.WaitForPlanAsync(() => ++transientReads == 1
+    ? InspectLan([manualLan], [IPAddress.Parse("192.168.1.1"), IPAddress.Parse("192.168.1.2")])
+    : InspectLan([autoLan, manualLan], []), _ => Task.CompletedTask);
+Check(transientReads == 2 && settled == existingGateway, "Retry transient duplicate routes during ICS startup");
+foreach (var extra in new[] { manualLan with { Address = IPAddress.Parse("192.168.1.22") }, linkLocal with { AutomaticLinkLocal = false } })
+{
+    try
+    {
+        InspectLan([manualLan, extra], []);
+        throw new Exception("Must protect unrelated static addresses");
+    }
+    catch (InvalidOperationException ex) when (ex.Message.Contains(extra.Address.ToString()) && ex.Message.Contains("LEGION")) { }
+}
+Console.WriteLine("Multi-address ICS rebind checks passed");
+
 var staging = Directory.CreateTempSubdirectory();
 try
 {
