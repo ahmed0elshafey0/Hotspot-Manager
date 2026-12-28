@@ -153,6 +153,18 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         SiteVisitDetected?.Invoke(this, new SiteVisitDetectedEventArgs(mac, ip, host, DateTime.UtcNow, method, outcome));
     }
 
+    // Record evidence before WFP can reject a destination or throw. The database
+    // merges any stronger outcome for this client and domain into the same visit.
+    internal bool ApplyMatchedFilter(string mac, IPAddress client, IPAddress server, string profile, string? host, string method)
+    {
+        var source = method + (profile == FamilyDomains.Profile ? " · Family" : " · Website rule");
+        if (host != null) RecordAttempt(mac, client.ToString(), host, source, "Rule match");
+        if (_blocker?.BlockApp(mac, client, server, profile, Environment.TickCount64) != true) return false;
+        if (host != null) RecordAttempt(mac, client.ToString(), host, source, "Filter applied");
+        if (profile == FamilyDomains.Profile) Interlocked.Increment(ref _familyHits);
+        return true;
+    }
+
     private void ApplyNativeMatch(NativeClassifier classifier, string mac, IPAddress client, IPAddress server, string profile, string? host, bool quic)
     {
         lock (_websiteAddressesGate)
@@ -162,9 +174,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 !runtime.ClientIps.Contains(client) || ShouldBlock(runtime)) return;
             try
             {
-                if (_blocker?.BlockApp(mac, client, server, profile, Environment.TickCount64) != true) return;
-                if (host != null) RecordAttempt(mac, client.ToString(), host, quic ? "QUIC / nDPI" : "TLS / nDPI", "Filter applied");
-                if (profile == FamilyDomains.Profile) Interlocked.Increment(ref _familyHits);
+                ApplyMatchedFilter(mac, client, server, profile, host, quic ? "QUIC / nDPI" : "TLS / nDPI");
             }
             catch (Exception ex) { _appError = "nDPI filter failed. " + ex.Message; }
         }
@@ -531,21 +541,19 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                     Interlocked.Increment(ref _helloMatches);
                     lock (_websiteAddressesGate)
                     {
-                        if (_appProfiles.Contains(profile) && !_stopRequested && _blocker is { } blocker)
+                        if (_appProfiles.Contains(profile) && !_stopRequested)
                         {
                             try
                             {
-                                if (blocker.BlockApp(sourceMac, pair.Client, pair.Server, profile, Environment.TickCount64))
-                                    RecordAttempt(sourceMac, pair.Client.ToString(), pair.Host, "TLS / SNI", "Filter applied");
-                                if (profile == FamilyDomains.Profile) Interlocked.Increment(ref _familyHits);
-                                _appError = null;
+                                if (ApplyMatchedFilter(sourceMac, pair.Client, pair.Server, profile, pair.Host, "TLS / SNI"))
+                                    _appError = null;
                             }
                             catch (Exception ex) { _appError = "Could not apply app filter. " + ex.Message; }
                         }
                     }
                 }
                 else if (LocalDnsFilter.Deny(pair.Host, _visitRules))
-                    RecordAttempt(sourceMac, pair.Client.ToString(), pair.Host, "TLS / SNI", "Rule match");
+                    RecordAttempt(sourceMac, pair.Client.ToString(), pair.Host, "TLS / SNI · Website rule", "Rule match");
             }
 
             if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient, FamilyActive) is { } answer)
@@ -557,16 +565,13 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                     // Only an answer correlated with this device and its resolver can trigger a block.
                     lock (_websiteAddressesGate)
                     {
-                        if (FamilyActive && !_stopRequested && runtime.ClientIps.Contains(answer.Client) &&
-                            _blocker is { } gate)
+                        if (FamilyActive && !_stopRequested && runtime.ClientIps.Contains(answer.Client))
                         {
                             try
                             {
                                 foreach (var server in answer.Addresses.Where(ip => ip.AddressFamily == answer.Client.AddressFamily))
                                 {
-                                    if (gate.BlockApp(destinationMac, answer.Client, server, FamilyDomains.Profile, Environment.TickCount64))
-                                        RecordAttempt(destinationMac, answer.Client.ToString(), answer.Host, "DNS / WFP", "Filter applied");
-                                    Interlocked.Increment(ref _familyHits);
+                                    ApplyMatchedFilter(destinationMac, answer.Client, server, FamilyDomains.Profile, answer.Host, "DNS / WFP");
                                 }
                             }
                             catch (Exception ex) { _appError = "Could not apply app filter. " + ex.Message; }
@@ -585,9 +590,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             // Best-effort domain reporting: only plaintext DNS queries visible in captured client frames.
             // HTTPS URLs, DoH/DoT and domains cached by the device cannot be reliably observed here.
             if (sourceIsClient && TryReadDnsQueryDomain(data, offset + 2, out var queriedDomain))
-                RecordAttempt(sourceMac, runtime.LastKnownIp, queriedDomain, "DNS",
-                    LocalDnsFilter.Deny(queriedDomain, _visitRules) || (FamilyActive && FamilyDomains.Current.Matches(queriedDomain))
-                        ? "Rule match" : "Observed");
+            {
+                var method = LocalDnsFilter.Deny(queriedDomain, _visitRules) ? "DNS · Website rule"
+                    : FamilyActive && FamilyDomains.Current.Matches(queriedDomain) ? "DNS · Family" : "DNS";
+                RecordAttempt(sourceMac, runtime.LastKnownIp, queriedDomain, method, method == "DNS" ? "Observed" : "Rule match");
+            }
 
             lock (runtime.SampleGate)
             {

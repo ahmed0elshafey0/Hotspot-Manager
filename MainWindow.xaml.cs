@@ -3218,7 +3218,7 @@ public partial class MainWindow : Window
             if (!_databaseReady) return;
             try
             {
-                if (e.Method == "DNS" && !_exitCleanupCompleted && ReferenceEquals(sender, _trafficMonitor) && _engineSettings.WebsiteFiltersEnabled)
+                if ((e.Method == "DNS" || e.Method.StartsWith("DNS · ", StringComparison.Ordinal)) && !_exitCleanupCompleted && ReferenceEquals(sender, _trafficMonitor) && _engineSettings.WebsiteFiltersEnabled)
                     _observeWebsiteHost?.Invoke(e.Domain);
                 _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc, e.Method, e.Outcome);
                 // The reports timer refreshes the grid in batches during DNS bursts.

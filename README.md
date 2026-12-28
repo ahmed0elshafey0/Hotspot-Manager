@@ -1,4 +1,4 @@
-# RoutePilot 1.0.26
+# RoutePilot 1.0.27
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 

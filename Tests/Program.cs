@@ -480,3 +480,19 @@ Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame, 14) == "Phone", "DHCP name"
 Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame[..289], 14) == null, "Truncated DHCP");
 frame[70] = 2;
 Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame, 14) == null, "Mismatched sender");
+
+// No running WFP engine. A visible match must still be logged without claiming a block.
+using (var monitor = new L2HotspotTrafficMonitor())
+{
+    var attemptsSeen = new List<SiteVisitDetectedEventArgs>();
+    monitor.SiteVisitDetected += (_, item) => attemptsSeen.Add(item);
+    var client = IPAddress.Parse("192.168.1.161");
+    var destination = IPAddress.Parse("192.0.2.1");
+    const string mac = "02:00:00:00:00:01";
+    for (int i = 0; i < 2; i++)
+        Check(!monitor.ApplyMatchedFilter(mac, client, destination, "test", "one.example", "TLS / SNI"), "No active filter");
+    monitor.ApplyMatchedFilter(mac, client, destination, FamilyDomains.Profile, "two.example", "QUIC / nDPI");
+    Check(attemptsSeen.Count == 2 && attemptsSeen.All(item => item.Outcome == "Rule match" && item.MacAddress == mac)
+        && attemptsSeen[0].Method == "TLS / SNI · Website rule" && attemptsSeen[1].Method == "QUIC / nDPI · Family",
+        "Missing or misleading rule match when filtering fails");
+}
