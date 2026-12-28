@@ -13,7 +13,7 @@ article,form,details,.panel{background:#fffefa;border:1px solid #d6e5dc;border-r
 h1,h2,p{margin:0 0 12px}h1{font-size:24px}h2{font-size:18px}
 input,button,select{font:inherit;border:1px solid #c6dbd1;border-radius:11px;padding:8px 13px;max-width:100%;background:white;color:inherit}
 button{border:0;color:white;background:#185954;font-weight:600;cursor:pointer}button:hover{filter:brightness(.9)}
-button:disabled{opacity:.5;cursor:default}.soft,nav button{background:#dbece4;color:#184441}.red{background:#a13b53}
+button:disabled{opacity:.5;cursor:default}.soft,nav button{background:#dbece4;color:#184441}.red{background:#ae445a}.blocked{color:#ae445a}.disabled{color:#49765d}.green{background:#49765d}
 nav button[aria-selected=true]{background:#164d49;color:white}nav{margin:22px 0}label{display:grid;gap:5px;margin:8px 0;min-width:0}
 input{direction:ltr;width:100%}input[type=checkbox]{width:auto;accent-color:#165954}
 small,.muted{color:#506b68}small,bdi{overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}
@@ -103,7 +103,7 @@ function render(){
  $('count').textContent=s.clients.filter(c=>c.online).length+' / '+s.clients.length;
  toggle($('sharing'),s.active);$('sharing').textContent+=' المشاركة';
  $('sharing').onclick=()=>{
- const info=s.active?'إيقاف المشاركة قد يقطع اتصالك.':s.route.includes('ICS ·')?'تشغيل مشاركة Ethernet؟ ويندوز قد يغيّر العنوان مؤقتًا ويوزّع عناوين DHCP. تحديد بوابة ثابتة يعطّل DHCP على الكارت ويحذف البوابة الافتراضية ويستمر العنوان بعد الإيقاف. قد ينقطع اتصالك.':'تشغيل نقطة الاتصال؟';
+ const info=s.active?'إيقاف المشاركة قد يقطع اتصالك.':s.route.includes('ICS ·')?'تشغيل مشاركة Ethernet؟ لو نفس المشاركة شغالة، هيتم إدارتها وإيقافها عند الخروج أو فشل المراقبة. ويندوز قد يغيّر العنوان مؤقتًا ويوزّع عناوين DHCP. تحديد بوابة ثابتة يعطّل DHCP على الكارت ويحذف البوابة الافتراضية ويستمر العنوان بعد الإيقاف. قد ينقطع اتصالك.':'تشغيل نقطة الاتصال؟';
  if(confirm(info+'\n'+s.route))send({action:s.active?'stop':'start',route:s.route})
  };
  toggle($('master'),s.master);$('master').onclick=()=>send({action:'master',enabled:!s.master});
@@ -119,6 +119,9 @@ function render(){
   const access=button(card,'',()=>send({action:'access',mac:c.mac,enabled:!c.access}));
   toggle(access,c.access);access.textContent+=' الإنترنت';
   if(c.spent){access.disabled=true;access.textContent='نفدت الحصة'}
+  const group=button(card,c.deviceBlocks?'إيقاف قواعد الجهاز':'تفعيل قواعد الجهاز',
+    ()=>send({action:'group',mac:c.mac,enabled:!c.deviceBlocks}),c.deviceBlocks?'red':'green');
+  group.title='يتحكم في حظر الجهاز فقط. الحظر الكلي والجداول مستقلة.';
   const panel=node(card,'details','');node(panel,'summary','السرعة والحصة');
   const dl=numberInput(panel,'تنزيل Mbps',c.down),ul=numberInput(panel,'رفع Mbps',c.up);
   button(panel,'حفظ السرعة',()=>send({action:'limits',mac:c.mac,down:dl.value,up:ul.value}));
@@ -129,7 +132,14 @@ function render(){
  const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
  for(const r of [...s.global,...s.policies]){
   const card=node($('rules'),'article','','row between'),info=node(card,'div','');
-  node(info,'bdi',r.domain==='*'?'قائمة الحظر الكلي':r.domain);
+  const paused=r.paused||[];
+  const off=!r.enabled||!s.master||r.inWindow===false||(paused.length>0&&paused.length===r.clients.length);
+  const color=off?'disabled':r.limited?'':'blocked';
+  node(info,'bdi',r.domain,color);
+  node(info,'strong',!r.enabled?' · معطّلة':!s.master?' · متوقفة':r.inWindow===false?' · خارج الموعد':
+       off?' · معطّلة':r.limited?' · سرعة محددة':' · محظور',color);
+  if(r.full)node(info,'div','الحظر الكلي','blocked');
+  if(paused.length)node(info,'small','قواعد الجهاز متوقفة على '+paused.join(' · '),'disabled');
   node(info,'p',r.clients?.length?r.clients.join(' · '):'كل الأجهزة','muted');
   if(r.days)node(info,'small',dayNames.filter((_,i)=>r.days&(1<<i)).join('، ')+' '+clock(r.start)+' – '+clock(r.end));
   if(r.limited)node(info,'small','↓ '+r.down+' ↑ '+r.up+' Mbps');

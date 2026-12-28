@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -22,6 +23,8 @@ internal sealed class LanDashboard : IAsyncDisposable
     private readonly Dictionary<string,long> _sessions = new();
     private readonly Queue<long> _attempts = new();
     private volatile bool _closed;
+    public Uri Url { get; }
+    public System.Net.IPNetwork Subnet { get; }
     public string Info { get; }
 
     internal static IEnumerable<UnicastIPAddressInformation> Addresses() =>
@@ -79,8 +82,9 @@ internal sealed class LanDashboard : IAsyncDisposable
         var secret = Convert.FromBase64String(credential);
         if (secret.Length != 48) throw new ArgumentException("Reset the web password.");
         var network = ip.GetAddressBytes().Zip(lan.IPv4Mask.GetAddressBytes(),(a,b)=>(byte)(a&b)).ToArray();
-        var subnet = new System.Net.IPNetwork(new IPAddress(network),lan.PrefixLength);
-        var origin = $"https://{ip}:{port}";
+        Subnet = new System.Net.IPNetwork(new IPAddress(network),lan.PrefixLength);
+        Url = new Uri($"https://{ip}:{port}");
+        var origin = Url.GetLeftPart(UriPartial.Authority);
         _certificate = Certificate(ip);
         Info = $"{origin}    ·    admin\nSHA-256   {_certificate.GetCertHashString(HashAlgorithmName.SHA256)}";
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
@@ -104,7 +108,7 @@ internal sealed class LanDashboard : IAsyncDisposable
             res.Headers["X-Content-Type-Options"] = "nosniff";
             res.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
             var remote = context.Connection.RemoteIpAddress;
-            if (_closed || remote == null || !(loopback ? remote.Equals(ip) : Private(remote) && subnet.Contains(remote)) || req.Host.Value != $"{ip}:{port}")
+            if (_closed || remote == null || !(loopback ? remote.Equals(ip) : Private(remote) && Subnet.Contains(remote)) || req.Host.Value != $"{ip}:{port}")
             { res.StatusCode = 403; return; }
             if (req.Method == "GET" && req.Path == "/")
             {
@@ -154,7 +158,18 @@ internal sealed class LanDashboard : IAsyncDisposable
         });
     }
 
-    public Task StartAsync() => _server.StartAsync();
+    public async Task StartAsync()
+    {
+        await _server.StartAsync();
+        using var handler = new HttpClientHandler
+        {
+            UseProxy = false, AllowAutoRedirect = false,
+            ServerCertificateCustomValidationCallback = (_,cert,_,_) => cert != null && cert.RawData.AsSpan().SequenceEqual(_certificate.RawData)
+        };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+        if (!(await client.GetStringAsync(Url)).Contains("RoutePilot"))
+            throw new InvalidOperationException("The local HTTPS check did not return the RoutePilot sign-in page.");
+    }
     public async ValueTask DisposeAsync()
     {
         _closed = true;

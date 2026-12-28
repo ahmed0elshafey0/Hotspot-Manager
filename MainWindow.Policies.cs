@@ -12,7 +12,7 @@ namespace HotspotManager;
 public partial class MainWindow
 {
     private sealed record ClientChoice(string Mac, string Label);
-    private sealed record PolicyRow(Guid Id, string Domain, string Details, string Status, string FullBlock, bool Blocking, bool Inactive);
+    private sealed record PolicyRow(Guid Id, string Domain, string Details, string Status, string FullBlock, bool Blocking, bool Inactive, string ToggleLabel, bool FullDisabled);
     private sealed record GroupRow(string Mac, string Name, string Ip, int Count, bool Enabled);
     private string? _policyMac;
     private Guid? _editingRule;
@@ -104,13 +104,15 @@ public partial class MainWindow
             if (_policyMac == null)
             {
                 var deviceRules = _engineSettings.SiteRules.Where(r => RuleTab(r) == 2).ToArray();
-                DeviceGroupList.ItemsSource = _engineSettings.DeviceBlockGroups.Keys.Concat(deviceRules.SelectMany(r => r.Clients))
+                var groups = _engineSettings.DeviceBlockGroups.Keys.Concat(deviceRules.SelectMany(r => r.Clients))
                     .Distinct(StringComparer.OrdinalIgnoreCase).Select(mac =>
                     {
                         var device = _allDevices.FirstOrDefault(d => d.MacAddress == mac);
                         return new GroupRow(mac, device?.DeviceType ?? "—", device?.IpAddress ?? "—",
                             deviceRules.Count(r => r.AppliesTo(mac)), _engineSettings.DeviceBlocksEnabled(mac));
                     }).OrderBy(g => g.Name).ThenBy(g => g.Mac).ToList();
+                if (DeviceGroupList.ItemsSource is not List<GroupRow> previous || !previous.SequenceEqual(groups))
+                    DeviceGroupList.ItemsSource = groups;
                 return;
             }
             var current = _allDevices.FirstOrDefault(d => d.MacAddress == _policyMac);
@@ -124,16 +126,18 @@ public partial class MainWindow
             var days = string.Join(" ",Enumerable.Range(0,7).Where(i => (r.Days & 1<<i) != 0).Select(i => UiLanguage.Current["RPDay"+i]));
             var hours = r.Days == 0 ? "" : $" · {days} {r.Start/60:00}:{r.Start%60:00} – {r.End/60:00}:{r.End%60:00}";
             var speed = r.Limited ? $" · ↓ {r.Down} ↑ {r.Up} Mbps" : "";
-            var inactive = !r.Enabled || tab == 2 && !_engineSettings.DeviceBlocksEnabled(_policyMac!);
-            var status = inactive ? T("Disabled","معطّلة") : !_engineSettings.WebsiteFiltersEnabled ? T("Paused","متوقفة") :
-                !r.Active(now) ? T("Outside hours","خارج الموعد") : _trafficMonitor?.IsRunning != true ? T("Saved","محفوظة") :
+            var disabled = !r.Enabled || tab == 2 && !_engineSettings.DeviceBlocksEnabled(_policyMac!);
+            var inactive = disabled || !_engineSettings.WebsiteFiltersEnabled || !r.Active(now);
+            var status = disabled ? T("Disabled","معطّلة") : !_engineSettings.WebsiteFiltersEnabled ? T("Paused","متوقفة") :
+                !r.Active(now) ? T("Outside hours","خارج الموعد") :
                 r.Limited ? T("Rate limited","السرعة محدّدة") : T("Blocked","محظور");
             var members = fullRules.Where(f => NetworkPolicy.MatchesSite(f.Domain, r.Domain)).ToArray();
             var membership = members.Length == 0 ? "" : UiLanguage.Current["RPGlobal"];
-            if (members.Length > 0 && !members.Any(f => f.IsEnabled))
-                membership += " · " + UiLanguage.Current["RPDisabled"];
+            bool fullDisabled = members.Length > 0 && !members.Any(f => f.IsEnabled);
+            if (fullDisabled) membership += " · " + UiLanguage.Current["RPDisabled"];
             return new PolicyRow(r.Id,r.Domain,$"{who}{hours}{speed}",status,
-                membership,status == T("Blocked","محظور"), inactive);
+                membership, !r.Limited && !inactive, inactive,
+                UiLanguage.Display(r.Enabled ? "Disable" : "Enable"), fullDisabled);
         }).ToList();
     }
 
@@ -203,7 +207,7 @@ public partial class MainWindow
                 throw new ArgumentException(T("This device already has a rule for this domain.","توجد قاعدة لهذا النطاق على هذا الجهاز بالفعل."));
             if (old != null) old = DetachDeviceRule(old);
             StorePolicy(new(old?.Id ?? Guid.NewGuid(),domain,clients,days,start,end,(double)down,(double)up,old?.Enabled ?? true));
-            PolicyNote.Text = domain != "*" && _databaseReady && _database.GetWebsiteBlockRules().Any(r => r.IsEnabled && r.Domain == domain)
+            PolicyNote.Text = domain != "*" && _databaseReady && _database.GetWebsiteBlockRules().Any(r => r.IsEnabled && NetworkPolicy.MatchesSite(r.Domain, domain))
                 ? T("Saved. Disable the full block for this site to narrow its scope.","تم الحفظ. عطّل الحظر الكلي لهذا الموقع لتخصيص النطاق.")
                 : T("Saved","تم الحفظ");
         }

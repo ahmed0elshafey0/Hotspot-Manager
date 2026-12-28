@@ -25,6 +25,9 @@ internal static class WebChecks
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
             command => Task.FromResult<object>(new { count = ++actions }));
         await dash.StartAsync();
+        if (dash.Url.AbsoluteUri != origin + "/" || !dash.Subnet.Contains(IPAddress.Loopback) ||
+            dash.Subnet.Contains(IPAddress.Parse("192.168.1.201")))
+            throw new Exception("Incorrect dashboard URL or firewall scope");
         using var handler = new HttpClientHandler
         {
             UseProxy = false,

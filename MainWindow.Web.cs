@@ -11,9 +11,44 @@ public partial class MainWindow
     private LanDashboard? _web;
     private bool _webBusy;
     private long _retryWeb;
+    private bool _allowLan;
+
+    private void CopyWeb(object sender, RoutedEventArgs e)
+    {
+        if (_webBusy || _web == null) return;
+        try { System.Windows.Clipboard.SetText(_web.Url.AbsoluteUri); }
+        catch (Exception ex) { WebStatus.Text = _web.Info + "\n" + ex.Message; }
+    }
+
+    private void AllowWeb(object sender, RoutedEventArgs e)
+    {
+        if (_webBusy || _web is not { } current) return;
+        if (ThemedMessageDialog.Show(T(
+            $"Trust {current.Subnet}? Allow inbound HTTPS to {current.Url} for RoutePilot on all Windows network profiles, including Public, until you stop web or exit.",
+            $"هل تثق بهذه الشبكة {current.Subnet}؟ السماح باتصالات HTTPS الواردة إلى {current.Url} للتطبيق في كل ملفات الشبكة حتى العامة، لحين إيقاف الويب أو الخروج."),
+            "Windows Firewall", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes ||
+            _webBusy || _web != current) return;
+        try
+        {
+            DashboardFirewall.Allow(current);
+            _allowLan = true;
+            WebStatus.Text = current.Info + T("\nFirewall rule added for ", "\nتمت إضافة قاعدة جدار الحماية للشبكة ") + current.Subnet;
+        }
+        catch (Exception ex) { WebStatus.Text = current.Info + "\nWindows Firewall: " + ex.Message; }
+    }
+
+    private void CloseWebFirewall()
+    {
+        if (!_allowLan) return;
+        DashboardFirewall.Remove();
+        _allowLan = false;
+    }
+
 
     private void DashboardLoaded(object sender, RoutedEventArgs e)
     {
+        try { DashboardFirewall.Remove(); } // clean up after an ungraceful exit
+        catch (Exception ex) { WebStatus.Text = "Windows Firewall: " + ex.Message; }
         WebPort.Text = _engineSettings.WebPort.ToString();
         RefreshWebAddresses();
         WebAddress.DropDownOpened += (_,_) => RefreshWebAddresses();
@@ -25,14 +60,14 @@ public partial class MainWindow
         var selected = WebAddress.SelectedItem as string ?? _engineSettings.WebAddress;
         var addresses = LanDashboard.Addresses().Select(a => a.Address.ToString()).Distinct().ToList();
         WebAddress.ItemsSource = addresses;
-        WebAddress.SelectedItem = addresses.Contains(selected ?? "") ? selected : addresses.FirstOrDefault();
+        WebAddress.SelectedItem = selected == null ? addresses.FirstOrDefault() : addresses.FirstOrDefault(a => a == selected);
     }
 
     private void RetryWeb()
     {
         if (_webBusy || _exiting || _engineSettings.WebAddress == null || Environment.TickCount64 < _retryWeb) return;
         _retryWeb = Environment.TickCount64 + 15000;
-        if (_web == null || !LanDashboard.Addresses().Any(a => a.Address.ToString() == _engineSettings.WebAddress))
+        if (_web == null || !LanDashboard.Addresses().Any(a => a.Address.ToString() == _engineSettings.WebAddress && a.PrefixLength == _web.Subnet.PrefixLength))
             _ = StartWebAsync();
     }
 
@@ -65,26 +100,29 @@ public partial class MainWindow
     private async Task StartWebAsync()
     {
         _webBusy = true;
+        WebCopy.IsEnabled = WebAllow.IsEnabled = false;
         try
         {
             var previous = _web;
             _web = null;
             if (previous != null) await previous.DisposeAsync();
+            CloseWebFirewall();
             WebStatus.Text = T("Web dashboard off","لوحة الويب متوقفة");
             if (_engineSettings.WebAddress == null || _engineSettings.WebCredential == null || _exiting) return;
             var lan = LanDashboard.Addresses().FirstOrDefault(a => a.Address.ToString() == _engineSettings.WebAddress);
-            if (lan == null) { WebStatus.Text = "Waiting for " + _engineSettings.WebAddress; return; }
+            if (lan == null) { WebStatus.Text = T("IP unavailable. Re-select a connected LAN address and enable again, or wait for ", "العنوان غير متاح. اختر عنوانًا متصلًا وأعد التفعيل أو انتظر ") + _engineSettings.WebAddress; return; }
             LanDashboard? candidate = null;
             candidate = new LanDashboard(lan,_engineSettings.WebPort,_engineSettings.WebCredential,
                 command => Dispatcher.InvokeAsync(() => _web == candidate && !_exiting
                     ? DashboardAction(command) : throw new InvalidOperationException()).Task.Unwrap());
             _web = candidate;
             await candidate.StartAsync();
-            WebStatus.Text = candidate.Info;
+            WebStatus.Text = candidate.Info + T("\nLocal HTTPS check passed. Connect from ", "\nنجح اختبار HTTPS المحلي. اتصل من شبكة ") + candidate.Subnet;
+            WebCopy.IsEnabled = WebAllow.IsEnabled = true;
         }
         catch (Exception ex)
         {
-            WebStatus.Text = ex.Message;
+            WebStatus.Text = $"HTTPS {_engineSettings.WebAddress}:{_engineSettings.WebPort} — " + ex.GetBaseException().Message;
             if (_web != null) await _web.DisposeAsync();
             _web = null;
         }
@@ -139,6 +177,11 @@ public partial class MainWindow
                     _ = RefreshWebsiteBlockRulesAsync();
                 }
                 break;
+            case "group":
+                _engineSettings.DeviceBlockGroups[Client().MacAddress] = c.Enabled;
+                SaveEngineSettings();
+                _ = RefreshWebsiteBlockRulesAsync();
+                break;
             case "global":
                 if (c.Id == 0) _database.AddWebsiteBlockRule(NormalizeWebsiteDomain(c.Domain ?? ""));
                 else _database.SetWebsiteBlockRuleEnabled(c.Id,c.Enabled);
@@ -156,6 +199,9 @@ public partial class MainWindow
                     !NetworkPolicy.TryRate(c.Down ?? "0",out var d) || !NetworkPolicy.TryRate(c.Up ?? "0",out var u) ||
                     c.Days == 0 && d+u==0 && clients.Length == 0 || c.Days != 0 && d+u!=0) throw new ArgumentException();
                 var site = NormalizeWebsiteDomain(c.Domain ?? "");
+                if (c.Days == 0 && d + u == 0 && _engineSettings.SiteRules.Any(existing =>
+                    RuleTab(existing) == 2 && existing.Domain == site && clients.Any(existing.AppliesTo)))
+                    throw new ArgumentException("Duplicate device rule");
                 StorePolicy(new(Guid.NewGuid(), site,clients,c.Days,c.Start,c.End,(double)d,(double)u));
                 break;
             case "start":
@@ -173,15 +219,23 @@ public partial class MainWindow
             default: throw new ArgumentException();
         }
         if (c.Action != "state")
-            _database.RecordEvent(c.Action is "access" or "limits" or "quota" ? c.Mac : null,"WEB_ADMIN",c.Action);
+            _database.RecordEvent(c.Action is "access" or "limits" or "quota" or "group" ? c.Mac : null,"WEB_ADMIN",c.Action);
+        var full = _database.GetWebsiteBlockRules();
+        var now = DateTime.Now;
         return new {
             status = RoutingIndicatorText.Text, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
             clients = _allDevices.Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
+                deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),
                 online = d.IsOnline, access = d.InternetEnabled, spent = d.QuotaExceeded, monthly = d.MonthlyUsageText,
                 quota = d.QuotaText, down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText }).ToArray(),
-            global = _database.GetWebsiteBlockRules().Select(r => new {r.Id,r.Domain,enabled=r.IsEnabled}).ToArray(),
-            policies = _engineSettings.SiteRules.ToArray(), visits = _database.GetSiteVisitReports(60), usage = _database.GetUsageByDevice(30)
+            global = full.Select(r => new {r.Id,r.Domain,enabled=r.IsEnabled}).ToArray(),
+            policies = _engineSettings.SiteRules.Select(r => new {
+                r.Id, r.Domain, r.Enabled, r.Clients, r.Days, r.Start, r.End, r.Limited, r.Down, r.Up,
+                inWindow = r.Active(now),
+                full = full.Any(f => f.IsEnabled && NetworkPolicy.MatchesSite(f.Domain,r.Domain)),
+                paused = RuleTab(r) == 2 ? r.Clients.Where(m => !_engineSettings.DeviceBlocksEnabled(m)).ToArray() : Array.Empty<string>()
+            }).ToArray(), visits = _database.GetSiteVisitReports(60), usage = _database.GetUsageByDevice(30)
         };
     }
 }

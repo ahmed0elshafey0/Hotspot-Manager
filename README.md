@@ -1,4 +1,4 @@
-# RoutePilot 1.0.29
+# RoutePilot 1.0.30
 
 Windows x64 WPF app for Wi-Fi hotspot and Ethernet Internet Connection Sharing, device management, usage quotas, and reports.
 
@@ -61,6 +61,8 @@ To test, disable mobile data and VPN, confirm that temporarily denying Internet 
 
 Enter the desired client gateway next to the target. Apply selection and Start sharing save it per adapter. Leave it blank to use automatic Windows ICS addressing. Starting ICS may briefly set 192.168.137.1. After Windows activates the selected pair, the app applies your address, disables DHCP on the target adapter and removes its IPv4 default gateway. This setting persists. The app verifies the address and requests shutdown on a mismatch.
 
+If Windows already shares the exact source and target, confirm to manage that pair. An already correct fixed address is verified without restarting ICS or rewriting the IP. Stop, Exit and monitoring failures request shutdown of the managed pair. Unrelated shares are left alone.
+
 Windows ICS may still offer DHCP leases on its own subnet. Avoid competing DHCP servers. For a custom address, manually configure each client's IP, mask, gateway and DNS. Approve the device in Devices and test Internet access. Ethernet sharing requires a manual start after reopening.
 
 ## Ethernet startup
@@ -81,6 +83,6 @@ Site speeds are approximate Mbps per client, independently for download and uplo
 
 ## Optional LAN dashboard
 
-In About, choose a private IPv4 address on a trusted LAN, a port (8443 by default) and a unique password of 12–128 characters. Enable the dashboard and compare the SHA-256 certificate fingerprint shown on the PC with the certificate presented in the browser before entering credentials. This is a self-signed certificate. Do not sign in if the fingerprint differs. Use the displayed HTTPS URL and username admin. Enable again with a new password to rotate it. Stop web disables automatic startup. Exit stops the server. No port forwarding or public address is needed. If Windows Firewall prompts, restrict access to the trusted private LAN. The app does not open firewall ports.
+In About, choose a private IPv4 address on a trusted LAN, a port (8443 by default) and a unique password of 12–128 characters. Enable the dashboard and compare the SHA-256 certificate fingerprint shown on the PC with the certificate presented in the browser before entering credentials. This is a self-signed certificate. Do not sign in if the fingerprint differs. Use the displayed HTTPS URL and username admin. Enable again with a new password to rotate it. Stop web disables automatic startup. Exit stops the server. No port forwarding or public address is needed. Wait for the local HTTPS check and use **Copy HTTPS link**. If the PC connects but the phone cannot, check that both addresses belong to the displayed subnet. On a trusted network only, **Allow LAN in firewall** creates a temporary Windows rule for this executable, local IPv4, TCP port and client subnet on all profiles including Public. Stop web or Exit removes it. Existing explicit deny rules and wireless client isolation can still block access. When sharing, approve the phone in Devices first.
 
 The dashboard only accepts requests from the chosen IPv4 subnet and uses 30-minute sessions. It starts independently of sharing and waits if the saved address is missing. Anyone with the password has administrator control of the dashboard, including reports and device access. Prefer a stable management address. Starting or stopping the selected route can interrupt access, especially if ICS reconfigures the listening adapter. Select adapters on the PC first. Windows failures can still require attention on the desktop. Use Refresh to reload the current snapshot. The web UI is in Arabic.

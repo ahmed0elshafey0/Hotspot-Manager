@@ -16,6 +16,14 @@ public sealed class EngineSettings
 
     public bool DeviceBlocksEnabled(string mac) => DeviceBlockGroups.GetValueOrDefault(mac, true);
 
+    public HashSet<string> GlobalDomains(IEnumerable<string> enabledFull, SiteRule[] active)
+    {
+        // A schedule may add a domain but cannot subtract an independent full block.
+        if (!WebsiteFiltersEnabled) return new(StringComparer.OrdinalIgnoreCase);
+        return enabledFull.Concat(active.Where(r => !r.Limited && r.Clients.Length == 0)
+            .Select(r => r.Domain)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
     public SiteRule[] ActiveSiteRules(DateTime now)
     {
         if (!WebsiteFiltersEnabled) return [];

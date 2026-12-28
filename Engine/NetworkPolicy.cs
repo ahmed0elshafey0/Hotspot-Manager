@@ -87,6 +87,9 @@ internal static class NetworkPolicy
                 "v16m.tiktokcdn.com", "v19.tiktokcdn.com", "v16-webapp-prime.tiktok.com",
                 "v16-webapp.tiktok.com", "p16-sign.tiktokcdn.com", "p16-sign-va.tiktokcdn.com"
             ];
+        if (Profile(domain) == "youtube.com")
+            return ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+                "youtubei.googleapis.com", "youtube.googleapis.com", "i.ytimg.com"];
         if (Profile(domain) == "linkedin.com")
             return [
                 "linkedin.com", "www.linkedin.com", "m.linkedin.com", "api.linkedin.com",
@@ -104,15 +107,21 @@ internal static class NetworkPolicy
         {
             "tiktok.com" or "tiktokv.com" or "tiktokcdn.com" or "m.tiktok.com" or "vm.tiktok.com" or "vt.tiktok.com" => "tiktok.com",
             "instagram.com" or "m.instagram.com" => "instagram.com",
+            "youtube.com" or "m.youtube.com" or "youtu.be" => "youtube.com",
             "linkedin.com" or "m.linkedin.com" or "mobile.linkedin.com" => "linkedin.com",
             "facebook.com" or "m.facebook.com" or "mobile.facebook.com" or "web.facebook.com" => "facebook.com",
             _ => ""
         };
     }
 
-    internal static bool MatchesSite(string domain, string host) =>
-        host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
-        host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase) || MatchesAppHost(domain, host);
+    internal static bool MatchesSite(string domain, string host)
+    {
+        // Match the same root and www alias that Hosts resolves for WFP.
+        if (domain.StartsWith("www.", StringComparison.OrdinalIgnoreCase) && domain[4..].Contains('.'))
+            domain = domain[4..];
+        return host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase) || MatchesAppHost(domain, host);
+    }
 
     public static bool MatchesAppHost(string domain, string host)
     {
@@ -132,6 +141,8 @@ internal static class NetworkPolicy
                 (host.StartsWith("p16-tiktok-", StringComparison.OrdinalIgnoreCase) && Under("ibyteimg.com")) ||
                 (host.StartsWith("tiktokv.", StringComparison.OrdinalIgnoreCase) && Under("edgesuite.net")),
             "instagram.com" => Under("instagram.com") || Under("cdninstagram.com"),
+            "youtube.com" => Under("youtube.com") || Under("youtu.be") || Under("youtube-nocookie.com") ||
+                Under("youtubei.googleapis.com") || Under("youtube.googleapis.com") || Under("ytimg.com") || Under("googlevideo.com"),
             "linkedin.com" => Under("linkedin.com") || Under("licdn.com"),
             "facebook.com" => Under("facebook.com") || Under("fbcdn.net") || Under("facebook.net"),
             _ => false

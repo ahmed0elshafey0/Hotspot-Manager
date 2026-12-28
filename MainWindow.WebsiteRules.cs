@@ -203,9 +203,7 @@ public partial class MainWindow : Window
             if (legacyWindows.Length > 0) SaveEngineSettings();
             var activeRules = _engineSettings.ActiveSiteRules(DateTime.Now);
             var scoped = RefreshPoliciesAsync(activeRules.Where(r => r.Clients.Length > 0 || r.Limited).ToArray(), token);
-            var scheduled = activeRules.Where(r => !r.Limited && r.Clients.Length == 0).Select(r => r.Domain);
-            var domains = rules.Where(r => enabled && r.IsEnabled).Select(r => r.Domain)
-                .Concat(scheduled).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var domains = _engineSettings.GlobalDomains(rules.Where(r => r.IsEnabled).Select(r => r.Domain), activeRules);
             var now = DateTime.UtcNow;
             _trafficMonitor?.ConfigureFilters(_engineSettings, domains.ToArray(), _icsSourceAdapterId ?? _selectedAdapter?.Id ??
                 (AdapterSelector.SelectedItem as AdapterRow)?.Id);
@@ -234,7 +232,7 @@ public partial class MainWindow : Window
                 WebsiteBlockRulesGrid.ItemsSource = rules.Select(r => new WebsiteBlockRuleDisplayRow
                 {
                     Id = r.Id, Domain = r.Domain, IsEnabled = r.IsEnabled,
-                    Blocking = enabled && r.IsEnabled && active && error == null && addresses[r.Domain].Count > 0,
+                    Blocking = enabled && r.IsEnabled,
                     ResolvedAddresses = addresses[r.Domain].Count == 0 ? "—" : string.Join(", ", addresses[r.Domain].Select(ip => ip.ToString()).Order()),
                     Status = !r.IsEnabled ? "Disabled" : !enabled ? "Paused" : pending ? "Resolving…" :
                         addresses[r.Domain].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :

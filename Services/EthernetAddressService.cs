@@ -42,7 +42,11 @@ internal static class EthernetAddressService
         return ip;
     }
 
-    internal sealed record LanPlan(int Index, IPAddress Address, int Prefix, bool NeedsChange);
+    internal sealed record LanPlan(int Index, IPAddress Address, int Prefix, bool NeedsChange)
+    {
+        // A fresh ICS start can replace even an already-correct address with the Windows default.
+        internal bool RequiresConfiguration(bool alreadyActive) => !alreadyActive || NeedsChange;
+    }
 
     internal static LanPlan Plan(AdapterRow source, AdapterRow target, string text)
     {

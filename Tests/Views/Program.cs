@@ -527,8 +527,17 @@ internal static class ViewChecks
         object DeviceSite() => policyGrid.Items.Cast<object>().Single(r =>
             (string)r.GetType().GetProperty("Domain").GetValue(r) == "device-policy.example");
         bool DisabledSite() => (bool)DeviceSite().GetType().GetProperty("Inactive").GetValue(DeviceSite());
+        var ruleDb = (DatabaseService)typeof(MainWindow).GetField("_database", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        var fullId = ruleDb.AddWebsiteBlockRule("device-policy.example");
+        CallRoute("ShowPolicies");
+        string RuleField(string field) => (string)DeviceSite().GetType().GetProperty(field).GetValue(DeviceSite());
+        if (RuleField("FullBlock") != "Full blocking" || RuleField("Status") != "Blocked")
+            throw new Exception("Missing full membership or incorrect rule status while offline");
         ClickRow(policyGrid, DeviceSite(), 1);
-        if (!DisabledSite()) throw new Exception("Device rule toggle did not disable the domain");
+        if (!DisabledSite() || RuleField("Status") != "Disabled" || RuleField("FullBlock") != "Full blocking" ||
+            !ruleDb.GetWebsiteBlockRules().Single(r => r.Id == fullId).IsEnabled)
+            throw new Exception("Device rule toggle must not affect the full block");
+        ruleDb.DeleteWebsiteBlockRule(fullId);
         var scopes = (TabControl)window.FindName("PolicyTabs");
         scopes.SelectedIndex = 0;
         scopes.SelectedIndex = 2;

@@ -46,12 +46,17 @@ internal sealed class SitePolicy
     {
         lock (_gate)
         {
+            // An edit keeps the row ID. Never transfer learned addresses or rate
+            // debt to a replacement domain, or to a client removed from scope.
+            var retained = rules.Join(_rules, r => r.Id, old => old.Id,
+                (r, old) => (r, old)).Where(p => p.r.Domain == p.old.Domain)
+                .ToDictionary(p => p.r.Id, p => p.r);
+            bool Keep(Guid id, string mac) => retained.TryGetValue(id, out var r) && r.AppliesTo(mac);
+            foreach (var k in _learned.Keys.Where(k => !Keep(k.Id, k.Mac)).ToArray()) _learned.Remove(k);
+            foreach (var k in _budgets.Keys.Where(k => !Keep(k.Id, k.Mac)).ToArray()) _budgets.Remove(k);
             _rules = rules;
             _resolved = resolved;
             Enabled = rules.Length != 0;
-            var ids = rules.Select(r => r.Id).ToHashSet();
-            foreach (var k in _learned.Keys.Where(k => !ids.Contains(k.Id)).ToArray()) _learned.Remove(k);
-            foreach (var k in _budgets.Keys.Where(k => !ids.Contains(k.Id)).ToArray()) _budgets.Remove(k);
             _dirty = true;
         }
     }

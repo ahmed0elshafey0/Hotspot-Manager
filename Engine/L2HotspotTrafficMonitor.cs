@@ -79,6 +79,9 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         ? "Local family list unavailable"
         : $"Adult domains {FamilyDomains.Current.Count} · Filter requests {Interlocked.Read(ref _familyHits)}";
 
+    private bool InterestedInDns(string host) =>
+        (Sites.Enabled && Sites.Interested(host)) || LocalDnsFilter.Deny(host, _visitRules);
+
     private string? ActiveProfile(string host)
     {
         foreach (var profile in _appProfiles)
@@ -590,7 +593,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                     RecordAttempt(sourceMac, pair.Client.ToString(), pair.Host, "TLS / SNI · Website rule", "Rule match");
             }
 
-            if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient, FamilyActive, Sites.Enabled ? Sites.Interested : null) is { } answer)
+            if (_appDns.Observe(data, offset + 2, sourceIsClient ? sourceMac : destinationMac, sourceIsClient, FamilyActive, InterestedInDns) is { } answer)
             {
                 if (!sourceIsClient && Sites.Enabled && runtime.ClientIps.Contains(answer.Client))
                     Sites.Learn(destinationMac,answer.Host,answer.Addresses,Environment.TickCount64);

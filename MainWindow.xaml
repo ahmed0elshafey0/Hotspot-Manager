@@ -431,6 +431,10 @@
         </Style>
         <Style x:Key="FullMembership" TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
             <Setter Property="Foreground" Value="{DynamicResource NegativeBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding FullDisabled}" Value="True"><Setter Property="Foreground" Value="{StaticResource RuleGreen}"/></DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="FullStatusText" TargetType="TextBlock" BasedOn="{StaticResource PolicyText}">
             <Setter Property="ToolTip" Value="{Binding Status, Converter={x:Static ui:UiLanguage.Current}}"/>
@@ -1220,6 +1224,8 @@
                                 <TextBox x:Name="WebPort" Text="8443" Width="75" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/>
                                 <PasswordBox x:Name="WebPassword" Width="160" Margin="4" Padding="6" VerticalContentAlignment="Center"/>
                                 <Button Content="{Binding [RPListen], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EnableWeb" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/><Button Content="{Binding [RPOff], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="DisableWeb" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                                <Button x:Name="WebAllow" IsEnabled="False" Content="{Binding [WebAllow], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="AllowWeb" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                                <Button x:Name="WebCopy" IsEnabled="False" Content="{Binding [WebCopy], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="CopyWeb" Style="{StaticResource ThemedButtonStyle}" Margin="4" Padding="14,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
                             </WrapPanel>
                             <TextBox x:Name="WebStatus" Background="Transparent" BorderThickness="0" TextWrapping="Wrap" IsReadOnly="True" FlowDirection="LeftToRight"/>
                         </StackPanel>
@@ -1439,7 +1445,7 @@
                             <DataGridTextColumn Header="{Binding [RPGlobal], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding FullBlock}" Width="*" ElementStyle="{StaticResource FullMembership}"/>
                             <DataGridTextColumn Header="{Binding [Details], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Details}" Width="1.6*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
                             <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Status}" Width="*" ElementStyle="{StaticResource PolicyText}"/>
-                            <DataGridTemplateColumn Header="{Binding [Actions], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Width="2*"><DataGridTemplateColumn.CellTemplate><DataTemplate><WrapPanel VerticalAlignment="Center" HorizontalAlignment="Center"><Button Content="{Binding [RPEdit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EditPolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/><Button Content="{Binding [RPSwitch], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="TogglePolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/><Button Content="{Binding [RPRemove], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RemovePolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/></WrapPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{Binding [Actions], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Width="2*"><DataGridTemplateColumn.CellTemplate><DataTemplate><WrapPanel VerticalAlignment="Center" HorizontalAlignment="Center"><Button Content="{Binding [RPEdit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EditPolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/><Button Content="{Binding ToggleLabel}" Click="TogglePolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/><Button Content="{Binding [RPRemove], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RemovePolicy" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/></WrapPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                     </StackPanel>

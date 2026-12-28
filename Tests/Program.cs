@@ -86,6 +86,10 @@ foreach (var conflict in new[] { ("192.168.1.30", 24), ("192.168.2.30", 16), ("1
 Console.WriteLine("Static gateway subnet checks passed");
 var fixedPlan = new EthernetAddressService.LanPlan(7, IPAddress.Parse("192.168.1.160"), 24, false);
 EthernetAddressService.CheckFixedAddress(fixedPlan, fixedPlan);
+var existingGateway = fixedPlan with { Address = IPAddress.Parse("192.168.1.201") };
+Check(!existingGateway.RequiresConfiguration(true), "Attach to matching ICS without rewriting the static gateway");
+Check(existingGateway.RequiresConfiguration(false), "Check gateway after fresh ICS startup");
+Check((existingGateway with { NeedsChange = true }).RequiresConfiguration(true), "Apply a confirmed gateway change on matching ICS");
 foreach (var changed in new[] { fixedPlan with { Index = 9 }, fixedPlan with { Prefix = 25 },
     fixedPlan with { Address = IPAddress.Parse("192.168.137.1") }, fixedPlan with { NeedsChange = true } })
 {
@@ -222,6 +226,7 @@ foreach (var (domain, alias, endpoint) in new[]
     ("tiktok.com", "vm.tiktok.com", "v16m.tiktokcdn.com"),
     ("linkedin.com", "m.linkedin.com", "media.licdn.com"),
     ("instagram.com", "www.instagram.com", "i.instagram.com"),
+    ("youtube.com", "m.youtube.com", "youtubei.googleapis.com"),
     ("facebook.com", "web.facebook.com", "graph.facebook.com")
 })
 {
@@ -231,6 +236,9 @@ foreach (var (domain, alias, endpoint) in new[]
     Check(!NetworkPolicy.MatchesAppHost(domain, endpoint + ".example.org") &&
         !NetworkPolicy.MatchesAppHost(domain, "not" + domain), "Reject suffix lookalikes");
 }
+Check(NetworkPolicy.MatchesSite("www.example.org","example.org") &&
+    NetworkPolicy.MatchesSite("youtube.com","r1.googlevideo.com") &&
+    !NetworkPolicy.MatchesSite("youtube.com","drive.google.com"), "Full and app scope boundaries");
 var cacheTime = DateTime.UtcNow;
 var oldIp = IPAddress.Parse("192.0.2.11");
 var rotatedIp = IPAddress.Parse("2001:db8::101");
@@ -278,6 +286,15 @@ Check(tracker.Observe(replyPacket, 0, "other", false) == null, "Isolate client a
 var learned = tracker.Observe(replyPacket, 0, "client", false);
 Check(learned?.Host == "api.tiktokv.com" && learned.Value.Addresses.Single().ToString() == "192.0.2.87", "Use client DNS answer");
 Check(tracker.Observe(replyPacket, 0, "client", false) == null, "No replay");
+// A custom full or scheduled rule is not necessarily a built-in app profile.
+var customQuery = DnsPacket(false);
+var customReply = DnsPacket(true);
+foreach (var packet in new[] { customQuery, customReply })
+    "example"u8.CopyTo(packet.AsSpan(45,7));
+bool MatchCustom(string host) => NetworkPolicy.MatchesSite("example.com",host);
+tracker.Observe(customQuery,0,"client",true,scoped:MatchCustom);
+Check(tracker.Observe(customReply,0,"client",false,scoped:MatchCustom)?.Host == "api.example.com",
+    "Match resolver answers for arbitrary active domains");
 Check(!AppDnsTracker.PublicDestination(IPAddress.Parse("192.168.1.160")), "Exclude LAN gateway");
 for (int size = 0; size < replyPacket.Length; size++)
     Check(tracker.Observe(replyPacket[..size], 0, "client", false) == null, "Ignore truncated UDP DNS");
@@ -524,6 +541,15 @@ using (var monitor = new L2HotspotTrafficMonitor())
     Check(preferences.ActiveSiteRules(monday.AddHours(16)).Length == 0, "Paused groups must never become all-device rules");
     preferences.DeviceBlockGroups[macA] = true;
     Check(preferences.ActiveSiteRules(monday.AddHours(16)).Single().Clients.SequenceEqual([macA]), "Resume original device rules");
+    var during = preferences.GlobalDomains(["always.example"],active);
+    var after = preferences.GlobalDomains(["always.example"],preferences.ActiveSiteRules(monday.AddHours(16)));
+    Check(during.SetEquals(["always.example","facebook.com"]) && after.SetEquals(["always.example"]),
+        "Schedules add to full blocks and never expand a client-only rule");
+    Check(preferences.GlobalDomains(["facebook.com"], []).SetEquals(["facebook.com"]),
+        "An ended schedule cannot open a full block");
+    preferences.WebsiteFiltersEnabled = false;
+    Check(preferences.GlobalDomains(["always.example"],active).Count == 0 &&
+        preferences.ActiveSiteRules(monday.AddHours(8)).Length == 0,"Master pause");
     var sites = new SitePolicy();
     sites.Clients([(macA,aIp),(macB,bIp)]);
     sites.Configure([rule], new() { [rule.Domain] = [server] });
@@ -544,6 +570,9 @@ using (var monitor = new L2HotspotTrafficMonitor())
     Check(sites.Snapshot(3000).Count==0,"Reopen after idle");
     sites.Configure([rule],new());
     Check(sites.Learn(macA,"www.example.org",[server],4000) && sites.Snapshot(4001).Count==2,"Per-client DNS targets");
+    sites.Configure([rule with { Domain = "changed.example" }],new());
+    Check(sites.Snapshot(4002).Count == 0 && !sites.DenyAddress(bIp,"example.org"),
+        "Editing the domain must remove the previous server filters");
     sites.Configure([],new());
     Check(sites.Snapshot(4100).Count==0 && !sites.DenyAddress(bIp,"example.org"),"Pause removes site controls");
     Console.WriteLine("Scheduled rules, device scopes and site rate checks passed");

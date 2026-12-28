@@ -104,9 +104,9 @@ public partial class MainWindow : Window
         public bool IsEnabled { get; init; }
         public string ResolvedAddresses { get; init; } = "—";
         public string Status { get; init; } = string.Empty;
-        public bool Inactive => !IsEnabled;
+        public bool Inactive => !Blocking;
         public bool Blocking { get; init; }
-        public string RuleStatus => Blocking ? "Blocked" : Status;
+        public string RuleStatus => !IsEnabled ? "Disabled" : Blocking ? "Blocked" : "Paused";
         public string ToggleLabel => IsEnabled ? "Disable" : "Enable";
     }
 
@@ -1615,12 +1615,14 @@ public partial class MainWindow : Window
         LoadGatewayEditor(target, true, false);
         var requestedAddress = GatewayIpBox.Text.Trim();
         EthernetAddressService.LanPlan? plan = null;
+        bool attach;
         try
         {
             if (requestedAddress.Length > 0)
                 plan = EthernetAddressService.Plan(source, target, requestedAddress);
-            if (plan != null && _icsSharingService.GetSharingConflict(source, target) != null)
-                throw new InvalidOperationException("Stop the existing Windows ICS session before applying a custom address.");
+            attach = _icsSharingService.GetSharingConflict(source, target) != null;
+            if (attach && !_icsSharingService.IsPairEnabled(source, target))
+                throw new InvalidOperationException("Windows ICS is incomplete. Check both adapters in ncpa.cpl > Properties > Sharing.");
         }
         catch (Exception ex)
         {
@@ -1632,6 +1634,12 @@ public partial class MainWindow : Window
         var details = plan == null
             ? "Gateway IPv4 is blank. Windows will choose the Ethernet address and DHCP range."
             : $"Set {target.Name} to {plan.Address}/{plan.Prefix} after ICS starts? This disables DHCP on the adapter and removes its default gateway. The address stays after stopping.\n\nWindows may briefly use 192.168.137.1 and offer DHCP leases on that subnet. Avoid competing DHCP servers. Set client IP, gateway and DNS manually.";
+        if (attach)
+        {
+            var addressInfo = plan == null ? "Keep the current Windows address."
+                : plan.NeedsChange ? details : $"Keep {target.Name} at {plan.Address}/{plan.Prefix}.";
+            details = $"Windows already shares this pair. RoutePilot will manage it and stop it on Stop, Exit or monitoring failure.\n\n{addressInfo}";
+        }
         if (confirmedRoute != null && confirmedRoute != WebRoute()) throw new InvalidOperationException("Route changed");
         if (confirmedRoute == null && ThemedMessageDialog.Show($"Enable Ethernet ICS from {source.Name} to {target.Name}?\n\n{details}",
             "Confirm Ethernet sharing", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
@@ -1646,16 +1654,15 @@ public partial class MainWindow : Window
             _trafficMonitor?.Dispose();
             _trafficMonitor = new L2HotspotTrafficMonitor();
             _trafficMonitor.PrepareEthernet(target.Id);
-            var result = _icsSharingService.Start(source, target);
-            if (plan != null && result.WasAlreadyActive)
-                throw new InvalidOperationException("ICS was started externally. Stop it before retrying.");
+            if (attach && plan is { NeedsChange: false }) CheckFixedIcs(source, target, plan);
+            var result = _icsSharingService.Start(source, target, attach);
             _fixedIcsPlan = plan;
             _icsSourceAdapterId = source.Id;
             _icsTargetAdapterId = target.Id;
             _ethernetSharingActive = true;
             _selectedAdapter = source;
             _tetheringManager = null;
-            if (plan != null)
+            if (plan != null && plan.RequiresConfiguration(result.WasAlreadyActive))
             {
                 RoutingStatusText.Message = $"Waiting for ICS before restoring {plan!.Address}…";
                 await Task.Delay(2000);
@@ -1665,7 +1672,7 @@ public partial class MainWindow : Window
                 await Task.Delay(1500);
                 CheckFixedIcs(source, target, plan);
                 RefreshAdapters();
-                result = new(false, $"Ethernet ICS • {source.Name} → {target.Name} • Gateway {plan.Address}");
+                result = new(result.WasAlreadyActive, $"Ethernet ICS • {source.Name} → {target.Name} • Gateway {plan.Address}");
             }
 
             if (_databaseReady)
@@ -3362,6 +3369,8 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         CleanupForExit();
+        try { CloseWebFirewall(); }
+        catch (Exception ex) { Debug.WriteLine(ex); }
         if (_web != null) _ = _web.DisposeAsync();
         base.OnClosed(e);
     }

@@ -62,7 +62,7 @@ public sealed class InternetConnectionSharingService
         finally { Marshal.FinalReleaseComObject(manager); }
     }
 
-    public StartResult Start(AdapterRow source, AdapterRow target)
+    public StartResult Start(AdapterRow source, AdapterRow target, bool? expectedActive = null)
     {
         ValidatePair(source, target);
         var managerType = Type.GetTypeFromProgID("HNetCfg.HNetShare");
@@ -84,7 +84,10 @@ public sealed class InternetConnectionSharingService
             var targetIsPrivate = targetInfo.SharingEnabled && targetInfo.SharingType == SharingTypePrivate;
             var onlyExpectedPair = active.All(c => SameConnection(c, sourceInfo) || SameConnection(c, targetInfo));
 
-            if (sourceIsPublic && targetIsPrivate && onlyExpectedPair)
+            var matching = active.Count == 2 && sourceIsPublic && targetIsPrivate && onlyExpectedPair;
+            if (expectedActive.HasValue && expectedActive.Value != matching)
+                throw new InvalidOperationException("Windows ICS changed during confirmation. Refresh and retry.");
+            if (matching)
                 return new StartResult(true, $"ICS is already active: {source.Name} → {target.Name}. Existing Windows sharing was left unchanged.");
 
             // EnableSharing(PUBLIC) automatically disables another public share on Windows.
