@@ -268,9 +268,12 @@ internal static class ViewChecks
         Console.WriteLine("ICS gateway exit/reload checks passed");
         choices.Add(wan);
         outputMode.SelectedIndex = 0;
-        if (targets.SelectedItem == lan || ((FrameworkElement)window.FindName("GatewayEditor")).IsVisible ||
-            !((FrameworkElement)window.FindName("WifiHotspotOutputPanel")).IsVisible)
-            throw new InvalidOperationException("Wi-Fi retained the wired target or gateway editor");
+        window.UpdateLayout();
+        var gatewayPanel = (FrameworkElement)window.FindName("GatewayEditor");
+        var wifiPanel = (FrameworkElement)window.FindName("WifiHotspotOutputPanel");
+        if (targets.SelectedItem != wan || gatewayPanel.Visibility != Visibility.Collapsed ||
+            wifiPanel.Visibility != Visibility.Visible || !wifiPanel.IsEnabled || outputMode.SelectedIndex != 0)
+            throw new InvalidOperationException($"Wi-Fi switch: mode={outputMode.SelectedIndex}, target={(targets.SelectedItem as AdapterRow)?.Name}, gateway={gatewayPanel.Visibility}, panel={wifiPanel.Visibility}, enabled={wifiPanel.IsEnabled}");
         ((CheckBox)window.FindName("WifiCompatibility")).IsChecked = true;
         CallRoute("RememberSession", true);
         ReloadRoute();
