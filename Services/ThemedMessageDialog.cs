@@ -26,6 +26,9 @@ public sealed class ThemedMessageDialog : Window
     private ThemedMessageDialog(string message, string caption, MessageBoxButton buttons,
         MessageBoxImage image, MessageBoxResult defaultResult)
     {
+        FlowDirection = UiLanguage.Current.Direction;
+        message = UiLanguage.Display(message);
+        caption = UiLanguage.Display(caption);
         Title = caption;
         Width = 540;
         MinWidth = 480;
@@ -125,11 +128,11 @@ public sealed class ThemedMessageDialog : Window
         });
         headingText.Children.Add(new TextBlock
         {
-            Text = image == MessageBoxImage.Warning || image == MessageBoxImage.Exclamation
+            Text = UiLanguage.Display(image == MessageBoxImage.Warning || image == MessageBoxImage.Exclamation
                 ? "Please review before continuing"
                 : image == MessageBoxImage.Error || image == MessageBoxImage.Hand || image == MessageBoxImage.Stop
                     ? "The operation needs attention"
-                    : "Hotspot Manager",
+                    : "Hotspot Manager"),
             Foreground = Brush(Muted),
             FontSize = 11,
             Margin = new Thickness(0, 3, 0, 0)
@@ -193,7 +196,7 @@ public sealed class ThemedMessageDialog : Window
         var hover = primary ? "AccentBrush" : "EdgeBrush";
         var b = new Button
         {
-            Content = text,
+            Content = UiLanguage.Display(text),
             MinWidth = 94,
             Height = 37,
             Padding = new Thickness(17, 7, 17, 7),

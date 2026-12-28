@@ -92,13 +92,13 @@ public partial class MainWindow : Window
             var topDomain = _database.GetTopDomains(days: 1, limit: 1).FirstOrDefault();
             ReportTopDomainText.Text = topDomain?.Domain ?? "No data yet";
             ReportTopDomainText.ToolTip = topDomain?.Domain ?? "No DNS observations today";
-            ReportTopDomainCountText.Text = topDomain is null ? "No DNS observations today" : $"{topDomain.QueryCount:N0} DNS queries today";
+            ReportTopDomainCountText.Message = topDomain is null ? "No DNS observations today" : $"{topDomain.QueryCount:N0} DNS queries today";
             _lastReportsRefreshUtc = DateTime.UtcNow;
             DrawUsageChart();
         }
         catch (Exception ex)
         {
-            ManagementStatusText.Text = "Could not refresh reports: " + ex.Message;
+            ManagementStatusText.Message = "Could not refresh reports: " + ex.Message;
         }
     }
 
@@ -198,10 +198,10 @@ public partial class MainWindow : Window
         try
         {
             ReportValueFilterCombo.Items.Clear();
-            ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = "All values", Tag = "" });
+            ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = UiLanguage.Display("All values"), Tag = "" });
             foreach (var value in values.Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
-                ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = value, Tag = value });
-            ReportValueFilterLabel.Text = ReportsTabs.SelectedIndex switch { 0 => "Session result", 1 => "Event type", 2 => "Detection method", 3 => "Cycle / alert level", _ => "Type / level" };
+                ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = UiLanguage.Display(value), Tag = value });
+            ReportValueFilterLabel.Message = ReportsTabs.SelectedIndex switch { 0 => "Session result", 1 => "Event type", 2 => "Detection method", 3 => "Cycle / alert level", _ => "Type / level" };
             ReportValueFilterCombo.SelectedIndex = 0;
             if (!selectAll && !string.IsNullOrWhiteSpace(selectedValue))
                 for (int i = 1; i < ReportValueFilterCombo.Items.Count; i++)
@@ -220,12 +220,12 @@ public partial class MainWindow : Window
         var to = ReportToDatePicker?.SelectedDate?.Date;
         if (from.HasValue && to.HasValue && from.Value > to.Value)
         {
-            ReportFilterStatusText.Text = "From date must be on or before To date.";
+            ReportFilterStatusText.Message = "From date must be on or before To date.";
             ReportFilterStatusText.Visibility = Visibility.Visible;
             return;
         }
         ReportFilterStatusText.Visibility = Visibility.Collapsed;
-        ReportFilterStatusText.Text = "";
+        ReportFilterStatusText.Message = "";
 
         _filteredSessionReportRows = _allSessionReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Started, from, to) && SearchMatch(search, r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result) && (ReportsTabs.SelectedIndex != 0 || ValueMatch(0, valueFilter, r.Result))).ToList();
         _filteredEventReportRows = _allEventReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details) && (ReportsTabs.SelectedIndex != 1 || ValueMatch(1, valueFilter, r.EventType))).ToList();
@@ -352,10 +352,10 @@ public partial class MainWindow : Window
     private void ExportReportsCsv_Click(object sender, RoutedEventArgs e)
     {
         if (!_databaseReady) return;
-        var choice = (ReportExportTypeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Connection sessions";
+        var choice = (ReportExportTypeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Connection sessions";
         var dialog = new SaveFileDialog
         {
-            Title = "Export Hotspot Manager report",
+            Title = UiLanguage.Display("Export Hotspot Manager report"),
             Filter = "CSV files (*.csv)|*.csv",
             AddExtension = true,
             DefaultExt = ".csv",

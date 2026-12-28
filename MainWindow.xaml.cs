@@ -157,7 +157,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         LoadUpdatePreferences();
         Title = $"Hotspot Manager v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
-        UpdateCurrentVersionText.Text = $"Installed version: {CurrentAppVersion()}";
+        UpdateCurrentVersionText.Message = $"Installed version: {CurrentAppVersion()}";
         InitializeTrayIcon();
         Closing += MainWindow_Closing;
         SourceInitialized += (_, _) => WindowTitleBarTheme.Apply(this);
@@ -188,13 +188,21 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ManagementStatusText.Text = "Device history database unavailable: " + ex.Message;
+            ManagementStatusText.Message = "Device history database unavailable: " + ex.Message;
             ManagementStatusText.Foreground = ThemeService.Brush("DangerBrush");
         }
         _quotaState.TotalUsedBytes = 0;
         SsidBox.Text = "XLR";
         PasswordBox.Password = "20012001";
         LoadEngineSettings();
+        LanguageSelector.SelectedIndex = _engineSettings.InterfaceLanguage == "ar" ? 1 : 0;
+        ApplyLanguage();
+        LanguageSelector.SelectionChanged += (_, _) =>
+        {
+            _engineSettings.InterfaceLanguage = LanguageSelector.SelectedIndex == 1 ? "ar" : "en";
+            ApplyLanguage();
+            SaveEngineSettings();
+        };
         WebsiteFiltersToggle.IsChecked = _engineSettings.WebsiteFiltersEnabled;
         QuicToggle.IsChecked = _engineSettings.ReduceQuicDiscovery;
         SecureDnsToggle.IsChecked = _engineSettings.LimitEncryptedDns;
@@ -214,7 +222,7 @@ public partial class MainWindow : Window
         UpdateHomeDashboard();
         UpdateQuotaStatus("Start the hotspot to enable per-device live metering.");
         UpdateHomeDashboard();
-        TrafficEngineStatusText.Text = "Packet meter: OFF";
+        TrafficEngineStatusText.Message = "Packet meter: OFF";
         _ = RefreshWebsiteBlockRulesAsync();
     }
 
@@ -275,7 +283,7 @@ public partial class MainWindow : Window
         _availableUpdate = null;
         _downloadedUpdatePath = null;
         CheckForUpdatesButton.IsEnabled = false;
-        UpdateStatusText.Text = "Checking GitHub Releases…";
+        UpdateStatusText.Message = "Checking GitHub Releases…";
         UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
         try
         {
@@ -285,7 +293,7 @@ public partial class MainWindow : Window
                 _availableUpdate = null;
                 DownloadUpdateButton.Visibility = Visibility.Collapsed;
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
-                UpdateStatusText.Text = "You are using the latest available version.";
+                UpdateStatusText.Message = "You are using the latest available version.";
                 UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             }
             else
@@ -294,15 +302,15 @@ public partial class MainWindow : Window
                 if (silent) ShowNotification(NotificationKind.SoftwareUpdate, "Update available", $"Open About to download Hotspot Manager {release.Version}.");
                 DownloadUpdateButton.Visibility = Visibility.Visible;
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
-                UpdateStatusText.Text = $"Version {release.Version} is available.\n{release.Name}\n{release.Notes}";
+                UpdateStatusText.Message = $"Version {release.Version} is available.\n{release.Name}\n{release.Notes}";
                 UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             }
         }
         catch (Exception ex)
         {
-            UpdateStatusText.Text = "Could not check GitHub Releases: " + ex.Message;
+            UpdateStatusText.Message = "Could not check GitHub Releases: " + ex.Message;
             UpdateStatusText.Foreground = ThemeService.Brush("DangerBrush");
-            if (!silent) ThemedMessageDialog.Show(UpdateStatusText.Text, "Update check failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (!silent) ThemedMessageDialog.Show(UpdateStatusText.Message, "Update check failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
@@ -316,23 +324,23 @@ public partial class MainWindow : Window
         if (_availableUpdate == null) return;
         DownloadUpdateButton.IsEnabled = false;
         CheckForUpdatesButton.IsEnabled = false;
-        UpdateStatusText.Text = $"Downloading Hotspot Manager {_availableUpdate.Version}…";
+        UpdateStatusText.Message = $"Downloading Hotspot Manager {_availableUpdate.Version}…";
         UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
         var progress = new Progress<int>(percent =>
-            UpdateStatusText.Text = $"Downloading Hotspot Manager {_availableUpdate.Version}… {percent}%");
+            UpdateStatusText.Message = $"Downloading Hotspot Manager {_availableUpdate.Version}… {percent}%");
         try
         {
             _downloadedUpdatePath = await _updateService.DownloadAndVerifyAsync(_availableUpdate, progress);
             DownloadUpdateButton.Visibility = Visibility.Collapsed;
             InstallUpdateButton.Visibility = Visibility.Visible;
-            UpdateStatusText.Text = $"Download verified successfully (SHA-256). Ready to install version {_availableUpdate.Version}.";
+            UpdateStatusText.Message = $"Download verified successfully (SHA-256). Ready to install version {_availableUpdate.Version}.";
             UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
         }
         catch (Exception ex)
         {
-            UpdateStatusText.Text = "Update download failed: " + ex.Message;
+            UpdateStatusText.Message = "Update download failed: " + ex.Message;
             UpdateStatusText.Foreground = ThemeService.Brush("DangerBrush");
-            ThemedMessageDialog.Show(UpdateStatusText.Text, "Update download failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(UpdateStatusText.Message, "Update download failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -543,6 +551,23 @@ public partial class MainWindow : Window
         _trayIconImage = null;
     }
 
+    private void ApplyLanguage()
+    {
+        UiLanguage.Current.Select(_engineSettings.InterfaceLanguage);
+        FlowDirection = UiLanguage.Current.Direction;
+        if (_trayIcon?.ContextMenuStrip is { } menu)
+        {
+            menu.RightToLeft = UiLanguage.Current.Arabic ? System.Windows.Forms.RightToLeft.Yes : System.Windows.Forms.RightToLeft.No;
+            menu.Items[0].Text = UiLanguage.Display("Open Hotspot Manager");
+            menu.Items[1].Text = UiLanguage.Display("Hide to tray");
+            menu.Items[3].Text = UiLanguage.Display("Exit Hotspot Manager");
+        }
+        foreach (var item in ReportValueFilterCombo.Items.OfType<ComboBoxItem>())
+            item.Content = UiLanguage.Display(item.Tag is string tag && tag.Length > 0 ? tag : "All values");
+        foreach (var grid in new[] { WebsiteBlockRulesGrid, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid })
+            grid.Items.Refresh();
+    }
+
     private void LoadEngineSettings()
     {
         try
@@ -586,21 +611,21 @@ public partial class MainWindow : Window
         var secondary = SecondaryDnsBox.Text.Trim();
         if (!IPAddress.TryParse(primary, out _))
         {
-            DnsStatusText.Text = "Enter a valid primary DNS IP address.";
+            DnsStatusText.Message = "Enter a valid primary DNS IP address.";
             DnsStatusText.Foreground = ThemeService.Brush("DangerBrush");
             PrimaryDnsBox.BorderBrush = ThemeService.Brush("DangerBrush");
             return;
         }
         if (!string.IsNullOrWhiteSpace(secondary) && !IPAddress.TryParse(secondary, out _))
         {
-            DnsStatusText.Text = "Secondary DNS must be a valid IP address or empty.";
+            DnsStatusText.Message = "Secondary DNS must be a valid IP address or empty.";
             DnsStatusText.Foreground = ThemeService.Brush("DangerBrush");
             SecondaryDnsBox.BorderBrush = ThemeService.Brush("DangerBrush");
             return;
         }
         if (_selectedAdapter is null)
         {
-            DnsStatusText.Text = "Select an internet adapter and click 'Use selected source' first.";
+            DnsStatusText.Message = "Select an internet adapter and click 'Use selected source' first.";
             DnsStatusText.Foreground = ThemeService.Brush("DangerBrush");
             return;
         }
@@ -613,7 +638,7 @@ public partial class MainWindow : Window
 
         try
         {
-            DnsStatusText.Text = "Applying DNS to " + _selectedAdapter.Name + "…";
+            DnsStatusText.Message = "Applying DNS to " + _selectedAdapter.Name + "…";
             DnsStatusText.Foreground = ThemeService.Brush("WarningBrush");
             var psi = new ProcessStartInfo
             {
@@ -637,7 +662,7 @@ public partial class MainWindow : Window
             _engineSettings.PrimaryDns = primary;
             _engineSettings.SecondaryDns = secondary;
             SaveEngineSettings();
-            DnsStatusText.Text = "DNS applied to " + _selectedAdapter.Name + ". Windows hotspot clients may use the Windows ICS DNS proxy; verify on a client.";
+            DnsStatusText.Message = "DNS applied to " + _selectedAdapter.Name + ". Windows hotspot clients may use the Windows ICS DNS proxy; verify on a client.";
             DnsStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             if (_databaseReady) _database.RecordEvent(null, "DNS_APPLIED", $"DNS servers {string.Join(", ", dnsServers)} applied to adapter '{_selectedAdapter.Name}'. Client propagation is not guaranteed by this action.");
             PrimaryDnsBox.BorderBrush = ThemeService.Brush("EdgeBrush");
@@ -645,7 +670,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DnsStatusText.Text = "DNS apply failed: " + ex.Message;
+            DnsStatusText.Message = "DNS apply failed: " + ex.Message;
             DnsStatusText.Foreground = ThemeService.Brush("DangerBrush");
         }
     }
@@ -768,7 +793,7 @@ public partial class MainWindow : Window
         if (AdapterSelector.SelectedItem is AdapterRow selected)
         {
             _selectedAdapter = selected;
-            AdapterDetailsText.Text = BuildAdapterDetails(selected);
+            AdapterDetailsText.Message = BuildAdapterDetails(selected);
             AdapterStatusText.Text = selected.Name;
             AdapterStatusText.Foreground = IsUsableInternetSource(selected)
                 ? ThemeService.Brush("SuccessBrush") : ThemeService.Brush("WarningBrush");
@@ -876,7 +901,7 @@ public partial class MainWindow : Window
         }
         catch { }
 
-        return HotspotStatusText?.Text.Contains("Windows Hotspot: ON", StringComparison.OrdinalIgnoreCase) == true;
+        return HotspotStatusText?.Message.Contains("Windows Hotspot: ON", StringComparison.OrdinalIgnoreCase) == true;
     }
 
     private void SelectAdapter_Click(object sender, RoutedEventArgs e)
@@ -896,32 +921,32 @@ public partial class MainWindow : Window
                 try { AdapterSelector.SelectedItem = suggested; }
                 finally { _refreshingAdapters = false; }
                 _selectedAdapter = suggested;
-                AdapterDetailsText.Text = BuildAdapterDetails(suggested);
+                AdapterDetailsText.Message = BuildAdapterDetails(suggested);
                 AdapterStatusText.Text = suggested.Name;
                 AdapterStatusText.Foreground = ThemeService.Brush("SuccessBrush");
                 AdapterWarningText.Visibility = Visibility.Visible;
-                AdapterWarningText.Text = $"'{row.Name}' has no IPv4 default gateway and may be a local/ICS output adapter. Switched to '{suggested.Name}', which has gateway {suggested.DefaultGatewayIPv4}. Click Set as source to confirm.";
-                RoutingStatusText.Text = AdapterWarningText.Text;
+                AdapterWarningText.Message = $"'{row.Name}' has no IPv4 default gateway and may be a local/ICS output adapter. Switched to '{suggested.Name}', which has gateway {suggested.DefaultGatewayIPv4}. Click Set as source to confirm.";
+                RoutingStatusText.Message = AdapterWarningText.Message;
                 UpdateRoutingSummary();
                 UpdateHomeDashboard();
                 return;
             }
             AdapterWarningText.Visibility = Visibility.Visible;
-            AdapterWarningText.Text = $"'{row.Name}' is not a usable Internet source because it is down, has no IPv4 address, or has no IPv4 default gateway. Choose the adapter connected to the router/upstream network.";
-            ThemedMessageDialog.Show(AdapterWarningText.Text, "Adapter is not an Internet source", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AdapterWarningText.Message = $"'{row.Name}' is not a usable Internet source because it is down, has no IPv4 address, or has no IPv4 default gateway. Choose the adapter connected to the router/upstream network.";
+            ThemedMessageDialog.Show(AdapterWarningText.Message, "Adapter is not an Internet source", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         _selectedAdapter = row;
         _sourceSelectionExplicit = true;
         _tetheringManager = null;
         AdapterWarningText.Visibility = Visibility.Collapsed;
-        AdapterWarningText.Text = "Select an internet adapter above, then click 'Set as source'.";
+        AdapterWarningText.Message = "Select an internet adapter above, then click 'Set as source'.";
         AdapterSelector.BorderBrush = ThemeService.Brush("EdgeBrush");
         SelectedAdapterText.Text = row.Name;
-        AdapterDetailsText.Text = BuildAdapterDetails(row);
+        AdapterDetailsText.Message = BuildAdapterDetails(row);
         AdapterStatusText.Text = row.Name;
         AdapterStatusText.Foreground = ThemeService.Brush("SuccessBrush");
-        HotspotStatusText.Text = "Internet source selected";
+        HotspotStatusText.Message = "Internet source selected";
         HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
         UpdateHomeDashboard();
         UpdateRoutingSummary();
@@ -967,7 +992,7 @@ public partial class MainWindow : Window
             var detail = candidate == null
                 ? $"The selected source '{_selectedAdapter.Name}' has no IPv4 default gateway (current IP: {_selectedAdapter.IPv4}). No alternative internet adapter with a gateway was found."
                 : $"The selected source '{_selectedAdapter.Name}' has no IPv4 default gateway (current IP: {_selectedAdapter.IPv4}). Your likely internet source is '{candidate.Name}' ({candidate.IPv4}, gateway {candidate.DefaultGatewayIPv4}). Select it and click Set as source first.";
-            RoutingStatusText.Text = detail;
+            RoutingStatusText.Message = detail;
             ThemedMessageDialog.Show(detail, "Invalid Internet source", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -990,7 +1015,7 @@ public partial class MainWindow : Window
         {
             StartHotspotButton.IsEnabled = false;
             StopHotspotButton.IsEnabled = false;
-            HotspotStatusText.Text = "Starting Windows hotspot…";
+            HotspotStatusText.Message = "Starting Windows hotspot…";
             HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
             _tetheringManager ??= CreateManagerForAdapter(_selectedAdapter);
             var config = _tetheringManager.GetCurrentAccessPointConfiguration();
@@ -1001,7 +1026,7 @@ public partial class MainWindow : Window
 
             if (result.Status != TetheringOperationStatus.Success && result.Status != TetheringOperationStatus.AlreadyOn)
             {
-                HotspotStatusText.Text = $"Failed: {result.Status}";
+                HotspotStatusText.Message = $"Failed: {result.Status}";
                 ThemedMessageDialog.Show($"Windows could not start the hotspot.\nStatus: {result.Status}\n{result.AdditionalErrorMessage}", "Hotspot could not start", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -1015,7 +1040,7 @@ public partial class MainWindow : Window
             SaveQuotaState();
             UpdateQuotaStatus("Windows internet sharing started.");
             if (_databaseReady) _database.RecordEvent(null, "HOTSPOT_STARTED", $"Windows Mobile Hotspot started (SSID: {ssid}).");
-            HotspotStatusText.Text = "Windows Hotspot: ON";
+            HotspotStatusText.Message = "Windows Hotspot: ON";
             HotspotStatusText.Foreground = ThemeService.Brush("SuccessBrush");
 
             try
@@ -1031,14 +1056,14 @@ public partial class MainWindow : Window
                 _trafficMonitor.Start();
                 _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
-                TrafficEngineStatusText.Text = _trafficMonitor.Status;
+                TrafficEngineStatusText.Message = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             }
             catch (Exception meterError)
             {
                 _trafficMonitor?.Dispose();
                 _trafficMonitor = null;
-                TrafficEngineStatusText.Text = "Packet meter: OFF";
+                TrafficEngineStatusText.Message = "Packet meter: OFF";
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
                 await StopHotspotInternalAsync("Stopped because device approval could not be enforced.");
                 ThemedMessageDialog.Show(
@@ -1055,7 +1080,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            HotspotStatusText.Text = "Hotspot error";
+            HotspotStatusText.Message = "Hotspot error";
             ThemedMessageDialog.Show($"Could not start Windows hotspot.\n\n{ex.Message}", "Hotspot error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -1125,11 +1150,11 @@ public partial class MainWindow : Window
             _previousOnlineMacs.Clear();
             _devices.Clear();
             LoadManagementDeviceRows(new List<DiscoveredClient>());
-            DeviceCountText.Text = "0 devices";
+            DeviceCountText.Message = "0 devices";
             UpdateHomeDashboard();
-            TrafficEngineStatusText.Text = "Packet meter: OFF";
+            TrafficEngineStatusText.Message = "Packet meter: OFF";
             TrafficEngineStatusText.Foreground = ThemeService.Brush("MutedBrush");
-            HotspotStatusText.Text = "Windows Hotspot: OFF";
+            HotspotStatusText.Message = "Windows Hotspot: OFF";
             HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
             UpdateQuotaStatus(reason);
         }
@@ -1249,7 +1274,7 @@ public partial class MainWindow : Window
             _hasCompletedInitialDeviceScan = true;
             foreach (var row in connectedRows) UpdateMonthlyRow(row);
             ReconcileRows(_devices, connectedRows);
-            DeviceCountText.Text = $"{_devices.Count} devices";
+            DeviceCountText.Message = $"{_devices.Count} devices";
             UpdateHomeDashboard();
             HotspotStatusText.ToolTip = _devices.Count == 0
                 ? (_ethernetSharingActive
@@ -1265,7 +1290,7 @@ public partial class MainWindow : Window
         {
             // Keep the last successful client snapshot in memory if a temporary Windows query fails.
             HotspotStatusText.ToolTip = $"Could not refresh connected clients: {ex.Message}";
-            ManagementStatusText.Text = $"Refresh failed: {ex.Message}";
+            ManagementStatusText.Message = $"Refresh failed: {ex.Message}";
         }
     }
 
@@ -1329,7 +1354,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             GatewayIpBox.Clear();
-            RoutingStatusText.Text = "Cannot read saved gateway: " + ex.Message;
+            RoutingStatusText.Message = "Cannot read saved gateway: " + ex.Message;
         }
         finally { _loadingGateway = false; }
     }
@@ -1355,14 +1380,14 @@ public partial class MainWindow : Window
         var source = AdapterSelector?.SelectedItem as AdapterRow;
         var target = TargetAdapterSelector?.SelectedItem as AdapterRow;
         var wifi = OutputModeCombo?.SelectedIndex == 0;
-        RoutingSourceSummaryText.Text = source == null ? "Not selected" : $"{source.Name} • {source.Status}";
+        RoutingSourceSummaryText.Message = source == null ? "Not selected" : $"{source.Name} • {source.Status}";
         RoutingSourceAddress.Text = source?.IPv4 ?? "—";
-        RoutingSourceDetail.Text = source?.HasDefaultGateway == true
+        RoutingSourceDetail.Message = source?.HasDefaultGateway == true
             ? $"Gateway: {source.DefaultGatewayIPv4}" : "No default gateway";
-        RoutingTargetSummaryText.Text = wifi ? "Wi-Fi Hotspot" :
+        RoutingTargetSummaryText.Message = wifi ? "Wi-Fi Hotspot" :
             target == null ? "Not selected" : $"{target.Name} • {target.Status}";
-        RoutingTargetAddress.Text = wifi ? "Automatic" : target?.IPv4 ?? "—";
-        RoutingTargetDetail.Text = wifi ? "Managed by Windows" :
+        RoutingTargetAddress.Message = wifi ? "Automatic" : target?.IPv4 ?? "—";
+        RoutingTargetDetail.Message = wifi ? "Managed by Windows" :
             target == null ? "Choose an adapter" :
             _fixedIcsPlan != null ? "Ethernet ICS • Manual client IP" :
             !_ethernetSharingActive && !string.IsNullOrWhiteSpace(GatewayIpBox?.Text) && GatewayIpBox.Text.Trim() != target.IPv4
@@ -1394,7 +1419,7 @@ public partial class MainWindow : Window
                 finally { _suppressTargetModeSync = false; }
             }
         }
-        RoutingStatusText.Text = OutputModeCombo.SelectedIndex switch
+        RoutingStatusText.Message = OutputModeCombo.SelectedIndex switch
         {
             0 => _ethernetSharingActive
                 ? "Stop Ethernet Sharing before starting Wi-Fi Hotspot."
@@ -1466,13 +1491,13 @@ public partial class MainWindow : Window
 
         if (_ethernetSharingActive)
         {
-            EthernetSharingStatusText.Text = _fixedIcsPlan != null ? $"Ethernet ICS • Gateway: {_fixedIcsPlan.Address} • Check client Internet access"
+            EthernetSharingStatusText.Message = _fixedIcsPlan != null ? $"Ethernet ICS • Gateway: {_fixedIcsPlan.Address} • Check client Internet access"
                 : $"ETHERNET SHARING: ON • {FindAdapterById(_icsSourceAdapterId)?.Name ?? "source"} → {FindAdapterById(_icsTargetAdapterId)?.Name ?? "target"}";
             EthernetSharingStatusText.Foreground = ThemeService.Brush("SuccessBrush");
         }
         else if (wiredModeSelected)
         {
-            EthernetSharingStatusText.Text = wifiHotspotActive
+            EthernetSharingStatusText.Message = wifiHotspotActive
                 ? "Stop Windows Wi-Fi Hotspot before starting Ethernet sharing."
                 : !string.IsNullOrWhiteSpace(GatewayIpBox.Text) && selectedTargetForRoute != null
                     ? !string.IsNullOrWhiteSpace(GatewayIpBox.Text) && GatewayIpBox.Text.Trim() != selectedTargetForRoute.IPv4
@@ -1485,7 +1510,7 @@ public partial class MainWindow : Window
         }
 
         if (TargetModeHintText != null)
-            TargetModeHintText.Text = targetIsEthernet
+            TargetModeHintText.Message = targetIsEthernet
                 ? !string.IsNullOrWhiteSpace(GatewayIpBox.Text)
                     ? "ICS uses Gateway IPv4. Set client addresses and DNS manually. Apply selection saves this address."
                     : "Windows chooses the ICS address automatically. Enter Gateway IPv4 to specify one."
@@ -1496,9 +1521,9 @@ public partial class MainWindow : Window
                         : "Select the appropriate output mode for the target adapter.";
 
         if (wiredModeSelected && !targetIsEthernet && !_ethernetSharingActive)
-            EthernetSharingStatusText.Text = "Choose an Ethernet target before starting Ethernet sharing.";
+            EthernetSharingStatusText.Message = "Choose an Ethernet target before starting Ethernet sharing.";
         if (wifiModeSelected && targetIsEthernet && !wifiHotspotActive && !_ethernetSharingActive)
-            RoutingStatusText.Text = "Ethernet target selected. Choose a Wi-Fi adapter or switch to Ethernet Sharing.";
+            RoutingStatusText.Message = "Ethernet target selected. Choose a Wi-Fi adapter or switch to Ethernet Sharing.";
     }
 
     private async void StartEthernetSharing_Click(object sender, RoutedEventArgs e) =>
@@ -1571,7 +1596,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            RoutingStatusText.Text = ex.Message;
+            RoutingStatusText.Message = ex.Message;
             ThemedMessageDialog.Show(ex.Message, "Check Ethernet ICS", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -1584,7 +1609,7 @@ public partial class MainWindow : Window
 
         _sourceSelectionExplicit = true;
         StartEthernetSharingButton.IsEnabled = false;
-        RoutingStatusText.Text = $"Starting ICS: {source.Name} → {target.Name}…";
+        RoutingStatusText.Message = $"Starting ICS: {source.Name} → {target.Name}…";
         try
         {
             SaveGateway(target, requestedAddress);
@@ -1602,7 +1627,7 @@ public partial class MainWindow : Window
             _tetheringManager = null;
             if (plan != null)
             {
-                RoutingStatusText.Text = $"Waiting for ICS before restoring {plan!.Address}…";
+                RoutingStatusText.Message = $"Waiting for ICS before restoring {plan!.Address}…";
                 await Task.Delay(2000);
                 if (!_icsSharingService.IsPairEnabled(source, target))
                     throw new InvalidOperationException("Windows did not activate the selected ICS pair.");
@@ -1616,7 +1641,7 @@ public partial class MainWindow : Window
             if (_databaseReady)
                 _database.RecordEvent(null, result.WasAlreadyActive ? "ETHERNET_SHARING_ATTACHED" : "ETHERNET_SHARING_STARTED", result.Message);
 
-            RoutingStatusText.Text = $"Waiting for Windows and Npcap on {target.Name}…";
+            RoutingStatusText.Message = $"Waiting for Windows and Npcap on {target.Name}…";
             _quotaState.HotspotSessionKey = Guid.NewGuid().ToString("N");
             EnsureDeviceQuotaPeriods(saveWhenChanged: true);
             _quotaState.TotalUsedBytes = 0;
@@ -1639,9 +1664,9 @@ public partial class MainWindow : Window
                 RefreshAdapters();
                 _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterSampleUtc = DateTime.UtcNow;
-                TrafficEngineStatusText.Text = _trafficMonitor.Status;
+                TrafficEngineStatusText.Message = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
-                HotspotStatusText.Text = "Ethernet Sharing: ON";
+                HotspotStatusText.Message = "Ethernet Sharing: ON";
                 HotspotStatusText.Foreground = ThemeService.Brush("SuccessBrush");
                 RefreshDevices_Click(this, new RoutedEventArgs());
                 SyncMonitorClientsAndPolicies();
@@ -1658,8 +1683,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            RoutingStatusText.Text = result.Message;
-            EthernetSharingStatusText.Text = result.Message;
+            RoutingStatusText.Message = result.Message;
+            EthernetSharingStatusText.Message = result.Message;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             UpdateRoutingModeControls();
             UpdateRoutingSummary();
@@ -1674,8 +1699,8 @@ public partial class MainWindow : Window
                 _trafficMonitor?.Dispose();
                 _trafficMonitor = null;
             }
-            RoutingStatusText.Text = "Ethernet sharing failed: " + ex.Message;
-            EthernetSharingStatusText.Text = RoutingStatusText.Text;
+            RoutingStatusText.Message = "Ethernet sharing failed: " + ex.Message;
+            EthernetSharingStatusText.Message = RoutingStatusText.Message;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
             ThemedMessageDialog.Show("Could not start sharing.\n\n" + ex.Message, "Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -1765,19 +1790,19 @@ public partial class MainWindow : Window
             _lastDiscoveredClients.Clear();
             _devices.Clear();
             LoadManagementDeviceRows(new List<DiscoveredClient>());
-            HotspotStatusText.Text = "Ethernet Sharing: OFF";
+            HotspotStatusText.Message = "Ethernet Sharing: OFF";
             HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
-            TrafficEngineStatusText.Text = "Packet meter: OFF";
+            TrafficEngineStatusText.Message = "Packet meter: OFF";
             TrafficEngineStatusText.Foreground = ThemeService.Brush("MutedBrush");
             if (_databaseReady)
             {
                 _database.CloseAllOpenSessions(reason);
                 _database.RecordEvent(null, "ETHERNET_SHARING_STOPPED", reason + " " + result);
             }
-            RoutingStatusText.Text = result;
-            EthernetSharingStatusText.Text = result;
+            RoutingStatusText.Message = result;
+            EthernetSharingStatusText.Message = result;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("WarningBrush");
-            DeviceCountText.Text = "0 devices";
+            DeviceCountText.Message = "0 devices";
             await Task.Delay(600);
             RefreshAdapters();
             UpdateQuotaStatus(reason);
@@ -1787,8 +1812,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            RoutingStatusText.Text = "Could not stop Ethernet sharing: " + ex.Message;
-            EthernetSharingStatusText.Text = RoutingStatusText.Text;
+            RoutingStatusText.Message = "Could not stop Ethernet sharing: " + ex.Message;
+            EthernetSharingStatusText.Message = RoutingStatusText.Message;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
             ThemedMessageDialog.Show("Windows could not stop sharing. Its current state may still be active.\n\n" + ex.Message, "Stop Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -1802,7 +1827,7 @@ public partial class MainWindow : Window
     {
         if (_ethernetSharingActive)
         {
-            RoutingStatusText.Text = "Stop Ethernet sharing before changing the source, target, or output mode.";
+            RoutingStatusText.Message = "Stop Ethernet sharing before changing the source, target, or output mode.";
             return;
         }
         var source = AdapterSelector.SelectedItem as AdapterRow;
@@ -1810,23 +1835,23 @@ public partial class MainWindow : Window
         var needsTarget = OutputModeCombo.SelectedIndex != 0;
         if (source == null || (needsTarget && target == null))
         {
-            RoutingStatusText.Text = needsTarget ? "Select both a source and target adapter." : "Select an internet source adapter.";
+            RoutingStatusText.Message = needsTarget ? "Select both a source and target adapter." : "Select an internet source adapter.";
             return;
         }
         if (needsTarget && target != null && source.Id.Equals(target.Id, StringComparison.OrdinalIgnoreCase))
         {
-            RoutingStatusText.Text = "Source and target cannot be the same adapter. Choose a different target.";
+            RoutingStatusText.Message = "Source and target cannot be the same adapter. Choose a different target.";
             return;
         }
         if (OutputModeCombo.SelectedIndex > 0 && !IsEthernetAdapter(target))
         {
-            RoutingStatusText.Text = "Wired sharing requires an Ethernet/USB-Ethernet target.";
+            RoutingStatusText.Message = "Wired sharing requires an Ethernet/USB-Ethernet target.";
             return;
         }
         if (OutputModeCombo.SelectedIndex == 0)
         {
             SelectAdapter_Click(sender, e);
-            RoutingStatusText.Text = $"Internet source set to {source.Name}.";
+            RoutingStatusText.Message = $"Internet source set to {source.Name}.";
         }
         else
         {
@@ -1836,14 +1861,14 @@ public partial class MainWindow : Window
                 {
                     var plan = EthernetAddressService.Plan(source, target!, GatewayIpBox.Text);
                     SaveGateway(target!, plan.Address.ToString());
-                    RoutingStatusText.Text = $"Saved {plan.Address}/{plan.Prefix} for {target!.Name}. Start sharing to apply.";
+                    RoutingStatusText.Message = $"Saved {plan.Address}/{plan.Prefix} for {target!.Name}. Start sharing to apply.";
                 }
-                catch (Exception ex) { RoutingStatusText.Text = ex.Message; }
+                catch (Exception ex) { RoutingStatusText.Message = ex.Message; }
                 return;
             }
             try { SaveGateway(target!, ""); }
-            catch (Exception ex) { RoutingStatusText.Text = ex.Message; return; }
-            RoutingStatusText.Text = "Saved automatic Windows ICS addressing.";
+            catch (Exception ex) { RoutingStatusText.Message = ex.Message; return; }
+            RoutingStatusText.Message = "Saved automatic Windows ICS addressing.";
         }
         UpdateRoutingSummary();
         UpdateHomeDashboard();
@@ -1919,7 +1944,7 @@ public partial class MainWindow : Window
               device.UserAlias.Contains(search, StringComparison.OrdinalIgnoreCase)))
             return false;
 
-        var filter = (DeviceFilterComboBox?.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "All devices";
+        var filter = (DeviceFilterComboBox?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All devices";
         return filter switch
         {
             "Connected" => device.IsOnline,
@@ -1975,14 +2000,14 @@ public partial class MainWindow : Window
     {
         if (ManagementDeviceCountText == null) return;
         var connected = _allDevices.Count(d => d.IsOnline);
-        ManagementDeviceCountText.Text = $"{_allDevices.Count} devices • {connected} connected";
+        ManagementDeviceCountText.Message = $"{_allDevices.Count} devices • {connected} connected";
     }
 
     private void UpdateSelectedDetails()
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device) return;
         var snapshot = _trafficEngine.GetDevice(device.MacAddress);
-        ManagementDetailsText.Text =
+        ManagementDetailsText.Message =
             $"{device.DeviceType} • {device.StatusText} • MAC {device.MacAddress} • First seen: {device.FirstSeenText} • Last seen: {device.LastSeenText} • Connections: {device.ConnectionCount} • Download total: {device.DownloadTotalText} • Upload total: {device.UploadTotalText} • Quota cycle: {GetDeviceQuotaPeriod(device.MacAddress)} ({FormatUsage(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(device.MacAddress))} used) • Policy: {(snapshot?.QuotaExceeded == true ? "QUOTA EXCEEDED" : device.InternetEnabled ? "INTERNET ON" : "INTERNET OFF")}";
     }
 
@@ -1991,7 +2016,7 @@ public partial class MainWindow : Window
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device)
         {
-            ManagementDetailsText.Text = "Select a device to view its first/last seen dates, connection count, and usage details.";
+            ManagementDetailsText.Message = "Select a device to view its first/last seen dates, connection count, and usage details.";
             if (ResetDeviceSessionButton != null) ResetDeviceSessionButton.IsEnabled = false;
             return;
         }
@@ -2027,7 +2052,7 @@ public partial class MainWindow : Window
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device)
         {
-            ManagementStatusText.Text = "Select a device in the Devices table first.";
+            ManagementStatusText.Message = "Select a device in the Devices table first.";
             return;
         }
 
@@ -2067,9 +2092,9 @@ public partial class MainWindow : Window
             for (var i = _allDevices.Count - 1; i >= 0; i--)
                 if (_allDevices[i].MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase)) _allDevices.RemoveAt(i);
 
-            ManagementDetailsText.Text = "Select a device to view its details.";
+            ManagementDetailsText.Message = "Select a device to view its details.";
             ResetDeviceSessionButton.IsEnabled = false;
-            ManagementStatusText.Text = currentlyConnected
+            ManagementStatusText.Message = currentlyConnected
                 ? "Saved record deleted. Because the device is still connected, it may return as a fresh record on the next scan."
                 : "Device record and saved per-device data deleted.";
             UpdateManagementSummary();
@@ -2077,7 +2102,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ManagementStatusText.Text = "Could not delete device: " + ex.Message;
+            ManagementStatusText.Message = "Could not delete device: " + ex.Message;
             ThemedMessageDialog.Show("The device record could not be fully deleted.\n\n" + ex.Message,
                 "Delete failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -2121,9 +2146,9 @@ public partial class MainWindow : Window
 
             _allDevices.Clear();
             // Keep the live Hotspot tab intact; active clients can be rediscovered and saved as new records.
-            ManagementDetailsText.Text = "Device history cleared. Connected devices may be added again as fresh records.";
+            ManagementDetailsText.Message = "Device history cleared. Connected devices may be added again as fresh records.";
             ResetDeviceSessionButton.IsEnabled = false;
-            ManagementStatusText.Text = connectedCount > 0
+            ManagementStatusText.Message = connectedCount > 0
                 ? "All saved device records cleared. Connected clients may return on the next scan."
                 : "All saved device records, per-device quotas, and per-device metering history cleared.";
             UpdateManagementSummary();
@@ -2132,7 +2157,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ManagementStatusText.Text = "Could not clear device records: " + ex.Message;
+            ManagementStatusText.Message = "Could not clear device records: " + ex.Message;
             ThemedMessageDialog.Show("Device records could not be fully cleared.\n\n" + ex.Message,
                 "Clear all failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -2142,7 +2167,7 @@ public partial class MainWindow : Window
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device)
         {
-            ManagementStatusText.Text = "Select a device first.";
+            ManagementStatusText.Message = "Select a device first.";
             return;
         }
         var dialog = new RenameDeviceWindow(device.MacAddress, device.UserAlias) { Owner = this };
@@ -2153,11 +2178,11 @@ public partial class MainWindow : Window
             _database.RecordEvent(device.MacAddress, "DEVICE_RENAMED", $"Device alias set to '{dialog.DeviceName}'.");
             LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
             RefreshDevices_Click(this, new RoutedEventArgs());
-            ManagementStatusText.Text = $"Saved device name for {device.MacAddress}.";
+            ManagementStatusText.Message = $"Saved device name for {device.MacAddress}.";
         }
         catch (Exception ex)
         {
-            ManagementStatusText.Text = "Could not save device name: " + ex.Message;
+            ManagementStatusText.Message = "Could not save device name: " + ex.Message;
         }
     }
 
@@ -2372,16 +2397,16 @@ public partial class MainWindow : Window
         AdapterStatusText.Foreground = IsUsableInternetSource(row)
             ? ThemeService.Brush("SuccessBrush") : ThemeService.Brush("WarningBrush");
         AdaptersGrid.SelectedItem = row;
-        AdapterDetailsText.Text = BuildAdapterDetails(row);
+        AdapterDetailsText.Message = BuildAdapterDetails(row);
         if (!IsUsableInternetSource(row))
         {
             AdapterWarningText.Visibility = Visibility.Visible;
-            AdapterWarningText.Text = $"This adapter has no IPv4 default gateway (Gateway: {(row.HasDefaultGateway ? row.DefaultGatewayIPv4 : "none")}). For internet sharing, select the adapter connected to your router/upstream network.";
+            AdapterWarningText.Message = $"This adapter has no IPv4 default gateway (Gateway: {(row.HasDefaultGateway ? row.DefaultGatewayIPv4 : "none")}). For internet sharing, select the adapter connected to your router/upstream network.";
         }
         else
         {
             AdapterWarningText.Visibility = Visibility.Collapsed;
-            AdapterWarningText.Text = "Select an internet adapter above, then click 'Set as source'.";
+            AdapterWarningText.Message = "Select an internet adapter above, then click 'Set as source'.";
         }
         UpdateRoutingSummary();
         UpdateHomeDashboard();
@@ -2445,14 +2470,14 @@ public partial class MainWindow : Window
         _tetheringManager = null;
         if (source != null)
         {
-            AdapterDetailsText.Text = BuildAdapterDetails(source);
+            AdapterDetailsText.Message = BuildAdapterDetails(source);
             AdapterStatusText.Text = source.Name;
             AdapterStatusText.Foreground = IsUsableInternetSource(source)
                 ? ThemeService.Brush("SuccessBrush") : ThemeService.Brush("WarningBrush");
         }
-        HotspotStatusText.Text = "Ready — hotspot is off";
+        HotspotStatusText.Message = "Ready — hotspot is off";
         HotspotStatusText.Foreground = ThemeService.Brush("WarningBrush");
-        RoutingStatusText.Text = "Routing selections reset to Wi-Fi Hotspot. Existing adapter DNS configuration was left unchanged.";
+        RoutingStatusText.Message = "Routing selections reset to Wi-Fi Hotspot. Existing adapter DNS configuration was left unchanged.";
         UpdateRoutingModeControls();
         UpdateRoutingSummary();
         UpdateHomeDashboard();
@@ -2466,10 +2491,10 @@ public partial class MainWindow : Window
         if (!decimal.TryParse(TotalQuotaBox.Text, System.Globalization.NumberStyles.Number,
                 System.Globalization.CultureInfo.CurrentCulture, out var value) || value <= 0 || value > 100000000)
         {
-            QuotaStatusText.Text = "Enter a valid total quota greater than zero.";
+            QuotaStatusText.Message = "Enter a valid total quota greater than zero.";
             return;
         }
-        var unit = (TotalQuotaUnitCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "GB";
+        var unit = (TotalQuotaUnitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "GB";
         _quotaState.TotalQuotaGb = QuotaToBytes(value, unit) / (1024m * 1024m * 1024m);
         _quotaStopRequested = false;
         _trafficEngine.SetTotalQuota((long)QuotaToBytes(value, unit), true);
@@ -2486,8 +2511,8 @@ public partial class MainWindow : Window
         if (device == null)
         {
             var message = "Select a device first. Connected and previously connected devices can both be managed from the Devices tab.";
-            QuotaStatusText.Text = message;
-            ManagementStatusText.Text = message;
+            QuotaStatusText.Message = message;
+            ManagementStatusText.Message = message;
             return;
         }
         var valueText = managementSelected ? ManagementDeviceQuotaBox.Text : DeviceQuotaBox.Text;
@@ -2495,12 +2520,12 @@ public partial class MainWindow : Window
                 System.Globalization.CultureInfo.CurrentCulture, out var value) || value <= 0 || value > 100000000)
         {
             var message = "Enter a valid device quota greater than zero.";
-            QuotaStatusText.Text = message;
-            ManagementStatusText.Text = message;
+            QuotaStatusText.Message = message;
+            ManagementStatusText.Message = message;
             return;
         }
         var unitCombo = managementSelected ? ManagementDeviceQuotaUnitCombo : DeviceQuotaUnitCombo;
-        var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "MB";
+        var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "MB";
         var selectedPeriod = managementSelected ? GetSelectedManagementQuotaPeriod() : GetDeviceQuotaPeriod(device.MacAddress);
         CollectTrafficSamples();
         EnsureDeviceQuotaPeriods();
@@ -2524,8 +2549,8 @@ public partial class MainWindow : Window
         UpdateDeviceRowsFromEngine();
         var status = $"Quota {value:0.###} {unit} saved for {device.DeviceType} ({selectedPeriod}). {FormatUsage(used)} already used." +
             (used >= (long)QuotaToBytes(value, unit) ? " Quota reached. Internet is OFF." : "");
-        QuotaStatusText.Text = status;
-        ManagementStatusText.Text = status;
+        QuotaStatusText.Message = status;
+        ManagementStatusText.Message = status;
         if (managementSelected) LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
     }
 
@@ -2577,7 +2602,7 @@ public partial class MainWindow : Window
     }
 
     private string GetSelectedManagementQuotaPeriod() =>
-        (ManagementQuotaPeriodCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Session";
+        (ManagementQuotaPeriodCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Session";
 
     private string GetDeviceQuotaPeriod(string mac)
     {
@@ -2631,7 +2656,7 @@ public partial class MainWindow : Window
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device)
         {
-            ManagementStatusText.Text = "Select a device first.";
+            ManagementStatusText.Message = "Select a device first.";
             return;
         }
 
@@ -2663,8 +2688,8 @@ public partial class MainWindow : Window
         if (_databaseReady) _database.RecordEvent(device.MacAddress, "DEVICE_SESSION_RESET", $"Session reset by user. Quota cycle: {period}.");
         SyncMonitorClientsAndPolicies();
         UpdateDeviceRowsFromEngine();
-        ManagementStatusText.Text = $"Session reset for {device.DeviceType}. Calendar usage is unchanged.";
-        QuotaStatusText.Text = ManagementStatusText.Text;
+        ManagementStatusText.Message = $"Session reset for {device.DeviceType}. Calendar usage is unchanged.";
+        QuotaStatusText.Message = ManagementStatusText.Message;
         LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
         AllDevicesGrid.SelectedItem = _allDevices.FirstOrDefault(d => d.MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase));
     }
@@ -2673,14 +2698,14 @@ public partial class MainWindow : Window
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device)
         {
-            ManagementStatusText.Text = "Select a device in the Devices tab first.";
+            ManagementStatusText.Message = "Select a device in the Devices tab first.";
             return;
         }
 
         if (!NetworkPolicy.TryRate(ManagementDownloadLimitBox.Text, out var download) ||
             !NetworkPolicy.TryRate(ManagementUploadLimitBox.Text, out var upload))
         {
-            ManagementStatusText.Text = "Enter 0.01–10000 Mbps or 0 for unlimited.";
+            ManagementStatusText.Message = "Enter 0.01–10000 Mbps or 0 for unlimited.";
             return;
         }
 
@@ -2693,13 +2718,13 @@ public partial class MainWindow : Window
             UpdateDeviceRowsFromEngine();
             var downloadText = download == 0 ? "Unlimited" : $"{download:0.##} Mbps";
             var uploadText = upload == 0 ? "Unlimited" : $"{upload:0.##} Mbps";
-            ManagementStatusText.Text = $"Bandwidth saved for {device.DeviceType}: download {downloadText}, upload {uploadText}." +
+            ManagementStatusText.Message = $"Bandwidth saved for {device.DeviceType}: download {downloadText}, upload {uploadText}." +
                 (_trafficMonitor?.EnforcementError is string failure ? " Filter error: " + failure :
                 _trafficMonitor?.IsRunning == true && device.IsOnline ? " Monitor active." : " Pending connection and monitoring.");
         }
         catch (Exception ex)
         {
-            ManagementStatusText.Text = "Could not set device bandwidth: " + ex.Message;
+            ManagementStatusText.Message = "Could not set device bandwidth: " + ex.Message;
         }
     }
 
@@ -2713,8 +2738,8 @@ public partial class MainWindow : Window
             toggle.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateTarget();
             UpdateDeviceRowsFromEngine();
             var quotaMessage = $"{device.MacAddress} has reached its quota. Increase the quota before enabling its internet.";
-            QuotaStatusText.Text = quotaMessage;
-            ManagementStatusText.Text = quotaMessage;
+            QuotaStatusText.Message = quotaMessage;
+            ManagementStatusText.Message = quotaMessage;
             return;
         }
         var enabled = toggle.IsChecked == true;
@@ -2727,8 +2752,8 @@ public partial class MainWindow : Window
             : enabled
                 ? $"MAC access allowed for {device.DeviceType} ({device.MacAddress})."
                 : $"WFP accepted the block request for {device.MacAddress}; verify Internet access is actually stopped. Wi-Fi association should remain unchanged.";
-        QuotaStatusText.Text = toggleStatus;
-        ManagementStatusText.Text = toggleStatus;
+        QuotaStatusText.Message = toggleStatus;
+        ManagementStatusText.Message = toggleStatus;
         UpdateDeviceRowsFromEngine();
     }
 
@@ -2825,7 +2850,7 @@ public partial class MainWindow : Window
         UpdateMonthlyUsageFooter();
         UpdateDeviceRowsFromEngine();
         UpdateHomeDashboard();
-        ManagementStatusText.Text = QuotaStatusText.Text = _trafficMonitor?.EnforcementError is string error
+        ManagementStatusText.Message = QuotaStatusText.Message = _trafficMonitor?.EnforcementError is string error
             ? $"Monthly usage reset. Filter error: {error}"
             : "Monthly usage reset for all devices. Monthly allowances renewed.";
         if (_databaseReady) _database.RecordEvent(null, "MONTHLY_USAGE_RESET", "Monthly summary, device usage and monthly allowances reset.");
@@ -2841,13 +2866,13 @@ public partial class MainWindow : Window
         CollectTrafficSamples();
         _trafficEngine.ResetLifetimeTotals();
         UpdateDeviceRowsFromEngine();
-        ManagementStatusText.Text = QuotaStatusText.Text = "Device totals reset. Usage toward quotas is unchanged.";
+        ManagementStatusText.Message = QuotaStatusText.Message = "Device totals reset. Usage toward quotas is unchanged.";
         if (_databaseReady) _database.RecordEvent(null, "DEVICE_TOTALS_RESET", "Cumulative download and upload counters reset for all devices.");
     }
 
     private void UpdateMonthlyUsageFooter()
     {
-        LifetimeUsageFooter.Text = $"Monthly usage · {FormatUsage(_quotaState.MonthlyUsedBytes)}";
+        LifetimeUsageFooter.Message = $"Monthly usage · {FormatUsage(_quotaState.MonthlyUsedBytes)}";
     }
 
     private void SaveQuotaState(bool strict = false)
@@ -2859,7 +2884,7 @@ public partial class MainWindow : Window
             File.WriteAllText(temp, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(temp, _quotaStatePath, overwrite: true);
         }
-        catch (Exception ex) { if (strict) throw; QuotaStatusText.Text = $"Could not save quota settings: {ex.Message}"; }
+        catch (Exception ex) { if (strict) throw; QuotaStatusText.Message = $"Could not save quota settings: {ex.Message}"; }
     }
 
     private void CheckDeviceQuotaWarnings()
@@ -2921,8 +2946,11 @@ public partial class MainWindow : Window
         if (_exitCleanupCompleted || !_engineSettings.AllowsNotification(kind)) return;
         try
         {
+            title = UiLanguage.Display(title);
+            message = UiLanguage.Display(message);
             var toast = new Window
             {
+                FlowDirection = UiLanguage.Current.Direction,
                 Title = title,
                 Width = 370,
                 Height = 126,
@@ -3000,7 +3028,7 @@ public partial class MainWindow : Window
         catch
         {
             // Notifications must not interfere with packet metering or quota enforcement.
-            ManagementStatusText.Text = title + ": " + message;
+            ManagementStatusText.Message = title + ": " + message;
             ManagementStatusText.Foreground = ThemeService.Brush("WarningBrush");
         }
     }
@@ -3032,7 +3060,7 @@ public partial class MainWindow : Window
                 _ = RunRouteChangeAsync(async () =>
                 {
                     await StopEthernetSharingInternalAsync(ex.Message);
-                    if (!_ethernetSharingActive) RoutingStatusText.Text = "ICS stopped. " + ex.Message;
+                    if (!_ethernetSharingActive) RoutingStatusText.Message = "ICS stopped. " + ex.Message;
                 });
                 return;
             }
@@ -3051,7 +3079,7 @@ public partial class MainWindow : Window
             if (_trafficMonitor?.IsRunning != true)
             {
                 var stoppedStatus = _trafficMonitor?.Status ?? "Packet meter: OFF";
-                TrafficEngineStatusText.Text = stoppedStatus;
+                TrafficEngineStatusText.Message = stoppedStatus;
                 TrafficEngineStatusText.Foreground = _trafficMonitor?.FailureMessage is null
                     ? ThemeService.Brush("MutedBrush")
                     : ThemeService.Brush("DangerBrush");
@@ -3069,7 +3097,7 @@ public partial class MainWindow : Window
             SyncMonitorClientsAndPolicies();
             if (_trafficMonitor != null)
             {
-                TrafficEngineStatusText.Text = _trafficMonitor.Status;
+                TrafficEngineStatusText.Message = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = _trafficMonitor.EnforcementError is null
                     ? ThemeService.Brush("SuccessBrush")
                     : ThemeService.Brush("DangerBrush");
@@ -3081,7 +3109,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            TrafficEngineStatusText.Text = $"Packet meter error: {ex.Message}";
+            TrafficEngineStatusText.Message = $"Packet meter error: {ex.Message}";
             TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
         }
         finally
@@ -3112,7 +3140,7 @@ public partial class MainWindow : Window
             if (_databaseReady && (downDelta > 0 || upDelta > 0))
             {
                 try { _database.AddSessionTraffic(sample.DeviceKey, downDelta, upDelta); }
-                catch (Microsoft.Data.Sqlite.SqliteException ex) { ManagementStatusText.Text = $"Session update failed: {ex.Message}"; }
+                catch (Microsoft.Data.Sqlite.SqliteException ex) { ManagementStatusText.Message = $"Session update failed: {ex.Message}"; }
                 var prior = _reportUsageBuffer.GetValueOrDefault(sample.DeviceKey);
                 _reportUsageBuffer[sample.DeviceKey] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta));
             }
@@ -3173,7 +3201,7 @@ public partial class MainWindow : Window
                 _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc);
                 // The reports timer refreshes the grid in batches during DNS bursts.
             }
-            catch (Exception ex) { ManagementStatusText.Text = "Could not record DNS domain: " + ex.Message; }
+            catch (Exception ex) { ManagementStatusText.Message = "Could not record DNS domain: " + ex.Message; }
         }));
     }
 
@@ -3199,7 +3227,7 @@ public partial class MainWindow : Window
             CollectTrafficSamples();
             if (_trafficEngine.GetDevice(e.MacAddress)?.QuotaExceeded != true) return;
             UpdateDeviceRowsFromEngine();
-            QuotaStatusText.Text = _trafficMonitor?.EnforcementError is null
+            QuotaStatusText.Message = _trafficMonitor?.EnforcementError is null
                 ? $"Device quota reached: {e.MacAddress}. WFP accepted a block request; verify Internet access is stopped."
                 : $"Device quota reached: {e.MacAddress}, but the block filter failed: {_trafficMonitor.EnforcementError}";
             if (_databaseReady)
@@ -3207,8 +3235,8 @@ public partial class MainWindow : Window
                 var used = _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(e.MacAddress);
                 var limit = _quotaState.DeviceQuotas.TryGetValue(e.MacAddress, out var q) ? (long)QuotaToBytes(q, _quotaState.DeviceQuotaUnits.GetValueOrDefault(e.MacAddress, "MB")) : 0;
                 var period = GetDeviceQuotaPeriod(e.MacAddress);
-                _database.RecordQuotaAlert(e.MacAddress, period, 100, used, limit, QuotaStatusText.Text);
-                _database.RecordEvent(e.MacAddress, "QUOTA_EXCEEDED", QuotaStatusText.Text);
+                _database.RecordQuotaAlert(e.MacAddress, period, 100, used, limit, QuotaStatusText.Message);
+                _database.RecordEvent(e.MacAddress, "QUOTA_EXCEEDED", QuotaStatusText.Message);
             }
         }));
     }
@@ -3254,7 +3282,7 @@ public partial class MainWindow : Window
         var outputLabel = _ethernetSharingActive ? "Ethernet sharing session" : "hotspot session";
         var text = $"{FormatUsage(usedBytes)} / {FormatUsage(limitBytes)} used this {outputLabel}";
         if (!string.IsNullOrWhiteSpace(prefix)) text = prefix + "  •  " + text;
-        QuotaStatusText.Text = text;
+        QuotaStatusText.Message = text;
         UpdateMonthlyUsageFooter();
     }
 

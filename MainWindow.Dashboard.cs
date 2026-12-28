@@ -40,18 +40,18 @@ public partial class MainWindow : Window
         var connected = _devices.Count(d => d.IsOnline);
         HomeConnectedCountText.Text = connected.ToString();
         HomeMonthlyUsageText.Text = FormatUsage(Math.Max(0, _quotaState.MonthlyUsedBytes));
-        HomeSourceText.Text = (AdapterSelector?.SelectedItem as AdapterRow)?.Name ?? _selectedAdapter?.Name ?? "Not selected";
+        HomeSourceText.Message = (AdapterSelector?.SelectedItem as AdapterRow)?.Name ?? _selectedAdapter?.Name ?? "Not selected";
         var target = TargetAdapterSelector?.SelectedItem as AdapterRow;
-        HomeTargetText.Text = target == null ? "Not selected" : $"{target.Name} • {target.NetworkType} • {target.Status} • {target.IPv4}";
-        HomeHotspotStatusText.Text = HotspotStatusText?.Text ?? "Status unknown";
-        HomeTrafficStatusText.Text = TrafficEngineStatusText?.Text ?? "Not started";
-        HomeRoutingStatusText.Text = OutputModeCombo?.SelectedIndex switch
+        HomeTargetText.Message = target == null ? "Not selected" : $"{target.Name} • {target.NetworkType} • {target.Status} • {target.IPv4}";
+        HomeHotspotStatusText.Message = HotspotStatusText?.Message ?? "Status unknown";
+        HomeTrafficStatusText.Message = TrafficEngineStatusText?.Message ?? "Not started";
+        HomeRoutingStatusText.Message = OutputModeCombo?.SelectedIndex switch
         {
             0 => "Wi-Fi hotspot",
             1 => _ethernetSharingActive ? "Ethernet sharing ON" : "Ethernet ICS (not active)",
             _ => "Not configured"
         };
-        HomeOutputModeText.Text = OutputModeCombo?.SelectedIndex switch
+        HomeOutputModeText.Message = OutputModeCombo?.SelectedIndex switch
         {
             0 => "Wi-Fi Hotspot",
             1 => _ethernetSharingActive ? "Ethernet Sharing (ICS) • active" : "Ethernet Sharing (ICS) • select adapters to begin",

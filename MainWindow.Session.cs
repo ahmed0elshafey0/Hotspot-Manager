@@ -75,7 +75,7 @@ public partial class MainWindow
             catch (Exception ex) when (ex is CryptographicException or FormatException)
             {
                 PasswordBox.Clear();
-                RoutingStatusText.Text = "Re-enter the hotspot password before starting Wi-Fi sharing.";
+                RoutingStatusText.Message = "Re-enter the hotspot password before starting Wi-Fi sharing.";
                 if (!settings.EthernetMode) return;
             }
         }
@@ -119,11 +119,11 @@ public partial class MainWindow
             (target == null && (wired || settings.TargetAdapterId != null)) ||
             TargetAdapterSelector.SelectedItem != target || wired != IsTargetEthernetSelected())
         {
-            RoutingStatusText.Text = "Sharing paused. Check the saved network adapters.";
+            RoutingStatusText.Message = "Sharing paused. Check the saved network adapters.";
             return false;
         }
         if (!wired) return true;
-        RoutingStatusText.Text = "Review Gateway IPv4 and click Start sharing to enable ICS.";
+        RoutingStatusText.Message = "Review Gateway IPv4 and click Start sharing to enable ICS.";
         return false;
     }
 

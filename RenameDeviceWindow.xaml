@@ -1,16 +1,17 @@
 <Window x:Class="HotspotManager.RenameDeviceWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:ui="clr-namespace:HotspotManager.Services"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Rename device" Icon="Assets/mobile-hotspot.ico" Height="250" Width="470" ResizeMode="NoResize"
+        Title="{Binding [RenameDevice], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Icon="Assets/mobile-hotspot.ico" Height="250" Width="470" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}">
     <Grid Margin="20">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <TextBlock x:Name="MacText" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}"/>
-        <TextBlock Grid.Row="1" Text="Device name" Margin="0,14,0,5" Foreground="{DynamicResource BodyBrush}"/>
+        <TextBlock Grid.Row="1" Text="{Binding [DeviceName], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,14,0,5" Foreground="{DynamicResource BodyBrush}"/>
         <TextBox x:Name="NameBox" Grid.Row="2" Padding="9" Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <Button Content="Cancel" Click="Cancel_Click" Padding="16,8" Margin="0,0,8,0" Background="{DynamicResource EdgeBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource StrongEdgeBrush}"/>
-            <Button Content="Save name" Click="Save_Click" Padding="16,8" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}"/>
+            <Button Content="{Binding [Cancel], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="Cancel_Click" Padding="16,8" Margin="0,0,8,0" Background="{DynamicResource EdgeBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource StrongEdgeBrush}"/>
+            <Button Content="{Binding [SaveName], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="Save_Click" Padding="16,8" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}"/>
         </StackPanel>
     </Grid>
 </Window>

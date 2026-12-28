@@ -257,6 +257,37 @@ internal static class ViewChecks
         outputMode.SelectedIndex = initialMode;
         nav.SelectedIndex = 4;
         window.UpdateLayout();
+        var selector = (ComboBox)window.FindName("LanguageSelector");
+        var selectedOutput = outputMode.SelectedIndex;
+        var quotaPeriod = (ComboBox)window.FindName("ManagementQuotaPeriodCombo");
+        var savedPeriod = quotaPeriod.SelectedIndex;
+        var beforeIp = editor.Text;
+        var localePath = (string)typeof(MainWindow).GetField("_engineSettingsPath", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+        foreach (var lang in new[] { "ar", "en" })
+        {
+            bool rtl = lang == "ar";
+            selector.SelectedIndex = rtl ? 1 : 0;
+            app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var pref = System.Text.Json.JsonSerializer.Deserialize<EngineSettings>(File.ReadAllText(localePath));
+            if (pref?.InterfaceLanguage != lang || window.FlowDirection != (rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight) ||
+                ((ListBoxItem)nav.Items[4]).Content?.ToString() != (rtl ? "قواعد المواقع" : "Website rules") ||
+                ((ComboBoxItem)quotaPeriod.Items[0]).Content?.ToString() != (rtl ? "الجلسة" : "Session") ||
+                ((ComboBoxItem)quotaPeriod.Items[0]).Tag?.ToString() != "Session" ||
+                quotaPeriod.SelectedIndex != savedPeriod || outputMode.SelectedIndex != selectedOutput ||
+                editor.Text != beforeIp || editor.FlowDirection != FlowDirection.LeftToRight ||
+                ((DataGrid)window.FindName("WebsiteBlockRulesGrid")).Columns[0].Header?.ToString() != (rtl ? "النطاق" : "Domain"))
+                throw new InvalidOperationException("Language, layout or preserved values failed: " + lang);
+            foreach (var key in new[] { "WebsiteFiltersToggle", "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "NdpiToggle" })
+            {
+                var control = (ToggleButton)window.FindName(key);
+                var hint = control.ToolTip?.ToString() ?? "";
+                if (hint.Length < 35 || hint.Any(c => c >= 'ء' && c <= 'ي') != rtl ||
+                    (hint + control.Content).Contains("tiktok", StringComparison.OrdinalIgnoreCase) ||
+                    ToolTipService.GetInitialShowDelay(control) < 700)
+                    throw new InvalidOperationException("Filter explanation missing: " + key);
+            }
+        }
+        Console.WriteLine("Language persistence, Arabic layout, menu keys and filter explanations passed");
         var master = (ToggleButton)window.FindName("WebsiteFiltersToggle");
         if (master is CheckBox) throw new InvalidOperationException("Website filter master must be a switch");
         foreach (var option in new[] { "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "NdpiToggle" })

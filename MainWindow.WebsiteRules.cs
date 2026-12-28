@@ -60,7 +60,7 @@ public partial class MainWindow : Window
     {
         if (!_databaseReady)
         {
-            WebsiteBlockStatusText.Text = "The settings database is not available.";
+            WebsiteBlockStatusText.Message = "The settings database is not available.";
             return;
         }
         try
@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            WebsiteBlockStatusText.Text = "Could not add the website rule: " + ex.Message;
+            WebsiteBlockStatusText.Message = "Could not add the website rule: " + ex.Message;
         }
     }
 
@@ -88,7 +88,7 @@ public partial class MainWindow : Window
             _database.RecordEvent(null, row.IsEnabled ? "WEBSITE_BLOCK_DISABLED" : "WEBSITE_BLOCK_ENABLED", $"Website block rule {(row.IsEnabled ? "disabled" : "enabled")} for {row.Domain}.");
             await RefreshWebsiteBlockRulesAsync();
         }
-        catch (Exception ex) { WebsiteBlockStatusText.Text = "Could not update the rule: " + ex.Message; }
+        catch (Exception ex) { WebsiteBlockStatusText.Message = "Could not update the rule: " + ex.Message; }
     }
 
     private async void DeleteWebsiteBlockRule_Click(object sender, RoutedEventArgs e)
@@ -102,7 +102,7 @@ public partial class MainWindow : Window
             _database.RecordEvent(null, "WEBSITE_BLOCK_REMOVED", $"Website block rule removed for {row.Domain}.");
             await RefreshWebsiteBlockRulesAsync();
         }
-        catch (Exception ex) { WebsiteBlockStatusText.Text = "Could not remove the rule: " + ex.Message; }
+        catch (Exception ex) { WebsiteBlockStatusText.Message = "Could not remove the rule: " + ex.Message; }
     }
 
     private static string NormalizeWebsiteDomain(string input)
@@ -129,7 +129,7 @@ public partial class MainWindow : Window
     {
         var status = string.Join("   •   ", new[] { _trafficMonitor?.AppStatus, _trafficMonitor?.AdvancedStatus }
             .Where(value => !string.IsNullOrWhiteSpace(value)));
-        AppStatusText.Text = status;
+        AppStatusText.Message = status;
         AppStatusText.Visibility = status.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
     }
 
@@ -139,7 +139,7 @@ public partial class MainWindow : Window
         {
             if (_exitCleanupCompleted || monitor != _trafficMonitor || !_engineSettings.WebsiteFiltersEnabled) return;
             try { _acceptAppDns?.Invoke(host, answers); }
-            catch (Exception ex) { WebsiteBlockStatusText.Text = "Could not apply DNS response. " + ex.Message; }
+            catch (Exception ex) { WebsiteBlockStatusText.Message = "Could not apply DNS response. " + ex.Message; }
         }));
     }
 
@@ -206,7 +206,7 @@ public partial class MainWindow : Window
                         addresses[r.Id].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
                         error != null ? "Check filter status" : partial.Contains(r.Id) ? "Partial DNS / cached" : "IP rules loaded"
                 }).ToList();
-                WebsiteBlockStatusText.Text = error ?? $"{rules.Count} rules · {targets.Length} addresses · " +
+                WebsiteBlockStatusText.Message = error ?? $"{rules.Count} rules · {targets.Length} addresses · " +
                     (!enabled ? "Website filters paused" : pending ? "Refreshing DNS…" : active ? "Monitoring active" : "Waiting for traffic monitor");
             }
 
@@ -232,7 +232,7 @@ public partial class MainWindow : Window
                 catch (Exception ex)
                 {
                     if (_observeWebsiteHost == owner && !_exitCleanupCompleted)
-                        WebsiteBlockStatusText.Text = "Could not update app addresses. " + ex.Message;
+                        WebsiteBlockStatusText.Message = "Could not update app addresses. " + ex.Message;
                 }
             }
             void Observe(string host)
@@ -278,7 +278,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested) WebsiteBlockStatusText.Text = "Could not refresh rules: " + ex.Message;
+            if (!token.IsCancellationRequested) WebsiteBlockStatusText.Message = "Could not refresh rules: " + ex.Message;
         }
         finally { if (ReferenceEquals(refresh, _websiteRefresh)) _websiteRefresh = null; }
     }

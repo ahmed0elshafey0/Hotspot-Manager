@@ -67,7 +67,7 @@ public partial class MainWindow
                 File.Move(temp, dialog.FileName, true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
-            ManagementStatusText.Text = $"Exported {backup.Devices.Length} devices.";
+            ManagementStatusText.Message = $"Exported {backup.Devices.Length} devices.";
         }
         catch (Exception ex) { ThemedMessageDialog.Show(ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
@@ -87,7 +87,7 @@ public partial class MainWindow
             RestoreDeviceBackup(backup);
             LoadManagementDeviceRows(new List<DiscoveredClient>());
             UpdateHomeDashboard();
-            ManagementStatusText.Text = $"Imported {backup.Devices.Length} devices.";
+            ManagementStatusText.Message = $"Imported {backup.Devices.Length} devices.";
         }
         catch (Exception ex) { ThemedMessageDialog.Show(ex.Message, "Import failed", MessageBoxButton.OK, MessageBoxImage.Error); }
     }

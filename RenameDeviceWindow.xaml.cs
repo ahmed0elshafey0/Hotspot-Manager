@@ -11,7 +11,8 @@ public partial class RenameDeviceWindow : Window
     {
         InitializeComponent();
         SourceInitialized += (_, _) => WindowTitleBarTheme.Apply(this);
-        MacText.Text = $"MAC address: {macAddress}";
+        FlowDirection = UiLanguage.Current.Direction;
+        MacText.Text = UiLanguage.Display($"MAC address: {macAddress}");
         NameBox.Text = currentName;
         NameBox.SelectAll();
         NameBox.Focus();

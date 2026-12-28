@@ -10,6 +10,7 @@ public enum NotificationKind
 
 public sealed class EngineSettings
 {
+    public string InterfaceLanguage { get; set; } = "en";
     public string Ssid { get; set; } = "XLR";
     public string? ProtectedPassword { get; set; }
     public string? TargetAdapterId { get; set; }
