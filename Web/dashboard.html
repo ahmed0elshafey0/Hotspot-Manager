@@ -181,7 +181,7 @@ th,td{text-align:center;vertical-align:middle}
 </section>
 <section id="reports" class="stack" hidden>
 <form id="query" class="stack"><div class="row"><label>من<input type="date" id="from" required></label><label>إلى<input type="date" id="to" required></label>
-<select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
+<select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="domains">النطاقات الأكثر طلبًا</option><option value="deniedDomains">أكثر النطاقات حظرًا</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
 <button>عرض</button><button type="button" class="soft" id="csv" disabled>CSV</button></div>
 <small>طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب و٥٠٠ سجل لكل فئة أخرى ضمن الفترة.</small>
 <div id="comparison"></div><input type="search" id="findRecord" placeholder="بحث في السجلات"><div id="results"></div><div id="reportActions" class="row"></div></form>
@@ -209,6 +209,7 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "النطاقات الأكثر طلبًا":"Top requested domains","أكثر النطاقات حظرًا":"Top blocked domains",
  "بحث في السجلات":"Search records",
  "RoutePilot · إدارة الشبكة": "RoutePilot · Network management",
  "إدارة الشبكة المحلية": "Local network management",
@@ -307,7 +308,8 @@ $('deviceSearch').oninput=filterChoices;
 function loginView(on){
  (on?$('langSlot'):$('login')).append(language);
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
-$('login').hidden=on;$('app').hidden=!on;if(!on){drafts.clear();closeDetail();$('detail').replaceChildren();rows=[];token='';state=null;$('pass').value=''}}
+$('login').hidden=on;$('app').hidden=!on;if(!on){drafts.clear();$('add').reset();finishEdit();$('query').reset();
+ $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];token='';state=null;$('pass').value=''}}
 async function post(path,data){
  const response=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)});
  if(response.status===401){loginView(false);throw Error(tr("Incorrect credentials or expired session.",'بيانات الدخول غير صحيحة أو انتهت الجلسة.'))}
@@ -338,6 +340,7 @@ $('login').onsubmit=async e=>{
 $('exit').onclick=async()=>{try{await post('logout',{})}finally{location.reload()}};
 $('reload').onclick=()=>send();
 function navigate(id){
+ if(state && snapshotChanged && !busy){render();snapshotChanged=false}
  if(id!=='clients' || !$('detail').hidden)closeDetail();
  for(const item of document.querySelectorAll('nav button')){
   const current=item.dataset.panel===id;
@@ -408,7 +411,9 @@ function render(){
  const info=s.active?tr("Stopping sharing may disconnect you.",'إيقاف المشاركة قد يقطع اتصالك.'):s.route.includes('ICS ·')?tr("Start Ethernet sharing? Exiting or monitoring failure stops sharing. Windows may temporarily change addressing and provide DHCP. A custom gateway disables DHCP on the adapter, removes its default gateway and persists after stopping. You may lose access.",'تشغيل مشاركة Ethernet؟ ستتوقف المشاركة عند الخروج أو فشل المراقبة. قد يغيّر ويندوز العنوان مؤقتًا ويوزّع عناوين DHCP. تحديد بوابة ثابتة يعطّل DHCP على المحوّل ويحذف البوابة الافتراضية ويستمر العنوان بعد الإيقاف. قد ينقطع اتصالك.'):tr("Start hotspot?",'تشغيل نقطة الاتصال؟');
  if(confirm(info+'\n'+s.route))send({action:s.active?'stop':'start',route:s.route})
  };
- toggle($('master'),s.master);$('master').onclick=()=>send({action:'master',enabled:!s.master});
+ toggle($('master'),s.master);$('master').onclick=()=>{
+  if(confirm(tr('Change all website filters? This can affect active connections.','تغيير حالة جميع فلاتر المواقع؟ قد يؤثر ذلك في الاتصالات النشطة.')))send({action:'master',enabled:!s.master})
+ };
  const picked=new Set(Array.from($('choices').querySelectorAll('input:checked'),el=>el.value));
  const expanded=new Set(Array.from(document.querySelectorAll('#devices details[open]'),e=>e.parentElement.dataset.mac));
  for(const id of ['devices','online','choices','rules','history','usage'])$(id).replaceChildren();
@@ -443,7 +448,10 @@ function render(){
   button(controls,tr('Reset session','تصفير الجلسة'),()=>{
    if(confirm(tr('Reset session counters and session quota only?','هل تريد تصفير عدادات الجلسة وحصتها فقط؟')+' '+c.name))send({action:'resetSession',mac:c.mac})
   },'soft');
-  const access=button(controls,'',()=>send({action:'access',mac:c.mac,enabled:!c.access}));
+  const access=button(controls,'',()=>{
+   if(!c.access||confirm(tr('Pause internet for this device? You may lose dashboard access.','إيقاف الإنترنت لهذا الجهاز؟ قد تفقد الاتصال باللوحة.')+' '+c.name))
+    send({action:'access',mac:c.mac,enabled:!c.access})
+  });
   toggle(access,c.access);access.textContent+=tr(" internet",' الإنترنت');
   if(c.spent){access.disabled=true;access.textContent=tr("Quota exhausted",'نفدت الحصة')}
   const group=button(controls,c.deviceBlocks?tr("Disable device rules",'إيقاف قواعد الجهاز'):tr("Enable device rules",'تفعيل قواعد الجهاز'),
@@ -644,6 +652,7 @@ function localDate(days){
 $('from').value=localDate(29);$('to').value=localDate(0);
 let rows=[],filtered=[],pageIndex=0;
 const headings={
+ requests:['Requests','الطلبات'],devices:['Devices','الأجهزة'],
  deviceName:['Device','الجهاز'],macAddress:['MAC','MAC'],ipAddress:['IP','IP'],started:['Started','البداية'],ended:['Ended','النهاية'],
  download:['Download','التنزيل'],upload:['Upload','الرفع'],total:['Total','الإجمالي'],duration:['Duration','المدة'],result:['Result','النتيجة'],
  timestamp:['Time','الوقت'],eventType:['Event','الحدث'],details:['Details','التفاصيل'],domain:['Domain','النطاق'],
@@ -693,9 +702,10 @@ $('query').onsubmit=async e=>{
  $('results').textContent=tr('Loading…','جارٍ التحميل…');
  $('comparison').textContent='';
  try{
-  const data=await post('api',{action:'reports',mac:$('device').value||null,from:$('from').value,to:$('to').value});
-  rows=cat==='blocked'?data.requests.filter(v=>v.outcome==='Blocked'):data[cat];
+  const data=await post('api',{action:'reports',period:cat,mac:$('device').value||null,from:$('from').value,to:$('to').value});
+  rows=data.ranks||data[cat];
   $('results').replaceChildren();
+  if(cat==='sessions')$('comparison').textContent=tr('Total device connection time · ','إجمالي وقت اتصال الأجهزة · ')+Math.floor(data.connectedSeconds/3600)+'h '+Math.floor(data.connectedSeconds%3600/60)+'m';
   if(cat==='usage')$('comparison').textContent=mb(data.usage.reduce((a,v)=>a+v.totalBytes,0))+tr(' · Previous period ',' · الفترة السابقة ')+mb(data.previous);
   $('findRecord').value='';showRecords();
  }catch(err){$('results').textContent='';failure(err)}
@@ -706,15 +716,24 @@ $('csv').onclick=()=>{
  const csv=[Object.keys(filtered[0]).map(k=>headings[k]?tr(...headings[k]):k),...filtered.map(Object.values)].map(r=>r.map(field).join(',')).join('\r\n');
  const a=document.createElement('a');a.download='RoutePilot.csv';a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
-let polling=false;
+let polling=false,snapshotChanged=false;
 setInterval(async()=>{
- if(!token||busy||polling||document.hidden)return;
+ if(document.hidden||busy||polling)return;
+ if(!token){
+  if(language.value==='auto'&&location.protocol==='https:'){
+   try{
+    const res=await fetch('/language');
+    if(res.ok){const value=await res.text();if(['ar','en'].includes(value)&&desktop!==value){desktop=value;updateLanguage()}}
+   }catch{ /* An offline login form remains usable after the connection returns. */ }
+  }
+  return;
+ }
  polling=true;
  const current=state;
  try{
   const next=await post('api',{action:'state'});
   if(!token||busy||current!==state)return;
-  state=next;
+  state=next;snapshotChanged=true;
   if(desktop!==next.language){desktop=next.language;updateLanguage();if(language.value==='auto')render()}
   if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
   else if(!$('clients').hidden){

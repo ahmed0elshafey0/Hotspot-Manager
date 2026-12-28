@@ -723,6 +723,9 @@ internal static class ViewChecks
         if (db.GetSiteVisitReports(1, date.AddDays(-1), date.AddDays(1), clientA).Single().MacAddress != clientA ||
             db.GetSiteVisitReports(1, date.AddDays(-3), date.AddDays(-2), clientA).Count != 0)
             throw new InvalidOperationException("Report filters must precede row limits");
+        if (db.RequestedDomains(date.AddDays(-1),date.AddDays(1),clientA,true).Count!=1 ||
+            db.GetSiteVisitReports(1,date.AddDays(-1),date.AddDays(1),clientB,true).Count!=0)
+            throw new Exception("Blocked report scope");
         if (db.ClearSiteVisits(clientA) != 1 || !db.GetSiteVisitReports().Any(v => v.MacAddress == clientB))
             throw new InvalidOperationException("Per-device visit deletion failed");
         db.ClearSiteVisits(null);

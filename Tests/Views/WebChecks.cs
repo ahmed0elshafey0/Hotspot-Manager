@@ -42,7 +42,12 @@ internal static class WebChecks
                 cert != null && dash.Info.EndsWith(cert.GetCertHashString(HashAlgorithmName.SHA256), StringComparison.Ordinal)
         };
         using var client = new HttpClient(handler) { BaseAddress = new Uri(origin) };
-        var page = await client.GetStringAsync("/");
+        using var pageResponse=await client.GetAsync("/");
+        var page=await pageResponse.Content.ReadAsStringAsync();
+        var policy=pageResponse.Headers.GetValues("Content-Security-Policy").Single();
+        if (!policy.Contains("script-src 'nonce-") || !page.Contains("<script nonce=") ||
+            await client.GetStringAsync("/language")!="en") throw new Exception("Language or CSP");
+
         if (!page.Contains("RoutePilot") || !page.Contains("data-theme=\"redwood\"")) throw new Exception("Missing themed dashboard");
         await BrowserChecks.Run(page);
         var query = new { action = "state" };

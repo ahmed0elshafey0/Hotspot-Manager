@@ -114,15 +114,22 @@ internal sealed class LanDashboard : IAsyncDisposable
             var res = context.Response;
             res.Headers.CacheControl = "no-store";
             res.Headers["X-Content-Type-Options"] = "nosniff";
-            res.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+            var nonce=Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
+            res.Headers["Referrer-Policy"] = "no-referrer";
+            res.Headers["Content-Security-Policy"] = $"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
             var remote = context.Connection.RemoteIpAddress;
             if (_closed || remote == null || !(loopback ? remote.Equals(ip) : Private(remote) && Subnet.Contains(remote)) || req.Host.Value != $"{ip}:{port}")
             { res.StatusCode = 403; return; }
+            if (req.Method == "GET" && req.Path == "/language")
+            {
+                await res.WriteAsync(language?.Invoke()=="ar" ? "ar" : "en");
+                return;
+            }
             if (req.Method == "GET" && req.Path == "/")
             {
                 res.ContentType = "text/html; charset=utf-8";
                 var palette = (theme?.Invoke() ?? "redwood") switch { "blue" => "blue", "dark" => "dark", "redwood" => "redwood", _ => "mint" };
-                await res.WriteAsync(html.Replace("data-desktop=\"ar\"", language?.Invoke()=="ar" ? "data-desktop=\"ar\"" : "data-desktop=\"en\"").Replace("data-theme=\"mint\"", $"data-theme=\"{palette}\""));
+                await res.WriteAsync(html.Replace("<script>", $"<script nonce=\"{nonce}\">").Replace("data-desktop=\"ar\"", language?.Invoke()=="ar" ? "data-desktop=\"ar\"" : "data-desktop=\"en\"").Replace("data-theme=\"redwood\"", $"data-theme=\"{palette}\""));
                 return;
             }
             if (req.Method != "POST" || req.Headers.Origin.ToString() != origin || !req.HasJsonContentType())
@@ -213,6 +220,12 @@ internal sealed class LanDashboard : IAsyncDisposable
                 if (req.Path != "/api") { res.StatusCode=404; return; }
                 var command = await req.ReadFromJsonAsync<WebCommand>();
                 if (_closed || command == null) { res.StatusCode=400; return; }
+                lock (_sessions)
+                {
+                    var check = clock?.Invoke() ?? Environment.TickCount64;
+                    if (!_sessions.TryGetValue(auth,out var session) || session.Until <= check)
+                    { res.StatusCode=401; return; }
+                }
                 var response = await execute(command);
                 await res.WriteAsJsonAsync(response);
             }

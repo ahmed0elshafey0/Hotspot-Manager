@@ -183,11 +183,15 @@ public partial class MainWindow
                     c.From.Value.Year < 2000 || c.To.Value.Year > 2200) throw new ArgumentException();
                 var from = DateTime.SpecifyKind(c.From.Value.Date,DateTimeKind.Unspecified);
                 var to = DateTime.SpecifyKind(c.To.Value.Date,DateTimeKind.Unspecified);
+                if (c.Period == "blocked") return await Task.Run<object>(() => new { blocked=_database.GetSiteVisitReports(1000,from,to,c.Mac,true) });
+                if (c.Period is "domains" or "deniedDomains")
+                    return await Task.Run<object>(() => new { ranks=_database.RequestedDomains(from,to,c.Mac,c.Period=="deniedDomains") });
                 var prior = from.AddDays(-(to-from).Days-1);
                 return await Task.Run<object>(() => new {
                     usage = _database.GetUsageByDevice(30,c.Mac,from,to),
                     previous = _database.GetUsageByDevice(30,c.Mac,prior,from.AddDays(-1)).Sum(r=>r.TotalBytes),
                     sessions = _database.GetSessionReports(500,from,to,c.Mac),
+                    connectedSeconds = _database.ConnectedSeconds(from,to,c.Mac),
                     requests = _database.GetSiteVisitReports(1000,from,to,c.Mac),
                     events = _database.GetEventReports(500,from,to,c.Mac),
                     alerts = _database.GetQuotaAlertReports(500,from,to,c.Mac)

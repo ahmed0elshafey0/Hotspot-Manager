@@ -179,7 +179,8 @@ public partial class MainWindow
                 if (upstream != null && IsUsableInternetSource(upstream) &&
                     _targetAdapters.Any(a => SameAdapterId(a.Id, settings.TargetAdapterId ?? ""))) break;
                 await Task.Delay(2500);
-                if (_exiting || revision != _routeRevision || !settings.RestoreRouting) return;
+                if (_exiting || revision != _routeRevision || !settings.RestoreRouting ||
+                    !ReferenceEquals(settings,_engineSettings) || HotspotContentGrid.IsKeyboardFocusWithin) return;
                 RefreshAdapters();
             }
         }
@@ -196,7 +197,7 @@ public partial class MainWindow
             settings.ResumeSharing = false;
             SaveEngineSettings();
         }
-        var exactPair = source != null && target != null;
+        var exactPair = source != null && target != null && (settings.EthernetMode || IsWirelessAdapter(target));
         var canResume = RestoreRouteSelection(source, target);
         if (!resume) return;
         if (settings.EthernetMode && source != null && target != null && IsUsableInternetSource(source) &&

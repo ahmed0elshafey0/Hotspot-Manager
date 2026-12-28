@@ -721,7 +721,45 @@ public sealed class DatabaseService
         return rows;
     }
 
-    public List<SiteVisitReportRow> GetSiteVisitReports(int limit = 2000, DateTime? from = null, DateTime? to = null, string? mac = null)
+    public long ConnectedSeconds(DateTime from, DateTime to, string? mac)
+    {
+        // Intersect each session with the requested interval, including sessions
+        // that began before the lower bound. Concurrent devices contribute separately.
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COALESCE(SUM(MAX(0, unixepoch(MIN(COALESCE(EndedUtc,$now),$end,$now))
+                                    - unixepoch(MAX(StartedUtc,$start)))),0)
+            FROM DeviceSessions
+            WHERE StartedUtc < $end AND (EndedUtc IS NULL OR EndedUtc > $start)
+              AND ($device IS NULL OR UPPER(DeviceMac)=UPPER($device));
+            """;
+        BindReportRange(command,from,to,mac);
+        command.Parameters.AddWithValue("$now",DateTime.UtcNow.ToString("O"));
+        return Convert.ToInt64(command.ExecuteScalar());
+    }
+
+    public List<object> RequestedDomains(DateTime from, DateTime to, string? mac, bool blockedOnly)
+    {
+        using var connection=Open();
+        using var command=connection.CreateCommand();
+        command.CommandText="""
+            SELECT Domain,COUNT(*),COUNT(DISTINCT UPPER(DeviceMac))
+            FROM SiteVisits
+            WHERE TimestampUtc >= $start AND TimestampUtc < $end
+              AND ($device IS NULL OR UPPER(DeviceMac)=UPPER($device))
+              AND ($blocked=0 OR Outcome='Blocked')
+            GROUP BY Domain COLLATE NOCASE ORDER BY COUNT(*) DESC,Domain LIMIT 100;
+            """;
+        BindReportRange(command,from,to,mac);
+        command.Parameters.AddWithValue("$blocked",blockedOnly);
+        using var reader=command.ExecuteReader();
+        var result=new List<object>();
+        while(reader.Read())result.Add(new { domain=reader.GetString(0), requests=reader.GetInt64(1), devices=reader.GetInt64(2) });
+        return result;
+    }
+
+    public List<SiteVisitReportRow> GetSiteVisitReports(int limit = 2000, DateTime? from = null, DateTime? to = null, string? mac = null, bool blockedOnly = false)
     {
         using var connection = Open(); using var command = connection.CreateCommand();
         command.CommandText = """
@@ -729,10 +767,12 @@ public sealed class DatabaseService
             FROM SiteVisits v LEFT JOIN Devices d ON UPPER(d.MacAddress)=UPPER(v.DeviceMac)
             WHERE v.TimestampUtc >= $start AND v.TimestampUtc < $end
               AND ($device IS NULL OR UPPER(v.DeviceMac)=UPPER($device))
+              AND ($blocked=0 OR v.Outcome='Blocked')
             ORDER BY v.TimestampUtc DESC, v.Id DESC LIMIT $limit;
             """;
         BindReportRange(command, from, to, mac);
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 10000));
+        command.Parameters.AddWithValue("$blocked",blockedOnly);
         using var reader=command.ExecuteReader(); var rows=new List<SiteVisitReportRow>();
         while(reader.Read()) rows.Add(new SiteVisitReportRow { Id=reader.GetInt64(0), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), Domain=reader.GetString(4), DetectionMethod=reader.GetString(5), Outcome=reader.GetString(6) });
         return rows;

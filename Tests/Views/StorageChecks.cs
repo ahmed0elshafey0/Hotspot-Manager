@@ -45,6 +45,17 @@ internal static class StorageChecks
                 throw new Exception("Local day boundary");
             if (db.GetHourlyUsage(24,mac,start.AddDays(-1),start.AddDays(28)).Sum(r=>r.TotalBytes)!=69)
                 throw new Exception("Long date range was truncated");
+            using (var connection=new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                connection.Open();
+                using var session=connection.CreateCommand();
+                session.CommandText="INSERT INTO DeviceSessions(DeviceMac,StartedUtc,EndedUtc) VALUES($mac,$a,$b)";
+                session.Parameters.AddWithValue("$mac",mac);
+                session.Parameters.AddWithValue("$a",start.AddMinutes(-45).ToUniversalTime().ToString("O"));
+                session.Parameters.AddWithValue("$b",start.AddMinutes(15).ToUniversalTime().ToString("O"));
+                session.ExecuteNonQuery();
+            }
+            if (db.ConnectedSeconds(start,start,mac)!=900) throw new Exception("Cross-midnight duration");
             if (db.PurgeHistory(start,start.AddDays(1),mac,true)!=1 || db.GetUsageForLocalDay(start)!=(0L,0L) ||
                 db.GetUsageForLocalDay(start.AddDays(-1))!=(10L,12L) || db.GetDevices().Count!=1 ||
                 !db.CheckStorage().StartsWith("ok") || folder.GetFiles("*.bak").Length!=2)
