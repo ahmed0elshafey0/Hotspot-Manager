@@ -49,6 +49,14 @@ internal static class BrowserChecks
                         throw Error(theme+' '+tab.dataset.panel+' overflow '+innerWidth+' / '+document.documentElement.scrollWidth);
                     }
                   }
+                  const field=document.querySelector('#devices input');
+                  field.value='7';field.dispatchEvent(new Event('input',{bubbles:true}));render();
+                  if(document.querySelector('#devices input').value!=='7')throw Error('Lost device draft');
+                  rows=Array.from({length:1000},(_,i)=>({domain:'host'+i+'.example',outcome:'Observed'}));
+                  showRecords();
+                  if(document.querySelectorAll('#resultRows article').length!==25)throw Error('Page size');
+                  $('findRecord').value='host999';showRecords();
+                  if(filtered.length!==1)throw Error('Report search');
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
                 </script>

@@ -56,8 +56,8 @@ header{margin-bottom:22px}
 #route{direction:ltr;display:block;margin-top:5px}
 .metrics,.grid{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .metrics button{text-align:start;background:var(--panel);color:var(--ink);padding:18px;border:1px solid var(--line);border-inline-start:5px solid var(--logo)}
-.metrics strong{display:block;font-size:24px;unicode-bidi:isolate;text-align:right}
-.metrics small{float:left}
+.metrics strong{display:block;font-size:24px;unicode-bidi:isolate;text-align:start}
+.metrics small{float:inline-end;margin-inline-start:10px;font-weight:400}
 table{border-collapse:collapse;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
 th,td{padding:12px 6px;border:1px solid var(--line);text-align:center}
 th{background:var(--soft)}td{background:var(--panel)}
@@ -102,7 +102,7 @@ article,form,input,button,select,.panel,.logo,.quota{border-radius:4px}
 th,td{text-align:center;vertical-align:middle}
 .stack>*{min-width:0}section,.row,article,button{overflow-wrap:anywhere}
 #bars{display:flex;align-items:end;gap:3px;height:126px;direction:ltr;border-bottom:1px solid var(--line)}
-#bars button{display:flex;flex-direction:column-reverse;flex:1;height:100%;padding:0;background:transparent;justify-content:start}
+#bars button{display:flex;flex-direction:column-reverse;flex:1;height:100%;padding:0;background:transparent;justify-content:flex-start}
 #bars i{width:100%;background:#3981a4}#bars i+i{background:#c27d39}
 #bars button:hover,#bars button:focus{background:var(--soft)}
 #weak{padding:12px;border-inline-start:4px solid #fa932c;margin-bottom:12px}
@@ -111,11 +111,25 @@ th,td{text-align:center;vertical-align:middle}
 #login{box-shadow:0 14px 45px #312d2a12}
 @media(max-width:900px){nav{grid-template-columns:repeat(3,minmax(0,1fr))}aside select{min-height:32px;padding:3px}}
 @media(max-width:420px){.tabs{flex-wrap:wrap}.row>label,.settings>label{min-width:0;max-width:100%}.metrics button{font-size:13px}#hero>*{max-width:100%}}
+#bars{background:repeating-linear-gradient(to top,transparent 0 30px,var(--line) 31px,transparent 32px)}
+#axis{direction:ltr;font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted);margin-top:-12px}
+#bars i{border-radius:1px}
+#toast{position:fixed;bottom:16px;inset-inline-end:16px;background:#206445;color:white;z-index:5;padding:10px 18px}
+#toast:empty{display:none}
+#resultRows{display:grid;gap:6px}
+#resultRows article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:10px;text-align:center;align-items:center}
+#resultRows small{display:block;font-size:12px}
+#reportActions:empty{display:none}
+#events p,#leaders p{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-block:8px}
+#leaders,#events{margin-top:10px}
+#bars+div small{direction:ltr}
+#app[aria-busy=true] main{opacity:.72;cursor:progress}
+@media print{aside,header,button,#weak,#alert,#toast,#history,#usage,#query>.row,#query>small,.tabs{display:none!important}main{margin:0}#results{overflow:visible;max-height:none}article{break-inside:avoid}}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="0 0 32 32"><path d="M6.3 23.6a13.5 13.5 0 1 1 19.4 0M10 20a8.4 8.4 0 1 1 12 0M16 15v13m-5 0h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3.5" fill="currentColor"/></symbol>
 </svg>
-<div role="alert" id="alert"></div>
+<div id="toast" role="status"></div><div role="alert" id="alert"></div>
 <form id="login" class="stack">
 <div class="brand" dir="ltr"><svg class="logo"><use href="#mark"/></svg>RoutePilot</div>
 <select id="language" aria-label="Language"><option value="auto">Follow desktop language</option><option value="en">English</option><option value="ar">العربية</option></select>
@@ -156,7 +170,7 @@ th,td{text-align:center;vertical-align:middle}
 <button data-go="clients"><small>إدارة الأجهزة ←</small>الأجهزة المتصلة<strong id="count" dir="ltr"></strong></button>
 <button data-go="reports"><small>عرض التقارير ←</small>استهلاك الشهر<strong id="month" dir="ltr"></strong></button>
 </div>
-<div class="row between"><bdi id="connectivity"></bdi><span id="denied"></span></div><article class="stack"><div class="row between"><h2>حركة الشبكة خلال ٢٤ ساعة</h2><bdi id="rate"></bdi></div><div id="bars"></div><small id="reading"></small></article>
+<div class="row between"><bdi id="connectivity"></bdi><span id="denied"></span></div><article class="stack"><div class="row between"><h2>حركة الشبكة خلال ٢٤ ساعة</h2><bdi id="rate"></bdi></div><div id="bars"></div><div id="axis" class="row between"></div><small id="reading"></small></article>
 <div class="metrics"><article><h2>الأكثر استهلاكًا</h2><div id="leaders"></div></article><article><h2>أحدث الأحداث</h2><div id="events"></div></article></div>
 <h2>المتصلون الآن</h2>
 <table><thead><tr><th>الجهاز</th><th>عنوان IP</th><th>السرعة</th><th>الحصة المستخدمة</th></tr></thead><tbody id="online"></tbody></table>
@@ -170,7 +184,7 @@ th,td{text-align:center;vertical-align:middle}
 <select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
 <button>عرض</button><button type="button" class="soft" id="csv" disabled>CSV</button></div>
 <small>طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب و٥٠٠ سجل لكل فئة أخرى ضمن الفترة.</small>
-<div id="comparison"></div><div id="results"></div></form>
+<div id="comparison"></div><input type="search" id="findRecord" placeholder="بحث في السجلات"><div id="results"></div><div id="reportActions" class="row"></div></form>
 <div class="tabs"><button id="visitsTab" aria-pressed="true">آخر الطلبات</button><button id="usageTab" aria-pressed="false">استهلاك 30 يومًا</button></div>
 <div id="history"></div><div id="usage" hidden></div>
 </section>
@@ -195,6 +209,7 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "بحث في السجلات":"Search records",
  "RoutePilot · إدارة الشبكة": "RoutePilot · Network management",
  "إدارة الشبكة المحلية": "Local network management",
  "طابق بصمة الشهادة مع البصمة في «حول التطبيق» على الكمبيوتر قبل تسجيل الدخول.": "Before signing in, match the certificate fingerprint with the one in About on your computer.",
@@ -292,7 +307,7 @@ $('deviceSearch').oninput=filterChoices;
 function loginView(on){
  (on?$('langSlot'):$('login')).append(language);
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
-$('login').hidden=on;$('app').hidden=!on;if(!on){token='';state=null;$('pass').value=''}}
+$('login').hidden=on;$('app').hidden=!on;if(!on){drafts.clear();closeDetail();$('detail').replaceChildren();rows=[];token='';state=null;$('pass').value=''}}
 async function post(path,data){
  const response=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)});
  if(response.status===401){loginView(false);throw Error(tr("Incorrect credentials or expired session.",'بيانات الدخول غير صحيحة أو انتهت الجلسة.'))}
@@ -302,18 +317,23 @@ async function post(path,data){
 }
 async function send(data={action:'state'}){
  if(busy)return;
- busy=true;$('app').inert=true;$('alert').textContent='';
+ busy=true;$('app').inert=true;$('app').setAttribute('aria-busy','true');$('alert').textContent='';
  try{
   state=await post('api',data);
+  if(data.action!=='state')toast(tr('Saved','تم الحفظ'));
+  const dirty=drafts.get(data.mac);
+  if(dirty&&['quota','limits'].includes(data.action)){
+   for(const i of data.action==='limits'?[0,1]:[2,3])delete dirty[i];
+  }
   render();
   if(['global','add','editFull'].includes(data.action)&&data.domain)finishEdit();
- }catch(e){$('alert').textContent=e.message}
- finally{busy=false;$('app').inert=false}
+ }catch(e){failure(e)}
+ finally{busy=false;$('app').inert=false;$('app').removeAttribute('aria-busy')}
 }
 $('login').onsubmit=async e=>{
  e.preventDefault();
  try{const session=await post('login',{username:$('user').value,password:$('pass').value});token=session.token;$('weak').hidden=!session.weak;$('pass').value='';loginView(true);await send()}
- catch(err){$('alert').textContent=err.message}
+ catch(err){failure(err)}
 };
 $('exit').onclick=async()=>{try{await post('logout',{})}finally{location.reload()}};
 $('reload').onclick=()=>send();
@@ -360,6 +380,20 @@ function meter(parent,percent){
 function toggle(b,enabled){b.textContent=enabled?tr("Stop",'إيقاف'):tr("Start",'تشغيل');b.className=enabled?'red':''}
 function numberInput(parent,title,value){
  const field=node(node(parent,'label',title),'input','');field.type='number';field.min=0;field.step='.01';field.value=value;return field
+}
+const drafts=new Map();
+$('devices').addEventListener('input',e=>{
+ const card=e.target.closest('article');
+ if(!card)return;
+ const fields=[...card.querySelectorAll('input,select')];
+ const dirty=drafts.get(card.dataset.mac)||{};
+ dirty[fields.indexOf(e.target)]=e.target.value;
+ drafts.set(card.dataset.mac,dirty);
+});
+let toastTimer;
+function toast(message){
+ clearTimeout(toastTimer);$('toast').textContent=message;
+ toastTimer=setTimeout(()=>$('toast').textContent='',3000);
 }
 function render(){
  const s=state;
@@ -422,6 +456,8 @@ function render(){
   button(speeds,tr("Save speed",'حفظ السرعة'),()=>send({action:'limits',mac:c.mac,down:dl.value,up:ul.value}));
   const q=numberInput(limits,tr("New quota MB",'الحصة الجديدة MB'),''),cycle=node(node(limits,'label',tr("Quota cycle",'دورة الحصة')),'select','');
   for(const [v,t] of Object.entries({Session:tr("Session",'الجلسة'),Daily:tr("Daily",'يومي'),Weekly:tr("Weekly",'أسبوعي'),Monthly:tr("Monthly",'شهري')}))node(cycle,'option',t).value=v;
+  const draft=drafts.get(c.mac);
+  if(draft)[dl,ul,q,cycle].forEach((field,i)=>{if(i in draft)field.value=draft[i]});
   button(limits,tr("Save quota",'حفظ الحصة'),()=>send({action:'quota',mac:c.mac,value:Number(q.value),period:cycle.value}))
  }
  if(!$('online').childElementCount)node(node($('online'),'tr',''),'td',tr("No devices online.",'لا توجد أجهزة متصلة.'),'empty').colSpan=4;
@@ -457,7 +493,7 @@ function render(){
  for(const v of s.visits){
   const item=node($('history'),'article','','data-row');
   node(item,'bdi',v.domain);node(item,'small',v.deviceName+' · '+v.timestamp);
-  node(item,'small',v.outcome+' · '+v.detectionMethod,'pill')
+  node(item,'small',displayValue('outcome',v.outcome)+' · '+displayValue('detectionMethod',v.detectionMethod),'pill')
  }
  if(!s.visits.length)node($('history'),'p',tr("No requests recorded.",'لا توجد طلبات مسجلة.'))
 }
@@ -505,6 +541,8 @@ function updateLanguage(){
  document.querySelectorAll('#days bdi').forEach((n,i)=>n.textContent=dayNames[i]);
  $('kind').onchange();
  $('title').textContent=document.querySelector('nav [aria-current=page]').textContent;
+ if(rows.length)showRecords(pageIndex);
+ $('saveRule').textContent=editing?tr('Save changes','حفظ التعديلات'):tr('Add rule','إضافة قاعدة');
 }
 language.onchange=()=>{localStorage.setItem('language',language.value);updateLanguage();if(state)render()};
 function closeDetail(){
@@ -530,12 +568,12 @@ async function showDetail(c){
   for(const x of info.sessions.slice(0,30))node(history,'p',[x.started,x.duration,x.total].join(' · '));
   if(!info.sessions.length)node(history,'small',tr('No sessions','لا توجد جلسات'));
   node(history,'h2',tr('Domain requests · 30 days','طلبات النطاقات خلال ٣٠ يومًا'));
-  for(const x of info.requests.slice(0,60))node(history,'p',[x.domain,x.timestamp,x.detectionMethod,x.outcome].join(' · '));
+  for(const x of info.requests.slice(0,60))node(history,'p',[x.domain,x.timestamp,displayValue('detectionMethod',x.detectionMethod),displayValue('outcome',x.outcome)].join(' · '));
   if(!info.requests.length)node(history,'small',tr('No requests','لا توجد طلبات'));
  }catch(e){history.textContent=e.message}
 }
 function overview(s){
- $('connectivity').textContent='Internet · '+(s.internet==null?'—':s.internet?tr('Connected','متصل'):tr('Offline','غير متصل'));
+ $('connectivity').textContent=tr('Internet · ','الإنترنت · ')+(s.internet==null?'—':s.internet?tr('Connected','متصل'):tr('Offline','غير متصل'));
  $('denied').textContent=tr('Paused devices','الأجهزة الموقوفة')+' · '+s.clients.filter(c=>!c.access||c.spent).length;
  $('filters').replaceChildren();
  const names={adult:tr('Adult content','المحتوى الإباحي'),dns:tr('Local DNS','تصفية DNS محليًا'),quic:'QUIC',encrypted:tr('Limit encrypted DNS','تقييد DNS المشفّر'),ndpi:'nDPI'};
@@ -555,7 +593,9 @@ function overview(s){
  node(panel,'bdi',[s.sourceState,s.targetState,...(s.dnsServers||[])].filter(Boolean).join(' · '));
  if(s.error)node(panel,'p',s.error,'blocked');
  button(panel,s.active?tr('Stop sharing','إيقاف المشاركة'):tr('Start sharing','بدء المشاركة'),()=>$('sharing').click(),s.active?'red':'');
- const bars=$('bars'),hours=s.hourly||[];
+ const bars=$('bars'),hours=(s.hourly||[]).slice(-24);
+ $('axis').replaceChildren();
+ for(const i of [0,6,12,18,23])if(hours[i])node($('axis'),'small',hours[i].hourLabel.slice(-5));
  bars.replaceChildren();
  $('reading').textContent=tr('Select an hour · ↓ Download · ↑ Upload','اختر ساعة · ↓ تنزيل · ↑ رفع');
  const max=Math.max(1,...hours.map(h=>h.downloadBytes+h.uploadBytes));
@@ -566,8 +606,12 @@ function overview(s){
   for(const bytes of [h.downloadBytes,h.uploadBytes])node(b,'i','').style.height=(bytes*100/max)+'%';
  }
  for(const id of ['leaders','events'])$(id).replaceChildren();
- for(const row of (s.usage||[]).slice(0,5))node($('leaders'),'p',row.deviceName+' · '+row.total);
- for(const row of s.events||[])node($('events'),'p',row.timestamp+' · '+row.eventType);
+ for(const row of (s.usage||[]).slice(0,5)){
+  const line=node($('leaders'),'p','');node(line,'bdi',row.deviceName);node(line,'strong',row.total).dir='ltr';
+ }
+ for(const row of s.events||[]){
+  const line=node($('events'),'p','');node(line,'bdi',displayValue('eventType',row.eventType));node(line,'small',row.timestamp).dir='ltr';
+ }
  for(const id of ['leaders','events'])if(!$(id).childElementCount)node($(id),'small',tr('No data yet','لا توجد بيانات بعد'));
  const selected=$('device').value;
  $('device').replaceChildren(new Option(tr('All devices','كل الأجهزة'),''));
@@ -575,7 +619,7 @@ function overview(s){
  $('device').value=selected;
 }
 function mb(n){return (n/1048576).toFixed(2)+' MiB'}
-function failure(e){$('alert').textContent=e.message}
+function failure(e){$('alert').textContent=e instanceof TypeError?tr('Lost connection. Check the local HTTPS address.','انقطع الاتصال. تحقّق من عنوان HTTPS المحلي.'):e.message}
 $('listSessions').onclick=async()=>{
  try{
   const items=await post('sessions',{});
@@ -598,11 +642,54 @@ function localDate(days){
  const d=new Date();d.setDate(d.getDate()-days);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)
 }
 $('from').value=localDate(29);$('to').value=localDate(0);
-let rows=[];
+let rows=[],filtered=[],pageIndex=0;
+const headings={
+ deviceName:['Device','الجهاز'],macAddress:['MAC','MAC'],ipAddress:['IP','IP'],started:['Started','البداية'],ended:['Ended','النهاية'],
+ download:['Download','التنزيل'],upload:['Upload','الرفع'],total:['Total','الإجمالي'],duration:['Duration','المدة'],result:['Result','النتيجة'],
+ timestamp:['Time','الوقت'],eventType:['Event','الحدث'],details:['Details','التفاصيل'],domain:['Domain','النطاق'],
+ detectionMethod:['Signal','طريقة الرصد'],outcome:['Outcome','النتيجة'],period:['Cycle','الدورة'],level:['Level','المستوى'],
+ used:['Used','المستخدم'],limit:['Limit','الحد'],message:['Message','الرسالة'],totalBytes:['Total bytes','إجمالي البايتات'],id:['ID','المعرّف']
+};
+function displayValue(key,value){
+ if(!['eventType','result','detectionMethod','outcome','period','ended'].includes(key))return value;
+ const map={
+ WEB_ADMIN:'إدارة عبر الويب',DEVICE_RENAMED:'تعديل اسم جهاز',APPLICATION_STARTED:'تشغيل البرنامج',APPLICATION_EXIT:'إغلاق البرنامج',
+ DEVICE_CONNECTED:'اتصال جهاز',DEVICE_DISCONNECTED:'انقطاع اتصال جهاز',ETHERNET_SHARING_STARTED:'بدء مشاركة إيثرنت',ETHERNET_SHARING_STOPPED:'إيقاف مشاركة إيثرنت',
+ HOTSPOT_STARTED:'بدء نقطة الاتصال',HOTSPOT_STOPPED:'إيقاف نقطة الاتصال',BANDWIDTH_CHANGED:'تعديل السرعة',QUOTA_CHANGED:'تعديل الحصة',
+ INTERNET_BLOCKED:'إيقاف الإنترنت',INTERNET_ALLOWED:'السماح بالإنترنت',CONNECTED:'متصل','In progress':'مستمرة',
+ Blocked:'محظور',Observed:'مرصود','Rule match':'تطابق قاعدة','Filter applied':'تطبيق مرشّح','Local DNS refusal':'رفض DNS محلي',
+ 'DNS query (best effort)':'طلب DNS تقديري',Daily:'يومي',Monthly:'شهري',Weekly:'أسبوعي',Session:'الجلسة'
+ };
+ const english=key==='eventType'?String(value).replaceAll('_',' ').toLowerCase():value;
+ return tr(english,Object.hasOwn(map,value)?map[value]:value);
+}
+function showRecords(index=0){
+ pageIndex=index;
+ const query=$('findRecord').value.toLowerCase().trim();
+ filtered=rows.filter(r=>Object.entries(r).some(([k,v])=>String(displayValue(k,v)).toLowerCase().includes(query)));
+ $('csv').disabled=!filtered.length;
+ const out=$('results'),actions=$('reportActions');
+ out.replaceChildren();actions.replaceChildren();out.scrollTop=0;
+ if(!filtered.length){out.textContent=tr('No records','لا توجد سجلات');return}
+ const list=node(out,'div','');list.id='resultRows';
+ for(const r of filtered.slice(index*25,index*25+25)){
+  const item=node(list,'article','');
+  for(const [key,value] of Object.entries(r)){
+   if(['id','totalBytes'].includes(key))continue;
+   const cell=node(item,'div','');node(cell,'small',headings[key]?tr(...headings[key]):key);node(cell,'bdi',displayValue(key,value))
+  }
+ }
+ button(actions,'‹',()=>showRecords(index-1),'soft').disabled=index===0;
+ node(actions,'bdi',(index+1)+' / '+Math.ceil(filtered.length/25)+' · '+filtered.length);
+ button(actions,'›',()=>showRecords(index+1),'soft').disabled=25*(index+1)>=filtered.length;
+ button(actions,tr('Print page / PDF','طباعة الصفحة / PDF'),()=>window.print(),'soft');
+}
+$('findRecord').oninput=()=>showRecords();
 $('query').onsubmit=async e=>{
  e.preventDefault();
  const cat=$('category').value;
  $('csv').disabled=true;
+ rows=[];filtered=[];$('reportActions').replaceChildren();
  $('results').textContent=tr('Loading…','جارٍ التحميل…');
  $('comparison').textContent='';
  try{
@@ -610,15 +697,13 @@ $('query').onsubmit=async e=>{
   rows=cat==='blocked'?data.requests.filter(v=>v.outcome==='Blocked'):data[cat];
   $('results').replaceChildren();
   if(cat==='usage')$('comparison').textContent=mb(data.usage.reduce((a,v)=>a+v.totalBytes,0))+tr(' · Previous period ',' · الفترة السابقة ')+mb(data.previous);
-  if(!rows.length)$('results').textContent=tr('No records','لا توجد سجلات');
-  for(const r of rows)node($('results'),'article',Object.values(r).join(' · '));
-  $('csv').disabled=!rows.length;
+  $('findRecord').value='';showRecords();
  }catch(err){$('results').textContent='';failure(err)}
 };
 $('csv').onclick=()=>{
- if(!rows.length)return;
+ if(!filtered.length)return;
  const field=v=>'"'+String(v??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
- const csv=[Object.keys(rows[0]),...rows.map(Object.values)].map(r=>r.map(field).join(',')).join('\r\n');
+ const csv=[Object.keys(filtered[0]).map(k=>headings[k]?tr(...headings[k]):k),...filtered.map(Object.values)].map(r=>r.map(field).join(',')).join('\r\n');
  const a=document.createElement('a');a.download='RoutePilot.csv';a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
 let polling=false;
@@ -630,7 +715,7 @@ setInterval(async()=>{
   const next=await post('api',{action:'state'});
   if(!token||busy||current!==state)return;
   state=next;
-  if(desktop!==next.language){desktop=next.language;updateLanguage()}
+  if(desktop!==next.language){desktop=next.language;updateLanguage();if(language.value==='auto')render()}
   if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
   else if(!$('clients').hidden){
    const live=new Map(next.clients.map(c=>[c.mac,c]));

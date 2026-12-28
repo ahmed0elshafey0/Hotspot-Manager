@@ -305,6 +305,16 @@ public partial class MainWindow : Window
         if (UsageChartCanvas is null || UsageChartEmptyText is null) return;
         UsageChartCanvas.Children.Clear();
         var rows = _filteredHourlyUsageReportRows;
+        // Keep the original hourly rows intact for CSV and Excel exports.
+        if (rows.Count > 72)
+        {
+            bool monthly = (rows[^1].HourLocal - rows[0].HourLocal).TotalDays > 115;
+            rows = rows.GroupBy(r => monthly ? new DateTime(r.HourLocal.Year,r.HourLocal.Month,1) : r.HourLocal.Date)
+                .Select(g=>new HourlyUsageReportRow {
+                    HourLocal=g.Key, HourLabel=g.Key.ToString(monthly ? "yyyy-MM" : "MM-dd"),
+                    DownloadBytes=g.Sum(x=>x.DownloadBytes), UploadBytes=g.Sum(x=>x.UploadBytes)
+                }).ToList();
+        }
         var width = UsageChartCanvas.ActualWidth;
         var height = UsageChartCanvas.ActualHeight;
         if (width < 100 || height < 80) return;
@@ -352,7 +362,7 @@ public partial class MainWindow : Window
                 var upBar = new System.Windows.Shapes.Rectangle { RadiusX = 4, RadiusY = 4, Width = barWidth, Height = uploadH, Fill = ThemeService.Brush("UploadBrush"), ToolTip = UiLanguage.Display($"{row.HourLabel} upload: {FormatUsage(row.UploadBytes)}") };
                 Canvas.SetLeft(upBar, x); Canvas.SetTop(upBar, top + plotHeight - downloadH - uploadH); UsageChartCanvas.Children.Add(upBar);
             }
-            if (i % 3 == 0 || i == rows.Count - 1)
+            if (i % Math.Max(1,(int)Math.Ceiling(72/step)) == 0 && x+50 < width)
             {
                 var label = new TextBlock { Text = row.HourLabel, FontSize = 9, Foreground = ThemeService.Brush("MutedBrush") };
                 Canvas.SetLeft(label, Math.Max(left, x - 4)); Canvas.SetTop(label, top + plotHeight + 5); UsageChartCanvas.Children.Add(label);
@@ -361,63 +371,78 @@ public partial class MainWindow : Window
 
         var legendDownload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = ThemeService.Brush("DownloadBrush") };
         Canvas.SetLeft(legendDownload, Math.Max(left, width - 145)); Canvas.SetTop(legendDownload, 0); UsageChartCanvas.Children.Add(legendDownload);
-        var downText = new TextBlock { Text = "Download", FontSize = 10, Foreground = ThemeService.Brush("BodyBrush") };
+        var downText = new TextBlock { Text = T("Download","تنزيل"), FontSize = 10, Foreground = ThemeService.Brush("BodyBrush") };
         Canvas.SetLeft(downText, Math.Max(left + 12, width - 132)); Canvas.SetTop(downText, -2); UsageChartCanvas.Children.Add(downText);
         var legendUpload = new System.Windows.Shapes.Rectangle { Width = 9, Height = 9, Fill = ThemeService.Brush("UploadBrush") };
         Canvas.SetLeft(legendUpload, Math.Max(left + 80, width - 65)); Canvas.SetTop(legendUpload, 0); UsageChartCanvas.Children.Add(legendUpload);
-        var upText = new TextBlock { Text = "Upload", FontSize = 10, Foreground = ThemeService.Brush("BodyBrush") };
+        var upText = new TextBlock { Text = T("Upload","رفع"), FontSize = 10, Foreground = ThemeService.Brush("BodyBrush") };
         Canvas.SetLeft(upText, Math.Max(left + 92, width - 52)); Canvas.SetTop(upText, -2); UsageChartCanvas.Children.Add(upText);
     }
 
-    private void ExportReportsCsv_Click(object sender, RoutedEventArgs e)
+    private async void ExportReportsCsv_Click(object sender, RoutedEventArgs e)
     {
         if (!_databaseReady) return;
         var choice = (ReportExportTypeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Connection sessions";
         var dialog = new SaveFileDialog
         {
             Title = UiLanguage.Display("Export RoutePilot report"),
-            Filter = "CSV files (*.csv)|*.csv",
+            Filter = "CSV (*.csv)|*.csv|Excel (*.xlsx)|*.xlsx",
             AddExtension = true,
             DefaultExt = ".csv",
-            FileName = "RoutePilot-" + MakeSafeFileName(choice) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".csv"
+            FileName = "RoutePilot-" + MakeSafeFileName(choice) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm")
         };
         if (dialog.ShowDialog(this) != true) return;
 
         try
         {
-            var lines = new List<string>();
+            var lines = new List<string[]>();
+            static string[] Fields(params string[] values) => values;
             switch (choice)
             {
                 case "Event log":
-                    lines.Add(CsvLine("Time", "Device", "MAC", "Event", "Details"));
-                    lines.AddRange(_filteredEventReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details)));
+                    lines.Add(Fields("Time", "Device", "MAC", "Event", "Details"));
+                    lines.AddRange(_filteredEventReportRows.Select(r => Fields(r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details)));
                     break;
                 case "Site visits (DNS)":
-                    lines.Add(CsvLine("Time", "Device", "MAC", "Domain", "Detection method", "Status"));
-                    lines.AddRange(_filteredSiteVisitReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod, r.Outcome)));
+                    lines.Add(Fields("Time", "Device", "MAC", "Domain", "Detection method", "Status"));
+                    lines.AddRange(_filteredSiteVisitReportRows.Select(r => Fields(r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod, r.Outcome)));
                     break;
                 case "Quota alerts":
-                    lines.Add(CsvLine("Time", "Device", "MAC", "Cycle", "Level", "Used", "Limit", "Message"));
-                    lines.AddRange(_filteredQuotaAlertReportRows.Select(r => CsvLine(r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message)));
+                    lines.Add(Fields("Time", "Device", "MAC", "Cycle", "Level", "Used", "Limit", "Message"));
+                    lines.AddRange(_filteredQuotaAlertReportRows.Select(r => Fields(r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message)));
                     break;
                 case "Usage by device":
-                    lines.Add(CsvLine("Device", "MAC", "Download", "Upload", "Total", "Total bytes"));
-                    lines.AddRange(_filteredUsageByDeviceReportRows.Select(r => CsvLine(r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total, r.TotalBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                    lines.Add(Fields("Device", "MAC", "Download", "Upload", "Total", "Total bytes"));
+                    lines.AddRange(_filteredUsageByDeviceReportRows.Select(r => Fields(r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total, r.TotalBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
                     break;
                 case "Hourly usage":
-                    lines.Add(CsvLine("Hour", "Download bytes", "Upload bytes", "Total bytes"));
-                    lines.AddRange(_filteredHourlyUsageReportRows.Select(r => CsvLine(r.HourLocal.ToString("yyyy-MM-dd HH:mm"), r.DownloadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), r.UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), r.TotalBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                    lines.Add(Fields("Hour", "Download bytes", "Upload bytes", "Total bytes"));
+                    lines.AddRange(_filteredHourlyUsageReportRows.Select(r => Fields(r.HourLocal.ToString("yyyy-MM-dd HH:mm"), r.DownloadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), r.UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), r.TotalBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
                     break;
                 case "Most visited domains":
-                    lines.Add(CsvLine("Domain", "DNS query count", "Distinct devices", "Last seen"));
-                    lines.AddRange(BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows).Select(r => CsvLine(r.Domain, r.QueryCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.DeviceCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.LastSeen)));
+                    lines.Add(Fields("Domain", "Request count", "Distinct devices", "Last seen"));
+                    lines.AddRange(BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows).Select(r => Fields(r.Domain, r.QueryCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.DeviceCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.LastSeen)));
                     break;
                 default:
-                    lines.Add(CsvLine("Device", "IP address", "MAC", "Started", "Ended", "Duration", "Download", "Upload", "Total", "Result"));
-                    lines.AddRange(_filteredSessionReportRows.Select(r => CsvLine(r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result)));
+                    lines.Add(Fields("Device", "IP address", "MAC", "Started", "Ended", "Duration", "Download", "Upload", "Total", "Result"));
+                    lines.AddRange(_filteredSessionReportRows.Select(r => Fields(r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result)));
                     break;
             }
-            File.WriteAllLines(dialog.FileName, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            var rtl = UiLanguage.Current.Arabic;
+            var excel = dialog.FilterIndex==2 || dialog.FileName.EndsWith(".xlsx",StringComparison.OrdinalIgnoreCase);
+            var destination=dialog.FileName;
+            lines[0]=lines[0].Select(field=>UiLanguage.Display(field)).ToArray();
+            await Task.Run(() =>
+            {
+                var temp=destination+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try
+                {
+                    if (excel) ReportWorkbook.Write(temp,lines,rtl);
+                    else File.WriteAllLines(temp,lines.Select(fields=>string.Join(",",fields.Select(CsvEscape))),new UTF8Encoding(true));
+                    File.Move(temp,destination,true);
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
+            });
             ThemedMessageDialog.Show($"Report exported successfully.\n\n{dialog.FileName}", "Export complete", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -426,7 +451,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string CsvLine(params string[] values) => string.Join(",", values.Select(CsvEscape));
     private static string CsvEscape(string? value)
     {
         value ??= "";

@@ -792,8 +792,7 @@ public sealed class DatabaseService
             untilLocal = toLocalDate.HasValue ? toLocalDate.Value.Date.AddDays(1) : DateTime.Now;
             fromLocal = fromLocalDate.HasValue ? fromLocalDate.Value.Date : untilLocal.AddHours(-requestedHours);
             if (untilLocal <= fromLocal) return new List<HourlyUsageReportRow>();
-            // Keep the chart bounded to at most seven days of hourly buckets.
-            if ((untilLocal - fromLocal).TotalHours > 168) fromLocal = untilLocal.AddHours(-168);
+
         }
         else
         {
@@ -806,7 +805,7 @@ public sealed class DatabaseService
         var buckets = new SortedDictionary<DateTime, HourlyUsageReportRow>();
         var firstHour = new DateTime(fromLocal.Year, fromLocal.Month, fromLocal.Day, fromLocal.Hour, 0, 0);
         var lastHour = new DateTime(untilLocal.Year, untilLocal.Month, untilLocal.Day, untilLocal.Hour, 0, 0);
-        for (var hour = firstHour; hour <= lastHour && buckets.Count < 169; hour = hour.AddHours(1))
+        for (var hour = firstHour; hour <= lastHour && hour < untilLocal && (untilLocal-fromLocal).TotalDays <= 366; hour = hour.AddHours(1))
             buckets[hour] = new HourlyUsageReportRow { HourLocal = hour, HourLabel = hour.ToString("MM-dd HH:mm") };
 
         using var connection = Open(); using var command = connection.CreateCommand();
@@ -825,7 +824,7 @@ public sealed class DatabaseService
             var hour = new DateTime(local.Year, local.Month, local.Day, local.Hour, 0, 0);
             if (!buckets.TryGetValue(hour, out var row))
             {
-                if (buckets.Count >= 169) continue;
+
                 row = new HourlyUsageReportRow { HourLocal = hour, HourLabel = hour.ToString("MM-dd HH:mm") };
                 buckets[hour] = row;
             }

@@ -10,6 +10,15 @@ internal static class StorageChecks
         var path = Path.Combine(folder.FullName, "legacy.db");
         try
         {
+            var book = Path.Combine(folder.FullName,"report.xlsx");
+            ReportWorkbook.Write(book,[["Device","MAC"],["=literal","جهاز & < >"]],true);
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(book))
+            {
+                using var stream=zip.GetEntry("xl/worksheets/report.xml").Open();
+                var xml=System.Xml.Linq.XDocument.Load(stream);
+                if (!xml.Root.Value.Contains("=literalجهاز & < >") || xml.Descendants().Any(e=>e.Name.LocalName=="f"))
+                    throw new Exception("Workbook escaping");
+            }
             using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))
             {
                 old.Open();
@@ -34,6 +43,8 @@ internal static class StorageChecks
             if (db.GetUsageForLocalDay(start)!=(17L,23L) ||
                 db.GetUsageByDevice(30,mac.ToLowerInvariant(),start,start).Single().TotalBytes!=40)
                 throw new Exception("Local day boundary");
+            if (db.GetHourlyUsage(24,mac,start.AddDays(-1),start.AddDays(28)).Sum(r=>r.TotalBytes)!=69)
+                throw new Exception("Long date range was truncated");
             if (db.PurgeHistory(start,start.AddDays(1),mac,true)!=1 || db.GetUsageForLocalDay(start)!=(0L,0L) ||
                 db.GetUsageForLocalDay(start.AddDays(-1))!=(10L,12L) || db.GetDevices().Count!=1 ||
                 !db.CheckStorage().StartsWith("ok") || folder.GetFiles("*.bak").Length!=2)
