@@ -10,6 +10,7 @@ public partial class MainWindow
 {
     private LanDashboard? _web;
     private bool _webBusy;
+    private bool _replaceFactoryPassword;
     private long _retryWeb;
     private bool _allowLan;
 
@@ -60,8 +61,6 @@ public partial class MainWindow
     {
         try { DashboardFirewall.Remove(); } // clean up after an ungraceful exit
         catch (Exception ex) { WebStatus.Text = "Windows Firewall: " + ex.Message; }
-        if (_engineSettings.WebCredential == null)
-            WebPassword.Password = LanDashboard.InitialPassword;
         UpdatePasswordHint();
         WebPort.Text = _engineSettings.WebPort.ToString();
         IdleMinutes.ItemsSource = new[]{"5","10","15","30","60","120"};
@@ -87,7 +86,7 @@ public partial class MainWindow
 
     private void RetryWeb()
     {
-        if (_webBusy || _exiting || _engineSettings.WebAddress == null || Environment.TickCount64 < _retryWeb) return;
+        if (_webBusy || _replaceFactoryPassword || _exiting || _engineSettings.WebAddress == null || Environment.TickCount64 < _retryWeb) return;
         _retryWeb = Environment.TickCount64 + 15000;
         if (_web == null || !LanDashboard.Addresses().Any(a => a.Address.ToString() == _engineSettings.WebAddress && a.PrefixLength == _web.Subnet.PrefixLength))
             _ = StartWebAsync();
@@ -103,10 +102,10 @@ public partial class MainWindow
         if (_webBusy) return;
         if (WebAddress.SelectedItem is not string address || !int.TryParse(WebPort.Text,out int port) ||
             port is < 1024 or > 65535 || (WebPassword.Password.Length == 0
-                ? _engineSettings.WebCredential == null : !LanDashboard.ValidPassword(WebPassword.Password)))
+                ? _engineSettings.WebCredential == null : !LanDashboard.ValidNewPassword(WebPassword.Password)))
         {
-            WebStatus.Text = T("Select a LAN IP, port 1024–65535 and a password of 3–128 characters.",
-                "اختر عنوانًا محليًا ومنفذًا بين 1024 و65535 وكلمة مرور من 3 إلى 128 حرفًا.");
+            WebStatus.Text = T("Select a LAN IP, port 1024–65535 and a new password of 8–128 characters.",
+                "اختر عنوانًا محليًا ومنفذًا بين 1024 و65535 وكلمة مرور جديدة من 8 إلى 128 حرفًا.");
             return;
         }
         if (!int.TryParse(IdleMinutes.Text,out var idle) || !int.TryParse(MaxHours.Text,out var hours) ||
@@ -167,12 +166,25 @@ public partial class MainWindow
             CloseWebFirewall();
             WebStatus.Text = T("Web dashboard off","لوحة الويب متوقفة");
             if (_engineSettings.WebAddress == null || _engineSettings.WebCredential == null || _exiting) return;
+            var savedCredential = _engineSettings.WebCredential;
+            _replaceFactoryPassword = await Task.Run(() => LanDashboard.UsesFactoryPassword(savedCredential));
+            if (_replaceFactoryPassword)
+            {
+                WebStatus.Text = T("Web access is off. Replace the former default password on this PC and enable web again.",
+                    "لوحة الويب متوقفة. غيّر كلمة المرور الافتراضية القديمة على هذا الكمبيوتر ثم فعّل الويب مجددًا.");
+                return;
+            }
+            if (_exiting || _engineSettings.WebCredential != savedCredential) return;
             var lan = LanDashboard.Addresses().FirstOrDefault(a => a.Address.ToString() == _engineSettings.WebAddress);
             if (lan == null) { WebStatus.Text = T("IP unavailable. Re-select a connected LAN address and enable again, or wait for ", "العنوان غير متاح. اختر عنوانًا متصلًا وأعد التفعيل أو انتظر ") + _engineSettings.WebAddress; return; }
             LanDashboard? candidate = null;
             candidate = new LanDashboard(lan,_engineSettings.WebPort,_engineSettings.WebCredential,
-                command => Dispatcher.InvokeAsync(() => _web == candidate && !_exiting
-                    ? DashboardAction(command) : throw new InvalidOperationException()).Task.Unwrap(), () => "redwood", () => _engineSettings.InterfaceLanguage,
+                (command, requireSession) => Dispatcher.InvokeAsync(() =>
+                {
+                    requireSession();
+                    if (_web != candidate || _exiting || _webBusy) throw new InvalidOperationException();
+                    return DashboardAction(command);
+                }).Task.Unwrap(), () => "redwood", () => _engineSettings.InterfaceLanguage,
                 credential => Dispatcher.InvokeAsync(() =>
                 {
                     if (_exiting || _web != candidate || _webBusy) throw new InvalidOperationException();
@@ -191,7 +203,12 @@ public partial class MainWindow
                     try { WriteSettings(); }
                     catch { _engineSettings.WebAccounts=old;throw; }
                 }).Task,mac=>Dispatcher.InvokeAsync(()=>_allDevices.Any(d=>d.MacAddress==mac)).Task),
-                clientSummary:mac=>Dispatcher.InvokeAsync(()=>ClientSummary(mac)).Task,
+                clientSummary:(mac, requireSession)=>Dispatcher.InvokeAsync(()=>
+                {
+                    requireSession();
+                    if (_web!=candidate || _exiting || _webBusy) throw new InvalidOperationException();
+                    return ClientSummary(mac);
+                }).Task,
                 audit:(name,action)=>Dispatcher.InvokeAsync(()=>RecordHealth("WEB_ACCOUNT",name+" · "+action)));
             _web = candidate;
             await candidate.StartAsync();

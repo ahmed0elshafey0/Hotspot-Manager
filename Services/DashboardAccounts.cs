@@ -40,7 +40,7 @@ internal sealed class DashboardAccounts(IEnumerable<DashboardAccount> saved,
         var credential=old?.Credential;
         if (!string.IsNullOrEmpty(edit.Password))
         {
-            if (!LanDashboard.ValidPassword(edit.Password) || edit.Password.Length<8) throw new ArgumentException("Invalid password");
+            if (!LanDashboard.ValidNewPassword(edit.Password)) throw new ArgumentException("Invalid password");
             credential=LanDashboard.CreateCredential(edit.Password);
         }
         if (credential==null) throw new ArgumentException("Missing credential");

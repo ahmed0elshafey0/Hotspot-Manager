@@ -46,7 +46,16 @@ internal sealed class LanDashboard : IAsyncDisposable
     internal static bool Private(IPAddress address) => address.GetAddressBytes() is
         [10,_,_,_] or [192,168,_,_] or [172, >= 16 and <= 31,_,_];
 
-    internal const string InitialPassword = "admin";
+    // Existing custom credentials can still sign in to rotate their password.
+    internal static bool ValidNewPassword(string? password) =>
+        ValidPassword(password) && password!.Trim().Length >= 8;
+
+    internal static bool UsesFactoryPassword(string credential)
+    {
+        var secret = Convert.FromBase64String(credential);
+        return secret.Length == 48 && CryptographicOperations.FixedTimeEquals(Hash("admin", secret[..16]), secret[16..]);
+    }
+
     internal static bool ValidPassword(string? password) =>
         password is { Length: >= 3 and <= 128 } && !string.IsNullOrWhiteSpace(password);
 
@@ -133,10 +142,11 @@ internal sealed class LanDashboard : IAsyncDisposable
         }
     }
 
+    private sealed class SessionEndedException : Exception { }
     private sealed record Login(string Username,string Password,bool Browser=false,bool Remember=false);
 
-    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null,
-        DashboardAccounts? accounts=null, Func<string,Task<object>>? clientSummary=null,Action<string,string>? audit=null)
+    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Action,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null,
+        DashboardAccounts? accounts=null, Func<string,Action,Task<object>>? clientSummary=null,Action<string,string>? audit=null)
     {
         void Log(string name,string action)
         {
@@ -223,13 +233,13 @@ internal sealed class LanDashboard : IAsyncDisposable
                         accounts?.Find(login.Username);
                     var loginSecret=user is not null && user.Username!="admin" ? Convert.FromBase64String(user.Credential) : secret;
                     var valid=loginSecret.Length==48 && CryptographicOperations.FixedTimeEquals(Hash(login.Password,loginSecret[..16]),loginSecret[16..]);
-                    if (!valid || user is not {Enabled:true} || (user.Username!="admin" && user.Role is not ("Client" or "Viewer" or "Operator")))
+                    if (!valid || login.Password == "admin" || user is not {Enabled:true} || (user.Username!="admin" && user.Role is not ("Client" or "Viewer" or "Operator")))
                     { res.StatusCode=401; return; }
                     if(user.Username!="admin") await accounts!.RecordLogin(user);
                     Log(user.Username,"login");
                     var sessionId=Guid.NewGuid();
                     var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                    bool weak = login.Password == InitialPassword || login.Password.Length < 8;
+                    bool weak = !ValidNewPassword(login.Password);
                     now=clock?.Invoke() ?? Environment.TickCount64;
                     long maximum=now+options.MaxHours*3600000L;
                     lock (_sessions)
@@ -336,7 +346,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                 if (req.Path == "/password" && persist != null)
                 {
                     var update = await req.ReadFromJsonAsync<PasswordChange>();
-                    if (update == null || !ValidPassword(update.Current) || !ValidPassword(update.Next))
+                    if (update == null || !ValidPassword(update.Current) || !ValidNewPassword(update.Next))
                     { res.StatusCode=400; return; }
                     lock (_attempts)
                     {
@@ -364,23 +374,32 @@ internal sealed class LanDashboard : IAsyncDisposable
                 if (req.Path != "/api") { res.StatusCode=404; return; }
                 var command = await req.ReadFromJsonAsync<WebCommand>();
                 if (_closed || command == null) { res.StatusCode=400; return; }
-                lock (_sessions)
+                // A request can wait in the desktop dispatcher after authentication.
+                // Recheck immediately before reading or changing desktop state.
+                void RequireLiveSession()
                 {
-                    var check = clock?.Invoke() ?? Environment.TickCount64;
-                    if (!_sessions.TryGetValue(auth,out var session) || session.Until <= check)
-                    { res.StatusCode=401; return; }
+                    lock (_sessions)
+                    {
+                        if (_closed || context.RequestAborted.IsCancellationRequested ||
+                            !_sessions.TryGetValue(auth,out var session) || session.Id != current.Id ||
+                            session.Until <= (clock?.Invoke() ?? Environment.TickCount64))
+                            throw new SessionEndedException();
+                    }
                 }
+                RequireLiveSession();
                 if (!current.User.CanExecute(command.Action)) { res.StatusCode=403;return; }
                 if (current.User.Role=="Client")
                 {
                     if(clientSummary==null || current.User.Device==null) { res.StatusCode=403;return; }
-                    await res.WriteAsJsonAsync(await clientSummary(current.User.Device));
+                    await res.WriteAsJsonAsync(await clientSummary(current.User.Device,RequireLiveSession));
                     return;
                 }
-                var response = await execute(command);
-                if(command.Action is not ("state" or "reports")) Log(current.User.Username,command.Action);
+                var response = await execute(command,RequireLiveSession);
+                if(command.Action is not ("state" or "reports" or "icons")) Log(current.User.Username,command.Action);
+                RequireLiveSession();
                 await res.WriteAsJsonAsync(response);
             }
+            catch (SessionEndedException) when (!res.HasStarted) { res.StatusCode=401; }
             catch (Exception) when (!res.HasStarted) { res.StatusCode=400; }
         });
     }

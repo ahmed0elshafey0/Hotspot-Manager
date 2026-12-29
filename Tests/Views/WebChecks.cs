@@ -21,7 +21,10 @@ internal static class WebChecks
         var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
         reservation.Stop();
         string origin = $"https://127.0.0.1:{port}";
-        if (LanDashboard.InitialPassword != "admin" || !LanDashboard.ValidPassword("abc") ||
+        if (!LanDashboard.UsesFactoryPassword(LanDashboard.CreateCredential("admin")) ||
+            LanDashboard.UsesFactoryPassword(LanDashboard.CreateCredential("custom-password")) ||
+            LanDashboard.ValidNewPassword("admin") || LanDashboard.ValidNewPassword(" 1234567 ") ||
+            !LanDashboard.ValidNewPassword("12345678") || !LanDashboard.ValidPassword("abc") ||
             !LanDashboard.ValidPassword("123") || !LanDashboard.ValidPassword("أبج") ||
             LanDashboard.ValidPassword("12") || LanDashboard.ValidPassword("   ") ||
             LanDashboard.ValidPassword(new string('a',129)))
@@ -49,8 +52,13 @@ internal static class WebChecks
         Console.WriteLine("Web profiles, concurrent changes and group movement passed");
         var accounts=new DashboardAccounts([],users=>Task.CompletedTask,m=>Task.FromResult(m==fixtureMac));
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
-            command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
-            accounts:accounts,clientSummary:mac=>Task.FromResult<object>(new { own=mac }));
+            (command,requireSession) =>
+            {
+                if (command.Action=="delayed") Interlocked.Add(ref tick,600000);
+                requireSession();
+                return Task.FromResult<object>(new { count = ++actions });
+            }, () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
+            accounts:accounts,clientSummary:(mac,requireSession)=>{requireSession();return Task.FromResult<object>(new { own=mac });});
         await dash.StartAsync();
         using var key = ECDsa.Create();
         var request = new CertificateRequest("CN=Dashboard test",key,HashAlgorithmName.SHA256);
@@ -104,13 +112,15 @@ internal static class WebChecks
         client.DefaultRequestHeaders.Authorization = new("Bearer",body.GetProperty("token").GetString());
         var sessions = await (await client.PostAsJsonAsync("/sessions",query)).Content.ReadFromJsonAsync<JsonElement>();
         if (sessions.GetArrayLength()!=1 || sessions[0].TryGetProperty("token",out _)) throw new Exception("Session list");
-        if ((await client.PostAsJsonAsync("/password",new { current="wrong",next="abc" })).StatusCode!=HttpStatusCode.BadRequest || saved!=null)
+        if ((await client.PostAsJsonAsync("/password",new { current=password,next="admin" })).StatusCode!=HttpStatusCode.BadRequest || saved!=null)
+            throw new Exception("Weak replacement password accepted");
+        if ((await client.PostAsJsonAsync("/password",new { current="wrong",next="new-password" })).StatusCode!=HttpStatusCode.BadRequest || saved!=null)
             throw new Exception("Invalid current password must not change credentials");
-        (await client.PostAsJsonAsync("/password",new { current=password,next="abc" })).EnsureSuccessStatusCode();
-        if (saved == null || saved=="abc" || (await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized ||
+        (await client.PostAsJsonAsync("/password",new { current=password,next="new-password" })).EnsureSuccessStatusCode();
+        if (saved == null || saved=="new-password" || (await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized ||
             (await client.PostAsJsonAsync("/login",login)).StatusCode!=HttpStatusCode.Unauthorized)
             throw new Exception("Credential rotation");
-        var rotated = await client.PostAsJsonAsync("/login",new { username="admin",password="abc" });
+        var rotated = await client.PostAsJsonAsync("/login",new { username="admin",password="new-password" });
         rotated.EnsureSuccessStatusCode();
         client.DefaultRequestHeaders.Authorization = new("Bearer",
             (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString());
@@ -124,7 +134,7 @@ internal static class WebChecks
             new SessionOptions(10,1).Expiry(3599000,3600000)!=3600000 ||
             new SessionOptions(10,1,LogoutOnIdle:false).Expiry(10,3600000)!=3600000)
             throw new Exception("Session policy validation");
-        var browserLogin=await client.PostAsJsonAsync("/login",new { username="admin",password="abc",browser=true,remember=true });
+        var browserLogin=await client.PostAsJsonAsync("/login",new { username="admin",password="new-password",browser=true,remember=true });
         browserLogin.EnsureSuccessStatusCode();
         var browserSession=await browserLogin.Content.ReadFromJsonAsync<JsonElement>();
         var cookie=browserLogin.Headers.GetValues("Set-Cookie").Single().ToLowerInvariant();
@@ -146,7 +156,7 @@ internal static class WebChecks
         Interlocked.Add(ref tick,100000);
         if ((await client.PostAsJsonAsync("/resume",query)).StatusCode!=HttpStatusCode.Unauthorized)
             throw new Exception("Background checks extended an idle cookie");
-        var temporary=await client.PostAsJsonAsync("/login",new { username="admin",password="abc",browser=true });
+        var temporary=await client.PostAsJsonAsync("/login",new { username="admin",password="new-password",browser=true });
         temporary.EnsureSuccessStatusCode();
         client.DefaultRequestHeaders.Remove("X-RoutePilot-Session");
         client.DefaultRequestHeaders.Add("X-RoutePilot-Session",(await temporary.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionId").GetString());
@@ -163,7 +173,7 @@ internal static class WebChecks
             result.EnsureSuccessStatusCode();
             return (await result.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         }
-        var admin=await SignIn("admin","abc");
+        var admin=await SignIn("admin","new-password");
         foreach (var role in new[]{"Viewer","Operator","Client"})
         {
             client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
@@ -199,10 +209,14 @@ internal static class WebChecks
             if ((await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized)
                 throw new Exception("Disabled account retained a session");
         }
-        Console.WriteLine("Admin, operator, viewer and device-scoped client authorization passed");
+        client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
+        var beforeDelay=actions;
+        if ((await client.PostAsJsonAsync("/api",new { action="delayed" })).StatusCode!=HttpStatusCode.Unauthorized || actions!=beforeDelay)
+            throw new Exception("Queued command ran after idle expiry");
+        Console.WriteLine("Admin, operator, viewer, client authorization and dispatch expiry passed");
         Interlocked.Add(ref tick,61000);
         for (int i=0;i<8;i++)
-            if ((await client.PostAsJsonAsync("/login",new {username="unknown",password="abc"})).StatusCode!=HttpStatusCode.Unauthorized)
+            if ((await client.PostAsJsonAsync("/login",new {username="unknown",password="new-password"})).StatusCode!=HttpStatusCode.Unauthorized)
                 throw new Exception("Login rejection");
         if ((await client.PostAsJsonAsync("/login",login)).StatusCode!=HttpStatusCode.TooManyRequests)
             throw new Exception("Rate limit");

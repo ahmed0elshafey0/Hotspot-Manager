@@ -216,8 +216,8 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <div class="row"><button>حفظ الحساب وإنهاء جلساته</button><button type="button" id="clearAccount" class="soft">حساب جديد</button></div>
 </form></article>
 <form id="change" class="stack"><label>كلمة المرور الحالية<input id="old" type="password" autocomplete="current-password" required></label>
-<label>كلمة المرور الجديدة<input type="password" id="next" autocomplete="new-password" minlength="3" maxlength="128" required></label>
-<label>تأكيد كلمة المرور الجديدة<input type="password" id="confirmPass" autocomplete="new-password" minlength="3" maxlength="128" required></label>
+<label>كلمة المرور الجديدة<input type="password" id="next" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+<label>تأكيد كلمة المرور الجديدة<input type="password" id="confirmPass" autocomplete="new-password" minlength="8" maxlength="128" required></label>
 <button>تغيير كلمة المرور وإنهاء الجلسات</button></form>
 <article id="sessionAdmin" class="stack"><button id="listSessions">الجلسات النشطة</button><button id="endOthers" class="soft">إنهاء الجلسات الأخرى</button><div id="sessions"></div></article></section>
 <section id="overview" class="stack">
@@ -1081,6 +1081,10 @@ $('listSessions').onclick=async()=>{
 $('security').onclick=()=>{navigate('settings');$('old').focus()};
 $('change').onsubmit=async e=>{
  e.preventDefault();
+ if($('next').value.trim().length<8){
+  $('alert').textContent=tr('Use at least 8 characters excluding outer spaces.','استخدم ٨ أحرف على الأقل دون احتساب المسافات الطرفية.');
+  $('next').focus();return;
+ }
  if($('next').value!==$('confirmPass').value){
   $('alert').textContent=tr('The new passwords do not match.','كلمتا المرور الجديدتان غير متطابقتين.');
   $('confirmPass').focus();return;
