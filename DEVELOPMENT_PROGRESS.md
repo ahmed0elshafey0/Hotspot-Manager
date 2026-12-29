@@ -184,3 +184,7 @@ Release candidate: 52400841478 and 52401073897 succeeded. The latter ran the dis
 ## Administrator and session safety
 
 Removed factory credential prefill. Old factory credentials require a local reset before listening. Existing custom passwords remain valid. Desktop setup, browser rotation and managed accounts validate new passwords consistently. Added session checks at WPF dispatch and before returning API results. Windows-targeted build passed without warnings. Runtime checks pending on Windows.
+
+## 1.0.57 candidate
+
+Browser and desktop now use the same review predicate and overview quota calculation. The device list refreshes access buttons and review matches without resetting pending edits. Added a partial access-event index. Build and script syntax checks passed. The first Windows run passed the dashboard authentication and dispatch checks. Cross-surface regression checks are pending.

@@ -71,8 +71,9 @@ details{border-top:1px solid var(--line);padding-top:10px}
 summary{color:var(--ink)}
 .settings{display:grid;gap:10px;align-items:end;grid-template-columns:1fr 1fr auto;margin-top:12px}
 .quota{position:relative;isolation:isolate;overflow:hidden;background:var(--page);text-align:center;font-weight:700;color:var(--ink);direction:ltr;font-size:14px;margin-block:6px}
-.quota span{position:absolute;inset:0 auto 0 0;opacity:.45;background:#49765d;z-index:-1}
-.quota .medium{background:#fa932c}.quota .high{background:#ae445a}
+.quota{padding-bottom:9px}
+.quota span{position:absolute;inset:auto auto 0 0;height:7px;background:#00c86b;border-radius:4px}
+.quota .medium{background:#ff9800}.quota .high{background:#ff354f}
 #scope,#hours{padding:14px;background:var(--page)}
 #scope input[type=search]{background:var(--panel)}
 #choices{max-height:200px;overflow:auto}
@@ -236,6 +237,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <form id="policyForm" class="stack" hidden></form>
 <div id="groupStats" class="stack" hidden></div>
 <input type="search" id="clientSearch" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث في الأجهزة">
+<label id="reviewLabel" class="row"><input type="checkbox" id="reviewAccess">مسموح سابقًا · مغلق الآن</label>
 <div id="detail" hidden class="stack"></div><div id="devices"></div>
 </section>
 <section id="reports" class="stack" hidden>
@@ -276,6 +278,7 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "مسموح سابقًا · مغلق الآن":"Previously allowed · now OFF",
  "خريطة الشبكة":"Network map","المتصلون فقط":"Online only","احتواء الشاشة":"Fit to screen",
  "عرض منطقي حسب البيانات المتاحة. لا يحدد التوصيلات المادية. الأيقونات تقديرية من الأسماء.":"Logical view only. No physical wiring is inferred. Icons are name-based hints.",
  "تطابق القاعدة لا يؤكد الحظر. تطبيق الفلتر يعني أن ويندوز قبل قاعدة الحظر.":"A rule match alone does not prove blocking. Filter applied means Windows accepted a blocking rule.",
@@ -537,13 +540,21 @@ function filter(id,term,message){
  root.querySelector('.empty')?.remove();
  let visible=0;
  for(const row of root.children){
-  row.hidden=!row.dataset.search.includes(term.trim().toLowerCase());
+  row.hidden=!row.dataset.search.includes(term.trim().toLowerCase()) ||
+    (id==='devices' && $('reviewAccess').checked && row.dataset.review!=='true');
   if(!row.hidden)visible++;
  }
- if(!visible)node(root,'p',term?tr("No matches.",'لا توجد نتائج مطابقة.'):message,'empty');
+ if(!visible)node(root,'p',term||(id==='devices'&&$('reviewAccess').checked)?tr("No matches.",'لا توجد نتائج مطابقة.'):message,'empty');
 }
 $('clientSearch').oninput=()=>filter('devices',$('clientSearch').value,tr("No devices recorded.",'لا توجد أجهزة مسجلة.'));
+$('reviewAccess').onchange=()=>$('clientSearch').oninput();
 $('ruleSearch').oninput=()=>filter('rules',$('ruleSearch').value,tr("No rules yet.",'لا توجد قواعد مسجلة.'));
+function overviewMeter(parent,device){
+ const percent=device.overviewPercent??device.quotaPercent;
+ if(percent==null){node(parent,'span',device.monthly).title=tr('Monthly usage','استهلاك الشهر');return}
+ if(device.quotaPercent==null)node(parent,'small',tr('Group','مجموعة'));
+ meter(parent,percent);
+}
 function meter(parent,percent){
  if(percent==null){node(parent,'span','—','muted');return}
  const bar=node(parent,'div',percent+'%','quota');
@@ -552,6 +563,11 @@ function meter(parent,percent){
  bar.setAttribute('aria-valuenow',percent);
  const fill=node(bar,'span','',percent>=80?'high':percent>=50?'medium':'');
  fill.style.width=Math.min(100,percent)+'%';
+}
+function showAccess(button,c){
+ button.disabled=!!c.spent;
+ toggle(button,c.access);
+ button.textContent=c.spent?tr("Quota exhausted",'نفدت الحصة'):button.textContent+tr(" internet",' الإنترنت');
 }
 function toggle(b,enabled){b.textContent=enabled?tr("Stop",'إيقاف'):tr("Start",'تشغيل');b.className=enabled?'red':''}
 function numberInput(parent,title,value){
@@ -649,7 +665,7 @@ function render(){
   node($('clientOnly'),'h2',s.name);
   node($('clientOnly'),'bdi',s.mac);
   node($('clientOnly'),'p',tr('Monthly usage · ','الاستهلاك الشهري · ')+s.monthly);
-  node($('clientOnly'),'p',s.quota+' · '+s.speed);meter($('clientOnly'),s.quotaPercent);
+  node($('clientOnly'),'p',s.quota+' · '+s.speed);if(s.overviewPercent!=null||s.quotaPercent!=null)overviewMeter($('clientOnly'),s);
   if(s.group)node($('clientOnly'),'p',s.group+' · '+tr('Renews ','التجديد ')+s.renewal);
   if(s.limits)node($('clientOnly'),'p',(s.limits.allowed?tr('Allowed','مسموح'):tr('Paused','متوقف'))+' · ↓ '+(s.limits.down||'∞')+' ↑ '+(s.limits.up||'∞')+' Mbps');
   return;
@@ -703,8 +719,7 @@ function render(){
    node(node(row,'td',''),'bdi',c.name);
    node(row,'td',c.ip).dir='ltr';
    node(row,'td',c.speed).dir='ltr';
-   if(c.quotaPercent==null)node(row,'td',c.monthly).title=tr('Monthly usage','استهلاك الشهر');
-   else meter(node(row,'td',''),c.quotaPercent);
+   overviewMeter(node(row,'td',''),c);
   }
   const description=c.name+' · '+c.ip+' · '+c.mac;
   check($('choices'),description,c.mac,picked.has(c.mac));
@@ -712,6 +727,8 @@ function render(){
   const memberGroup=membership.get(c.mac.toLowerCase());
   card.dataset.search=(description+' '+(memberGroup?.name||'')).toLowerCase();
   card.dataset.mac=c.mac;
+  card.dataset.identity=cardIdentity(c);
+  card.dataset.review=String(!!c.reviewAccess);
   const info=node(head,'div',''),top=node(info,'div','','row');
   node(node(top,'strong',''),'bdi',c.name);
   node(top,'small',c.online?tr("Online",'متصل'):tr("Offline",'غير متصل'),c.online?'pill':'');
@@ -738,11 +755,13 @@ function render(){
    if(confirm(tr('Reset session counters and session quota only?','هل تريد تصفير عدادات الجلسة وحصتها فقط؟')+' '+c.name))send({action:'resetSession',mac:c.mac})
   },'soft');
   const access=button(controls,'',()=>{
-   if(!c.access||confirm(tr('Pause internet for this device? You may lose dashboard access.','إيقاف الإنترنت لهذا الجهاز؟ قد تفقد الاتصال باللوحة.')+' '+c.name))
-    send({action:'access',mac:c.mac,enabled:!c.access})
+   const current=state.clients.find(item=>item.mac===c.mac);
+   if(!current||current.spent)return;
+   if(!current.access||confirm(tr('Pause internet for this device? You may lose dashboard access.','إيقاف الإنترنت لهذا الجهاز؟ قد تفقد الاتصال باللوحة.')+' '+c.name))
+    send({action:'access',mac:c.mac,enabled:!current.access})
   });
-  toggle(access,c.access);access.textContent+=tr(" internet",' الإنترنت');
-  if(c.spent){access.disabled=true;access.textContent=tr("Quota exhausted",'نفدت الحصة')}
+  access.dataset.access='true';
+  showAccess(access,c);
   const group=button(controls,c.deviceBlocks?tr("Disable device rules",'إيقاف قواعد الجهاز'):tr("Enable device rules",'تفعيل قواعد الجهاز'),
     ()=>send({action:'group',mac:c.mac,enabled:!c.deviceBlocks}),c.deviceBlocks?'red':'green');
   group.hidden=!canEdit;
@@ -856,11 +875,11 @@ function updateLanguage(){
 }
 language.onchange=()=>{localStorage.setItem('language',language.value);updateLanguage();if(state)render()};
 function closeDetail(){
- $('detail').hidden=true;$('clientSearch').hidden=$('devices').hidden=false;
+ $('detail').hidden=true;$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=false;
 }
 async function showDetail(c){
  const d=$('detail');
- d.hidden=false;$('clientSearch').hidden=$('devices').hidden=true;
+ d.hidden=false;$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=true;
  d.replaceChildren();
  const back=button(d,'←',closeDetail,'backArrow');
  back.title=tr('Back to devices','العودة إلى الأجهزة');
@@ -1236,6 +1255,28 @@ $('csv').onclick=()=>{
  const csv=[Object.keys(filtered[0]).map(k=>headings[k]?tr(...headings[k]):k),...filtered.map(Object.values)].map(r=>r.map(field).join(',')).join('\r\n');
  const a=document.createElement('a');a.download='RoutePilot.csv';a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
+function cardIdentity(c){
+ return JSON.stringify([c.name,c.ip,c.online,c.deviceBlocks,c.effective?.reason,c.down,c.up]);
+}
+function refreshDeviceCards(next){
+ let changed=false;
+ const live=new Map(next.clients.map(c=>[c.mac,c]));
+ for(const card of $('devices').querySelectorAll('article[data-mac]')){
+  const c=live.get(card.dataset.mac);
+  if(!c){card.remove();continue}
+  if(card.dataset.identity!==cardIdentity(c))changed=true;
+  live.delete(c.mac);
+  card.dataset.review=String(!!c.reviewAccess);
+  const head=card.querySelector('.device-head');
+  head.children[1].querySelector('bdi').textContent=c.monthly;
+  head.children[1].lastChild.textContent=c.speed;
+  head.children[2].replaceChildren();node(head.children[2],'small',c.quota);meter(head.children[2],c.quotaPercent);
+  const access=card.querySelector('[data-access]');
+  if(access)showAccess(access,c);
+ }
+ if((changed||live.size) && !$('devices').contains(document.activeElement) && $('policyForm').hidden && $('detail').hidden)render();
+ else $('clientSearch').oninput();
+}
 let polling=false,snapshotChanged=false;
 setInterval(async()=>{
  if(document.hidden||busy||polling)return;
@@ -1256,16 +1297,7 @@ setInterval(async()=>{
   state=next;snapshotChanged=true;
   if(desktop!==next.language){desktop=next.language;updateLanguage();if(language.value==='auto')render()}
   if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
-  else if(!$('clients').hidden){
-   const live=new Map(next.clients.map(c=>[c.mac,c]));
-   for(const card of $('devices').children){
-    const c=live.get(card.dataset.mac);if(!c)continue;
-    const head=card.querySelector('.device-head');
-    head.children[1].querySelector('bdi').textContent=c.monthly;
-    head.children[1].lastChild.textContent=c.speed;
-    head.children[2].replaceChildren();node(head.children[2],'small',c.quota);meter(head.children[2],c.quotaPercent)
-   }
-  }
+  else if(!$('clients').hidden)refreshDeviceCards(next);
  }catch(e){failure(e)}finally{polling=false}
 },15000);
 // Server checks expiry. Reload and background polling never count as user input.

@@ -115,6 +115,8 @@ public sealed class DatabaseService
                 EventType TEXT NOT NULL,
                 Details TEXT NOT NULL DEFAULT ''
             );
+            CREATE INDEX IF NOT EXISTS IX_AppEvents_Access ON AppEvents(UPPER(DeviceMac), Id)
+                WHERE DeviceMac IS NOT NULL AND EventType IN ('INTERNET_ALLOWED','INTERNET_BLOCKED');
             CREATE INDEX IF NOT EXISTS IX_AppEvents_Timestamp ON AppEvents(TimestampUtc);
             CREATE TABLE IF NOT EXISTS SiteVisits (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,

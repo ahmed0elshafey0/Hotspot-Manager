@@ -2214,17 +2214,19 @@ public partial class MainWindow : Window
         foreach (var row in stale.Values) rows.Remove(row);
     }
 
+    internal static int? OverviewPercent(int? individual, DeviceGroup? group) =>
+        individual ?? (group is { Shared: true, AvailableBytes: > 0 }
+            ? (int)(100m * Math.Clamp(group.Used, 0, group.AvailableBytes) / group.AvailableBytes) : null);
+
     internal static void SetOverviewQuota(DeviceRow row, int? individual, DeviceGroup? group)
     {
-        if (individual == null && group is { Shared: true, AvailableBytes: > 0 })
-        {
-            row.UsesGroupQuota = true;
-            row.QuotaPercent = (int)(100m * Math.Clamp(group.Used, 0, group.AvailableBytes) / group.AvailableBytes);
-            return;
-        }
-        row.UsesGroupQuota = false;
-        row.QuotaPercent = individual;
+        row.QuotaPercent = OverviewPercent(individual, group);
+        row.UsesGroupQuota = individual == null && row.QuotaPercent != null;
     }
+
+    private bool NeedsAccessReview(DeviceRow device, HashSet<string> history) =>
+        !device.InternetEnabled && history.Contains(device.MacAddress)
+        && _trafficEngine.GetDevice(device.MacAddress)?.InternetEnabled == false;
 
     private void UpdateMonthlyRow(DeviceRow row)
     {
@@ -2243,8 +2245,7 @@ public partial class MainWindow : Window
         {
             "Connected" => device.IsOnline,
             "Not connected" => !device.IsOnline,
-            "Review access" => !device.InternetEnabled && _previouslyAllowed.Contains(device.MacAddress)
-                && _trafficEngine.GetDevice(device.MacAddress)?.InternetEnabled == false,
+            "Review access" => NeedsAccessReview(device, _previouslyAllowed),
             "Internet ON" => device.InternetEnabled,
             "Internet OFF" => !device.InternetEnabled,
             "Quota exceeded" => device.QuotaExceeded,
@@ -3088,6 +3089,7 @@ public partial class MainWindow : Window
     private void SaveDeviceAccess(string mac, bool enabled)
     {
         _trafficEngine.SetDeviceInternetEnabled(mac, enabled);
+        _previouslyAllowed.Remove(mac);
         if (!_databaseReady) return;
         try
         {

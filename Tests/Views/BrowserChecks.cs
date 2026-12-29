@@ -83,6 +83,23 @@ internal static class BrowserChecks
                   const field=document.querySelector('#devices input');
                   field.value='7';field.dispatchEvent(new Event('input',{bubbles:true}));render();
                   if(document.querySelector('#devices input').value!=='7')throw Error('Lost device draft');
+                  const device=state.clients[0];
+                  Object.assign(device,{quotaPercent:null,overviewPercent:66,reviewAccess:true,access:false});
+                  render();
+                  const shared=$('online').querySelector('[role=progressbar]');
+                  if(shared?.getAttribute('aria-valuenow')!=='66'||!$('online').textContent.includes(tr('Group','مجموعة')))
+                    throw Error('Overview group allowance');
+                  $('reviewAccess').checked=true;$('reviewAccess').onchange();
+                  const accessCard=$('devices').querySelector('article');
+                  if(accessCard.hidden)throw Error('Review missed former approval');
+                  const accessButton=accessCard.querySelector('[data-access]');
+                  const before=accessButton.textContent;
+                  Object.assign(device,{reviewAccess:false,access:true});
+                  refreshDeviceCards(state);
+                  if(!accessCard.hidden||accessButton.textContent===before||accessCard.querySelector('input').value!=='7')
+                    throw Error('Live review, access or draft sync');
+                  $('reviewAccess').checked=false;$('reviewAccess').onchange();
+                  if(accessCard.hidden)throw Error('Review reset');
                   rows=Array.from({length:1000},(_,i)=>({domain:'host'+i+'.example',outcome:'Observed'}));
                   showRecords();
                   if(document.querySelectorAll('#resultRows article').length!==25)throw Error('Page size');

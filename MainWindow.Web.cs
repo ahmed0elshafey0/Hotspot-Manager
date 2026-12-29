@@ -239,6 +239,7 @@ public partial class MainWindow
         var snapshot=_trafficEngine.GetDevice(mac);
         return new { language=_engineSettings.InterfaceLanguage,name=d.DeviceType,mac=d.MacAddress,
             monthly=d.MonthlyUsageText,quota=d.QuotaText,d.QuotaPercent,speed=d.SpeedText,
+            overviewPercent=OverviewPercent(d.QuotaPercent,group),
             group=group?.Name, renewal=group?.Renewal(DateTime.Today).ToString("yyyy-MM-dd"),
             limits=snapshot==null?(EffectiveAccess?)null:_quotaState.Policies.Resolve(snapshot) };
     }
@@ -392,6 +393,7 @@ public partial class MainWindow
         if (c.Action != "state")
             _database.RecordEvent(c.Action is "resetSession" or "rename" or "access" or "limits" or "quota" or "group" ? c.Mac : null,"WEB_ADMIN",c.Action);
         var data = await Task.Run(() => new {
+            AccessHistory = _database.LastAllowedDevices(),
             Rules = _database.GetWebsiteBlockRules(),
             Events = _database.GetEventReports(5).Select(e=>new {e.Timestamp,e.EventType}).ToArray(),
             Hourly = _database.GetHourlyUsage(24).Select(h=>new { h.HourLabel,h.DownloadBytes,h.UploadBytes }).ToArray(),
@@ -438,6 +440,8 @@ public partial class MainWindow
             clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
                 effective = _quotaState.Policies.For(d.MacAddress)!=null && _trafficEngine.GetDevice(d.MacAddress) is { } snap ?
                     _quotaState.Policies.Resolve(snap) : (EffectiveAccess?)null,
+                reviewAccess = NeedsAccessReview(d, data.AccessHistory),
+                overviewPercent = OverviewPercent(d.QuotaPercent, _quotaState.Policies.For(d.MacAddress)),
                 deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),
                 online = d.IsOnline, access = d.InternetEnabled, spent = d.QuotaExceeded, monthly = d.MonthlyUsageText,
                 quota = d.QuotaText, d.QuotaPercent, down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText }).ToArray(),
