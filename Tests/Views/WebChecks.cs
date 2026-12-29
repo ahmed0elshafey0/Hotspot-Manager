@@ -95,11 +95,43 @@ internal static class WebChecks
         rotated.EnsureSuccessStatusCode();
         client.DefaultRequestHeaders.Authorization = new("Bearer",
             (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString());
-        Interlocked.Exchange(ref tick, 1799999);
+        Interlocked.Exchange(ref tick, 599999);
         (await client.PostAsJsonAsync("/api",query)).EnsureSuccessStatusCode();
         Interlocked.Increment(ref tick);
         if ((await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized)
             throw new Exception("Session expiry");
+        client.DefaultRequestHeaders.Authorization=null;
+        if (new SessionOptions(0,12).Valid || new SessionOptions(121,2).Valid ||
+            new SessionOptions(10,1).Expiry(3599000,3600000)!=3600000 ||
+            new SessionOptions(10,1,LogoutOnIdle:false).Expiry(10,3600000)!=3600000)
+            throw new Exception("Session policy validation");
+        var browserLogin=await client.PostAsJsonAsync("/login",new { username="admin",password="abc",browser=true,remember=true });
+        browserLogin.EnsureSuccessStatusCode();
+        var cookie=browserLogin.Headers.GetValues("Set-Cookie").Single().ToLowerInvariant();
+        if (!new[]{"__host-","secure","httponly","samesite=strict","max-age="}.All(cookie.Contains) ||
+            (await browserLogin.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("token",out _))
+            throw new Exception("Unsafe cookie or exposed browser token");
+        (await client.PostAsJsonAsync("/resume",query)).EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Remove("Origin");
+        if ((await client.PostAsJsonAsync("/activity",query)).StatusCode!=HttpStatusCode.Forbidden)
+            throw new Exception("Cookie CSRF");
+        client.DefaultRequestHeaders.Add("Origin",origin);
+        Interlocked.Add(ref tick,500000);
+        (await client.PostAsJsonAsync("/activity",query)).EnsureSuccessStatusCode();
+        Interlocked.Add(ref tick,500000);
+        (await client.PostAsJsonAsync("/resume",query)).EnsureSuccessStatusCode();
+        Interlocked.Add(ref tick,100000);
+        if ((await client.PostAsJsonAsync("/resume",query)).StatusCode!=HttpStatusCode.Unauthorized)
+            throw new Exception("Background checks extended an idle cookie");
+        var temporary=await client.PostAsJsonAsync("/login",new { username="admin",password="abc",browser=true });
+        temporary.EnsureSuccessStatusCode();
+        if (temporary.Headers.GetValues("Set-Cookie").Single().Contains("max-age",StringComparison.OrdinalIgnoreCase))
+            throw new Exception("Persistent cookie without consent");
+        (await client.PostAsJsonAsync("/logout",query)).EnsureSuccessStatusCode();
+        if ((await client.PostAsJsonAsync("/resume",query)).StatusCode!=HttpStatusCode.Unauthorized)
+            throw new Exception("Cookie logout");
+        Interlocked.Add(ref tick,61000);
+        Console.WriteLine("Secure browser cookies, CSRF, absolute and idle limits, activity and revocation passed");
         for (int i=0;i<8;i++)
             if ((await client.PostAsJsonAsync("/login",new {username="unknown",password="abc"})).StatusCode!=HttpStatusCode.Unauthorized)
                 throw new Exception("Login rejection");

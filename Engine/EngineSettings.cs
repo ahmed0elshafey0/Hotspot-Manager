@@ -42,6 +42,11 @@ public sealed class EngineSettings
     }
 
     public int RetentionDays { get; set; }
+    public int IdleMinutes { get; set; } = 10;
+    public int MaxSessionHours { get; set; } = 12;
+    public bool AllowRememberMe { get; set; } = true;
+    public bool RenewSession { get; set; } = true;
+    public bool LogoutOnIdle { get; set; } = true;
     public int WebPort { get; set; } = 8443;
     public string? WebAddress { get; set; }
     public string? WebCredential { get; set; }

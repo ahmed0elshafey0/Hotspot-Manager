@@ -1,3 +1,7 @@
+# Secure browser sessions — development checkpoint
+
+Based on b33de2d, feature/advanced-sessions. Session options persisted in EngineSettings. LanDashboard secure browser cookies bound to client address, server expiration, explicit activity and revocation. Browser checks passed locally at six widths. Next: verify Windows HTTPS tests and dashboard session settings. Roles not yet implemented.
+
 Monitor check 52455002171 passed core tests but WPF temporary build required x:Name on local Sparkline controls. Corrected. Next verify branch Windows workflow, older groups candidate and main release.
 
 # Advanced monitor branch

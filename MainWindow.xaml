@@ -1526,6 +1526,24 @@
                                         </StackPanel>
                                     </Grid>
                                     <TextBlock x:Name="WebPasswordHint" TextWrapping="Wrap" Foreground="{DynamicResource BodyBrush}" Margin="0,10,0,14"/>
+                                    <Expander Margin="0,0,0,12" Foreground="{DynamicResource TextBrush}" Header="{Binding [SessionSettings], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}">
+                                        <StackPanel Margin="4,10">
+                                            <WrapPanel>
+                                                <StackPanel Margin="0,0,16,8">
+                                                    <TextBlock Text="{Binding [SessionIdle], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,0,0,4"/>
+                                                    <ComboBox x:Name="IdleMinutes" IsEditable="True" Width="166" Height="34" FlowDirection="LeftToRight"/>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding [SessionMax], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,0,0,4"/>
+                                                    <TextBox x:Name="MaxHours" Width="166" Height="34" Padding="8,4" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/>
+                                                </StackPanel>
+                                            </WrapPanel>
+                                            <CheckBox x:Name="RememberAllowed" Content="{Binding [RememberAllowed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,4"/>
+                                            <CheckBox x:Name="RenewOnInput" Content="{Binding [RenewOnInput], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,4"/>
+                                            <CheckBox x:Name="ExpireIdle" Content="{Binding [ExpireIdle], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,4"/>
+                                            <TextBlock Text="{Binding [SessionApply], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                        </StackPanel>
+                                    </Expander>
                                     <WrapPanel>
                                         <Button Content="{Binding [RPListen], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EnableWeb" Padding="16,8" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" Margin="0,0,8,0"/>
                                         <Button Content="{Binding [RPOff], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="DisableWeb" Padding="16,8" Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}"/>

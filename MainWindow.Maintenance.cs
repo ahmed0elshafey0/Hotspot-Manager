@@ -67,6 +67,11 @@ public partial class MainWindow
             next.WebCredential=old.WebCredential;
             next.WebAddress=old.WebAddress;
             next.WebPort=old.WebPort;
+            next.IdleMinutes=old.IdleMinutes;
+            next.MaxSessionHours=old.MaxSessionHours;
+            next.AllowRememberMe=old.AllowRememberMe;
+            next.RenewSession=old.RenewSession;
+            next.LogoutOnIdle=old.LogoutOnIdle;
             next.ProtectedPassword=old.ProtectedPassword;
             next.Ssid=old.Ssid;
             next.StartOnLogon=old.StartOnLogon;

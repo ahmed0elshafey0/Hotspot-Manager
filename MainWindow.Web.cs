@@ -64,6 +64,12 @@ public partial class MainWindow
             WebPassword.Password = LanDashboard.InitialPassword;
         UpdatePasswordHint();
         WebPort.Text = _engineSettings.WebPort.ToString();
+        IdleMinutes.ItemsSource = new[]{"5","10","15","30","60","120"};
+        IdleMinutes.Text = _engineSettings.IdleMinutes.ToString();
+        MaxHours.Text = _engineSettings.MaxSessionHours.ToString();
+        RememberAllowed.IsChecked = _engineSettings.AllowRememberMe;
+        RenewOnInput.IsChecked = _engineSettings.RenewSession;
+        ExpireIdle.IsChecked = _engineSettings.LogoutOnIdle;
         RefreshWebAddresses();
         WebAddress.DropDownOpened += (_,_) => RefreshWebAddresses();
         RetryWeb();
@@ -101,6 +107,18 @@ public partial class MainWindow
                 "اختر عنوانًا محليًا ومنفذًا بين 1024 و65535 وكلمة مرور من 3 إلى 128 حرفًا.");
             return;
         }
+        if (!int.TryParse(IdleMinutes.Text,out var idle) || !int.TryParse(MaxHours.Text,out var hours) ||
+            !new SessionOptions(idle,hours,LogoutOnIdle:ExpireIdle.IsChecked==true).Valid)
+        {
+            WebStatus.Text=T("Choose 1–1440 idle minutes and 1–168 maximum hours. The idle period must fit inside the lifetime.",
+                "اختر من ١ إلى ١٤٤٠ دقيقة للخمول ومن ساعة إلى ١٦٨ ساعة للعمر الأقصى. يجب ألا يتجاوز الخمول العمر الأقصى.");
+            return;
+        }
+        _engineSettings.IdleMinutes=idle;
+        _engineSettings.MaxSessionHours=hours;
+        _engineSettings.AllowRememberMe=RememberAllowed.IsChecked==true;
+        _engineSettings.RenewSession=RenewOnInput.IsChecked==true;
+        _engineSettings.LogoutOnIdle=ExpireIdle.IsChecked==true;
         _engineSettings.WebAddress = address;
         _engineSettings.WebPort = port;
         if (WebPassword.Password.Length > 0)
@@ -146,7 +164,8 @@ public partial class MainWindow
                     try { WriteSettings(); }
                     catch { _engineSettings.WebCredential = previous; throw; }
                     UpdatePasswordHint();
-                }).Task);
+                }).Task, sessionOptions:new SessionOptions(_engineSettings.IdleMinutes,_engineSettings.MaxSessionHours,
+                    _engineSettings.AllowRememberMe,_engineSettings.RenewSession,_engineSettings.LogoutOnIdle));
             _web = candidate;
             await candidate.StartAsync();
             WebStatus.Text = candidate.Info + "\n" + UiLanguage.Current[candidate.UsesTrustedCertificate ? "TrustedCertificate" : "LocalCertificate"] + T("\nLocal HTTPS check passed. Connect from ", "\nنجح اختبار HTTPS المحلي. اتصل من شبكة ") + candidate.Subnet;

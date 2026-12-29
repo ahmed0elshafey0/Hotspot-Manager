@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-desktop="ar" data-theme="redwood">
+<html data-remember="yes" lang="ar" dir="rtl" data-desktop="ar" data-theme="redwood">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RoutePilot · إدارة الشبكة</title>
@@ -139,9 +139,11 @@ th,td{text-align:center;vertical-align:middle}
 <select id="language" aria-label="Language"><option value="auto">Follow desktop language</option><option value="en">English</option><option value="ar">العربية</option></select>
 <h1>إدارة الشبكة المحلية</h1>
 <p class="muted">طابق بصمة الشهادة مع البصمة في «حول التطبيق» على الكمبيوتر قبل تسجيل الدخول.</p>
-<label>اسم المستخدم<input id="user" autocomplete="username" required value="admin"></label>
-<label>كلمة المرور<input id="pass" autocomplete="current-password" type="password" required minlength="3" maxlength="128"></label>
+<label>اسم المستخدم<input name="username" id="user" autocomplete="username" required value="admin"></label>
+<label>كلمة المرور<input name="password" id="pass" autocomplete="current-password" type="password" required minlength="3" maxlength="128"></label>
 <label class="row"><input id="show" type="checkbox">إظهار كلمة المرور</label>
+<label class="row"><input type="checkbox" id="rememberName">تذكر اسم المستخدم</label>
+<label class="row" id="rememberRow"><input type="checkbox" id="remember">تذكرني على هذا الجهاز</label>
 <button>تسجيل الدخول</button>
 </form>
 <div id="app" hidden>
@@ -168,7 +170,7 @@ th,td{text-align:center;vertical-align:middle}
 <label>كلمة المرور الجديدة<input type="password" id="next" autocomplete="new-password" minlength="3" maxlength="128" required></label>
 <label>تأكيد كلمة المرور الجديدة<input type="password" id="confirmPass" autocomplete="new-password" minlength="3" maxlength="128" required></label>
 <button>تغيير كلمة المرور وإنهاء الجلسات</button></form>
-<article class="stack"><button id="listSessions">الجلسات النشطة</button><div id="sessions"></div></article></section>
+<article class="stack"><button id="listSessions">الجلسات النشطة</button><button id="endOthers" class="soft">إنهاء الجلسات الأخرى</button><div id="sessions"></div></article></section>
 <section id="overview" class="stack">
 <article id="hero" class="row between"><div><h2>مشاركة الإنترنت</h2><bdi id="route"></bdi></div><button id="sharing"></button></article>
 <div class="metrics">
@@ -213,13 +215,16 @@ th,td{text-align:center;vertical-align:middle}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-let token='',state,busy=false;
+let signedIn=false,state,busy=false,sessionSerial=0;
 const root=document.documentElement;
 let desktop=root.dataset.desktop;
 const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "تذكر اسم المستخدم":"Remember username",
+ "تذكرني على هذا الجهاز":"Remember me on this device",
+ "إنهاء الجلسات الأخرى":"End other sessions",
  "تغيير كلمة المرور": "Change password",
  "تأكيد كلمة المرور الجديدة": "Confirm new password",
  "النطاقات الأكثر طلبًا":"Top requested domains","أكثر النطاقات حظرًا":"Top blocked domains",
@@ -322,10 +327,11 @@ function loginView(on){
  (on?$('langSlot'):$('login')).append(language);
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
 $('login').hidden=on;$('app').hidden=!on;if(!on){$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
- $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];token='';state=null;$('pass').value=''}}
+ $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];signedIn=false;sessionSerial++;state=null;$('pass').value=''}}
 async function post(path,data){
- const response=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)});
- if(response.status===401){loginView(false);throw Error(tr("Incorrect credentials or expired session.",'بيانات الدخول غير صحيحة أو انتهت الجلسة.'))}
+ const serial=sessionSerial;
+ const response=await fetch('/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ if(response.status===401){if(serial===sessionSerial)loginView(false);throw Error(tr("Incorrect credentials or expired session.",'بيانات الدخول غير صحيحة أو انتهت الجلسة.'))}
  if(response.status===429)throw Error(tr("Wait a minute before retrying.",'انتظر دقيقة قبل إعادة المحاولة.'));
  if(path==='password'&&response.status===400)throw Error(tr('Check your current and new passwords.','راجع كلمة المرور الحالية والجديدة.'));
  if(!response.ok)throw Error(tr("Request failed. Check the values and desktop status.",'لم يكتمل الطلب. راجع القيم وحالة البرنامج على الكمبيوتر.'));
@@ -348,10 +354,33 @@ async function send(data={action:'state'}){
 }
 $('login').onsubmit=async e=>{
  e.preventDefault();
- try{const session=await post('login',{username:$('user').value,password:$('pass').value});token=session.token;$('weak').hidden=!session.weak;$('pass').value='';loginView(true);await send()}
+ try{
+  const username=$('user').value;
+  const session=await post('login',{username,password:$('pass').value,browser:true,remember:$('remember').checked});
+  if($('rememberName').checked)localStorage.setItem('username',username);else localStorage.removeItem('username');
+  await acceptSession(session);
+ }
  catch(err){failure(err)}
 };
-$('exit').onclick=async()=>{try{await post('logout',{})}finally{location.reload()}};
+$('exit').onclick=async()=>{try{await post('logout',{});loginView(false);$('alert').textContent=''}catch(e){failure(e)}};
+$('rememberRow').hidden=root.dataset.remember==='no';
+$('rememberName').checked=!!localStorage.getItem('username');
+if($('rememberName').checked)$('user').value=localStorage.getItem('username');
+async function acceptSession(session){
+ signedIn=true;sessionSerial++;$('weak').hidden=!session.weak;$('pass').value='';loginView(true);
+ await send();
+}
+let lastActivity=0;
+function activity(event){
+ if(!event.isTrusted||!signedIn||document.hidden||Date.now()-lastActivity<12000)return;
+ lastActivity=Date.now();
+ post('activity',{}).catch(failure);
+}
+for(const event of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(event,activity,{passive:true,capture:true});
+$('endOthers').onclick=async()=>{
+ if(!confirm(tr('End all other sessions?','إنهاء جميع الجلسات الأخرى؟')))return;
+ try{await post('revoke-others',{});$('listSessions').click()}catch(e){failure(e)}
+};
 $('reload').onclick=()=>send();
 function navigate(id){
  if(state && snapshotChanged && !busy){render();snapshotChanged=false}
@@ -679,6 +708,10 @@ $('listSessions').onclick=async()=>{
   for(const x of items){
    const row=node($('sessions'),'p','','row between');
    node(row,'bdi',x.address+' · '+Math.ceil(x.seconds/60)+' min');
+   if(x.login){
+    const when=t=>new Date(t).toLocaleString(root.lang);
+    node(row,'small',x.username+' · '+x.role+' · '+tr('Login ','الدخول ')+when(x.login)+' · '+tr('Last activity ','آخر نشاط ')+when(x.activity)+' · '+tr('Expires ','الانتهاء ')+when(x.expires));
+   }
    if(x.current)node(row,'small',tr('This session','الجلسة الحالية'));
    else button(row,tr('End','إنهاء'),async()=>{
     try{await post('revoke',{id:x.id});row.remove()}catch(e){failure(e)}
@@ -772,7 +805,7 @@ $('csv').onclick=()=>{
 let polling=false,snapshotChanged=false;
 setInterval(async()=>{
  if(document.hidden||busy||polling)return;
- if(!token){
+ if(!signedIn){
   if(language.value==='auto'&&location.protocol==='https:'){
    try{
     const res=await fetch('/language');
@@ -785,7 +818,7 @@ setInterval(async()=>{
  const current=state;
  try{
   const next=await post('api',{action:'state'});
-  if(!token||busy||current!==state)return;
+  if(!signedIn||busy||current!==state)return;
   state=next;snapshotChanged=true;
   if(desktop!==next.language){desktop=next.language;updateLanguage();if(language.value==='auto')render()}
   if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
@@ -801,5 +834,21 @@ setInterval(async()=>{
   }
  }catch(e){failure(e)}finally{polling=false}
 },15000);
+// Server checks expiry. Reload and background polling never count as user input.
+async function resume(){
+ const serial=sessionSerial;
+ try{
+  const response=await fetch('/resume',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});
+  if(response.ok){
+   const session=await response.json();
+   if(serial===sessionSerial&&!signedIn)await acceptSession(session);
+  }else if(response.status===401 && serial===sessionSerial && signedIn)loginView(false);
+ }catch{ /* Leave the form available while the connection is offline. */ }
+}
+if(location.protocol==='https:'){
+ resume();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
+ window.addEventListener('online',resume);
+}
 </script>
 </html>

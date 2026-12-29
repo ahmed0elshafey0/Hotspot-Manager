@@ -16,11 +16,18 @@ internal sealed record WebCommand(string Action, string? Mac = null, string? Dom
     bool Enabled = false, string? Down = null, string? Up = null, decimal Value = 0, string? Period = null,
     string? Route = null, Guid Rule = default, string[]? Clients = null, int Days = 0, int Start = 0, int End = 0, string? Alias = null, DateTime? From = null, DateTime? To = null);
 
+internal sealed record SessionOptions(int IdleMinutes=10,int MaxHours=12,bool AllowRemember=true,bool Renew=true,bool LogoutOnIdle=true)
+{
+    internal bool Valid => IdleMinutes is >=1 and <=1440 && MaxHours is >=1 and <=168 &&
+        (!LogoutOnIdle || IdleMinutes<=MaxHours*60);
+    internal long Expiry(long now,long hardLimit) => LogoutOnIdle ? Math.Min(hardLimit,now+IdleMinutes*60000L) : hardLimit;
+}
+
 internal sealed class LanDashboard : IAsyncDisposable
 {
     private readonly WebApplication _server;
     private readonly X509Certificate2 _certificate;
-    private sealed record Session(Guid Id, string Address, long Until);
+    private sealed record Session(Guid Id, string Address, long Started, long Activity, long Until, long Maximum, bool Weak);
     private sealed record PasswordChange(string Current, string Next);
     private sealed record Revoke(Guid Id);
     private readonly SemaphoreSlim _credentialGate = new(1,1);
@@ -125,10 +132,18 @@ internal sealed class LanDashboard : IAsyncDisposable
         }
     }
 
-    private sealed record Login(string Username,string Password);
+    private sealed record Login(string Username,string Password,bool Browser=false,bool Remember=false);
 
-    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null)
+    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null)
     {
+        var options=sessionOptions??new SessionOptions();
+        if (!options.Valid) throw new ArgumentException("Invalid session settings");
+        string cookieName="__Host-RoutePilot-"+port;
+        CookieOptions Cookie(bool persistCookie=false) => new()
+        {
+            Secure=true,HttpOnly=true,SameSite=SameSiteMode.Strict,Path="/",
+            MaxAge=persistCookie?TimeSpan.FromHours(options.MaxHours):null
+        };
         var ip = lan.Address;
         bool loopback = IPAddress.IsLoopback(ip) && ip.Equals(IPAddress.Loopback);
         if ((!Private(ip) && !loopback) || port is < 1024 or > 65535) throw new ArgumentException("Choose a private IPv4 and port 1024–65535.");
@@ -176,7 +191,7 @@ internal sealed class LanDashboard : IAsyncDisposable
             {
                 res.ContentType = "text/html; charset=utf-8";
                 var palette = (theme?.Invoke() ?? "redwood") switch { "blue" => "blue", "dark" => "dark", "redwood" => "redwood", _ => "mint" };
-                await res.WriteAsync(html.Replace("<script>", $"<script nonce=\"{nonce}\">").Replace("data-desktop=\"ar\"", language?.Invoke()=="ar" ? "data-desktop=\"ar\"" : "data-desktop=\"en\"").Replace("data-theme=\"redwood\"", $"data-theme=\"{palette}\""));
+                await res.WriteAsync(html.Replace("data-remember=\"yes\"", options.AllowRemember?"data-remember=\"yes\"":"data-remember=\"no\"").Replace("<script>", $"<script nonce=\"{nonce}\">").Replace("data-desktop=\"ar\"", language?.Invoke()=="ar" ? "data-desktop=\"ar\"" : "data-desktop=\"en\"").Replace("data-theme=\"redwood\"", $"data-theme=\"{palette}\""));
                 return;
             }
             if (req.Method != "POST" || req.Headers.Origin.ToString() != origin || !req.HasJsonContentType())
@@ -200,29 +215,68 @@ internal sealed class LanDashboard : IAsyncDisposable
                         !CryptographicOperations.FixedTimeEquals(Hash(login.Password,secret[..16]),secret[16..]))
                     { res.StatusCode=401; return; }
                     var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                    bool weak = login.Password == InitialPassword || login.Password.Length < 8;
+                    now=clock?.Invoke() ?? Environment.TickCount64;
+                    long maximum=now+options.MaxHours*3600000L;
                     lock (_sessions)
                     {
+                        if (login.Browser && req.Cookies.TryGetValue(cookieName,out var prior))
+                            _sessions.Remove("Cookie "+prior);
                         if (_sessions.Count >= 32) _sessions.Remove(_sessions.MinBy(p=>p.Value.Until).Key);
-                        _sessions["Bearer "+token] = new Session(Guid.NewGuid(), remote.ToString(), now + 1800000);
+                        _sessions[(login.Browser?"Cookie ":"Bearer ")+token] =
+                            new Session(Guid.NewGuid(),remote.ToString(),now,now,options.Expiry(now,maximum),maximum,weak);
                     }
-                    await res.WriteAsJsonAsync(new {token, weak = login.Password == InitialPassword || login.Password.Length < 8});
+                    if (login.Browser)
+                    {
+                        res.Cookies.Append(cookieName,token,Cookie(login.Remember && options.AllowRemember));
+                        await res.WriteAsJsonAsync(new {weak});
+                    }
+                    else await res.WriteAsJsonAsync(new {token,weak});
                     }
                     finally { _credentialGate.Release(); }
                     return;
                 }
                 var auth = req.Headers.Authorization.ToString();
+                if (auth.Length==0) auth="Cookie "+req.Cookies[cookieName];
+                else if(!auth.StartsWith("Bearer ",StringComparison.Ordinal)) {res.StatusCode=401;return;}
+                Session current;
                 lock (_sessions)
                 {
                     foreach (var key in _sessions.Where(pair=>pair.Value.Until<=now).Select(pair=>pair.Key).ToArray())
                         _sessions.Remove(key);
-                    if (!_sessions.ContainsKey(auth)) { res.StatusCode=401; return; }
-                    if (req.Path == "/logout") { _sessions.Remove(auth); res.StatusCode=204; return; }
+                    if (!_sessions.TryGetValue(auth,out var found) || found.Address!=remote.ToString())
+                    { res.StatusCode=401;return; }
+                    current=found;
+                    if (req.Path=="/logout")
+                    {
+                        _sessions.Remove(auth);
+                        if(auth.StartsWith("Cookie ",StringComparison.Ordinal))res.Cookies.Delete(cookieName,Cookie());
+                        res.StatusCode=204;return;
+                    }
+                    if (req.Path=="/activity")
+                    {
+                        current = found with { Activity=now, Until=options.Renew?options.Expiry(now,found.Maximum):found.Until };
+                        _sessions[auth]=current;
+                    }
+                    if(req.Path=="/revoke-others")
+                    {
+                        foreach(var key in _sessions.Keys.Where(key=>key!=auth).ToArray()) _sessions.Remove(key);
+                        res.StatusCode=204;return;
+                    }
+                }
+                if(req.Path=="/resume" || req.Path=="/activity")
+                {
+                    await res.WriteAsJsonAsync(new { current.Weak, remainingMs=current.Until-now });
+                    return;
                 }
                 if (req.Path == "/sessions")
                 {
                     object items;
                     lock (_sessions) items = _sessions.Where(p=>p.Value.Until > now).Select(p=>new {
-                        p.Value.Id, p.Value.Address, current=p.Key==auth, seconds=(p.Value.Until-now)/1000
+                        p.Value.Id, p.Value.Address, username="admin",role="Administrator",current=p.Key==auth,
+                        login=DateTimeOffset.UtcNow.AddMilliseconds(p.Value.Started-now),
+                        activity=DateTimeOffset.UtcNow.AddMilliseconds(p.Value.Activity-now),
+                        expires=DateTimeOffset.UtcNow.AddMilliseconds(p.Value.Until-now),seconds=(p.Value.Until-now)/1000
                     }).ToArray();
                     await res.WriteAsJsonAsync(items);
                     return;
@@ -252,13 +306,15 @@ internal sealed class LanDashboard : IAsyncDisposable
                     await _credentialGate.WaitAsync(context.RequestAborted);
                     try
                     {
-                        lock (_sessions) if (!_sessions.ContainsKey(auth)) { res.StatusCode=401; return; }
+                        lock (_sessions) if (!_sessions.TryGetValue(auth,out var live) || live.Until<=(clock?.Invoke()??Environment.TickCount64))
+                        { res.StatusCode=401; return; }
                         if (!CryptographicOperations.FixedTimeEquals(Hash(update.Current,secret[..16]),secret[16..]))
                         { res.StatusCode=400; return; }
                         var credential = CreateCredential(update.Next);
                         await persist(credential);
                         secret = Convert.FromBase64String(credential);
                         lock (_sessions) _sessions.Clear();
+                        res.Cookies.Delete(cookieName,Cookie());
                         res.StatusCode=204;
                     }
                     finally { _credentialGate.Release(); }
