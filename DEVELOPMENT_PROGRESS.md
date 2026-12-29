@@ -1,3 +1,7 @@
+# Access control work on feature/advanced-roles
+
+Base 7532730. Added opt-in accounts and server role authorization, isolated client projection, disabled-account session revocation and cross-tab binding. No default accounts besides existing admin. Next check role tests on Windows and browser UI.
+
 # RoutePilot advanced development
 
 Base c0921c5 (1.0.38). Work from the original 1708-line Arabic brief in /workspace/scratch/advanced.txt. Do not change real networks during tests. No standalone NAT or site speeds. Feature branches only until all relevant Windows checks pass. The main push publishes automatically. Check origin/main, latest release, tags and concurrent work before moving main. Commit author Ahmed Elshafey.

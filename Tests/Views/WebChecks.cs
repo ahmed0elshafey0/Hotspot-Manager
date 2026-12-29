@@ -30,8 +30,11 @@ internal static class WebChecks
         int actions = 0;
         string saved = null;
         long tick = 0;
+        const string fixtureMac="02:00:00:00:00:11";
+        var accounts=new DashboardAccounts([],users=>Task.CompletedTask,m=>Task.FromResult(m==fixtureMac));
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
-            command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick));
+            command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
+            accounts:accounts,clientSummary:mac=>Task.FromResult<object>(new { own=mac }));
         await dash.StartAsync();
         using var key = ECDsa.Create();
         var request = new CertificateRequest("CN=Dashboard test",key,HashAlgorithmName.SHA256);
@@ -112,6 +115,9 @@ internal static class WebChecks
             (await browserLogin.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("token",out _))
             throw new Exception("Unsafe cookie or exposed browser token");
         (await client.PostAsJsonAsync("/resume",query)).EnsureSuccessStatusCode();
+        if ((await client.PostAsJsonAsync("/activity",query)).StatusCode!=HttpStatusCode.Unauthorized)
+            throw new Exception("Stale browser session binding");
+        client.DefaultRequestHeaders.Add("X-RoutePilot-Session",(await browserLogin.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionId").GetString());
         client.DefaultRequestHeaders.Remove("Origin");
         if ((await client.PostAsJsonAsync("/activity",query)).StatusCode!=HttpStatusCode.Forbidden)
             throw new Exception("Cookie CSRF");
@@ -125,6 +131,8 @@ internal static class WebChecks
             throw new Exception("Background checks extended an idle cookie");
         var temporary=await client.PostAsJsonAsync("/login",new { username="admin",password="abc",browser=true });
         temporary.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Remove("X-RoutePilot-Session");
+        client.DefaultRequestHeaders.Add("X-RoutePilot-Session",(await temporary.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionId").GetString());
         if (temporary.Headers.GetValues("Set-Cookie").Single().Contains("max-age",StringComparison.OrdinalIgnoreCase))
             throw new Exception("Persistent cookie without consent");
         (await client.PostAsJsonAsync("/logout",query)).EnsureSuccessStatusCode();
@@ -132,6 +140,45 @@ internal static class WebChecks
             throw new Exception("Cookie logout");
         Interlocked.Add(ref tick,61000);
         Console.WriteLine("Secure browser cookies, CSRF, absolute and idle limits, activity and revocation passed");
+        async Task<string> SignIn(string user,string pass)
+        {
+            var result=await client.PostAsJsonAsync("/login",new { username=user,password=pass });
+            result.EnsureSuccessStatusCode();
+            return (await result.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+        }
+        var admin=await SignIn("admin","abc");
+        foreach (var role in new[]{"Viewer","Operator","Client"})
+        {
+            client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
+            string username=role.ToLowerInvariant();
+            var edit=new AccountEdit(username,role,true,"test-pass",fixtureMac);
+            var create=await client.PostAsJsonAsync("/users",edit);
+            create.EnsureSuccessStatusCode();
+            if ((await create.Content.ReadAsStringAsync()).Contains("credential",StringComparison.OrdinalIgnoreCase))
+                throw new Exception("Account hash leaked");
+            var userToken=await SignIn(username,"test-pass");
+            client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
+            foreach (var endpoint in new[]{"users","password","revoke-others","sessions"})
+                if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
+                    throw new Exception("Restricted endpoint "+endpoint);
+            foreach (var action in new[]{"start","stop","master","global"})
+                if ((await client.PostAsJsonAsync("/api",new {action})).StatusCode!=HttpStatusCode.Forbidden)
+                    throw new Exception("Restricted command "+action);
+            var mutation=await client.PostAsJsonAsync("/api",new {action="access"});
+            if (mutation.IsSuccessStatusCode!=(role=="Operator"))throw new Exception("Operator boundary");
+            var state=await client.PostAsJsonAsync("/api",new {action="state",mac="unrelated"});
+            state.EnsureSuccessStatusCode();
+            if(role=="Client" && ((await state.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("own").GetString()!=fixtureMac ||
+                (await client.PostAsJsonAsync("/api",new {action="reports"})).StatusCode!=HttpStatusCode.Forbidden))
+                throw new Exception("Client scope");
+            client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
+            (await client.PostAsJsonAsync("/users",edit with { Enabled=false,Password=null })).EnsureSuccessStatusCode();
+            client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
+            if ((await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized)
+                throw new Exception("Disabled account retained a session");
+        }
+        Console.WriteLine("Admin, operator, viewer and device-scoped client authorization passed");
+        Interlocked.Add(ref tick,61000);
         for (int i=0;i<8;i++)
             if ((await client.PostAsJsonAsync("/login",new {username="unknown",password="abc"})).StatusCode!=HttpStatusCode.Unauthorized)
                 throw new Exception("Login rejection");

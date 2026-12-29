@@ -42,6 +42,7 @@ public sealed class EngineSettings
     }
 
     public int RetentionDays { get; set; }
+    public DashboardAccount[] WebAccounts { get; set; } = [];
     public int IdleMinutes { get; set; } = 10;
     public int MaxSessionHours { get; set; } = 12;
     public bool AllowRememberMe { get; set; } = true;

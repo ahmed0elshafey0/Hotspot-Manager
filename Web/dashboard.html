@@ -129,6 +129,8 @@ th,td{text-align:center;vertical-align:middle}
 #ruleTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--panel);padding:4px}
 #ruleTabs button{padding:9px 4px;overflow-wrap:anywhere}
 #ruleTabs [aria-pressed=false]{background:transparent;color:var(--ink)}
+html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
+#userList>div{padding-block:8px;border-bottom:1px solid var(--line)}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="0 0 32 32"><path d="M6.3 23.6a13.5 13.5 0 1 1 19.4 0M10 20a8.4 8.4 0 1 1 12 0M16 15v13m-5 0h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3.5" fill="currentColor"/></symbol>
@@ -162,15 +164,29 @@ th,td{text-align:center;vertical-align:middle}
 <header><div class="row"><h1 id="title">نظرة عامة</h1><span id="status"></span></div>
 <div class="row"><button id="security" class="soft">تغيير كلمة المرور</button><button id="reload" class="soft">تحديث</button><button id="exit" class="red">تسجيل الخروج</button></div></header>
 <article hidden id="weak">كلمة المرور ضعيفة أو افتراضية. غيّرها من الإعدادات.</article>
+<article id="clientOnly" class="stack" hidden></article>
 <section id="routing" class="stack" hidden><article class="stack" id="network"></article></section>
 <section id="settings" class="stack" hidden>
 <article class="stack"><bdi id="version"></bdi><div id="langSlot"></div>
 <select id="theme" aria-label="Theme"><option value="redwood">RedWood</option><option value="blue">Blue</option><option value="mint">Mint</option><option value="dark">Dark</option></select></article>
+<article id="accounts" class="stack">
+<div class="row between"><h2>المستخدمون والصلاحيات</h2><button id="loadUsers" class="soft">عرض الحسابات</button></div>
+<div id="userList"></div>
+<form id="accountForm" class="stack">
+<label>اسم المستخدم<input id="accountName" autocomplete="off" required maxlength="48" pattern="[a-zA-Z0-9._\-]+"></label>
+<label>الصلاحية<select id="role"><option value="Viewer">مشاهد</option><option value="Operator">مشغّل</option><option value="Client">عميل</option></select></label>
+<label id="deviceRow" hidden>جهاز العميل<select id="ownDevice"></select></label>
+<label id="rulesRow" class="row" hidden><input id="mayEdit" type="checkbox">إدارة قواعد المواقع</label>
+<label>كلمة المرور الجديدة<input id="accountPass" type="password" minlength="8" maxlength="128" autocomplete="new-password"></label>
+<small>استخدم ٨ أحرف على الأقل للحساب الجديد. اترك الحقل فارغًا للاحتفاظ بكلمة المرور الحالية.</small>
+<label class="row"><input id="accountEnabled" type="checkbox" checked>حساب مفعّل</label>
+<div class="row"><button>حفظ الحساب وإنهاء جلساته</button><button type="button" id="clearAccount" class="soft">حساب جديد</button></div>
+</form></article>
 <form id="change" class="stack"><label>كلمة المرور الحالية<input id="old" type="password" autocomplete="current-password" required></label>
 <label>كلمة المرور الجديدة<input type="password" id="next" autocomplete="new-password" minlength="3" maxlength="128" required></label>
 <label>تأكيد كلمة المرور الجديدة<input type="password" id="confirmPass" autocomplete="new-password" minlength="3" maxlength="128" required></label>
 <button>تغيير كلمة المرور وإنهاء الجلسات</button></form>
-<article class="stack"><button id="listSessions">الجلسات النشطة</button><button id="endOthers" class="soft">إنهاء الجلسات الأخرى</button><div id="sessions"></div></article></section>
+<article id="sessionAdmin" class="stack"><button id="listSessions">الجلسات النشطة</button><button id="endOthers" class="soft">إنهاء الجلسات الأخرى</button><div id="sessions"></div></article></section>
 <section id="overview" class="stack">
 <article id="hero" class="row between"><div><h2>مشاركة الإنترنت</h2><bdi id="route"></bdi></div><button id="sharing"></button></article>
 <div class="metrics">
@@ -215,6 +231,7 @@ th,td{text-align:center;vertical-align:middle}
 </div>
 <script>
 const $=id=>document.getElementById(id);
+let actor={role:'Administrator'};
 let signedIn=false,state,busy=false,sessionSerial=0;
 const root=document.documentElement;
 let desktop=root.dataset.desktop;
@@ -222,6 +239,11 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "المستخدمون والصلاحيات":"Users and permissions","عرض الحسابات":"List accounts","الصلاحية":"Role",
+ "مشاهد":"Viewer","مشغّل":"Operator","عميل":"Client","جهاز العميل":"Client device",
+ "إدارة قواعد المواقع":"Manage website rules","حساب مفعّل":"Account enabled",
+ "حفظ الحساب وإنهاء جلساته":"Save and revoke sessions","حساب جديد":"New account",
+ "استخدم ٨ أحرف على الأقل للحساب الجديد. اترك الحقل فارغًا للاحتفاظ بكلمة المرور الحالية.":"Use at least 8 characters for new accounts. Leave blank to keep an existing password.",
  "تذكر اسم المستخدم":"Remember username",
  "تذكرني على هذا الجهاز":"Remember me on this device",
  "إنهاء الجلسات الأخرى":"End other sessions",
@@ -325,12 +347,15 @@ function filterChoices(){
 $('deviceSearch').oninput=filterChoices;
 function loginView(on){
  (on?$('langSlot'):$('login')).append(language);
+ $('accountForm').reset();$('ownDevice').replaceChildren();$('accountName').readOnly=false;$('userList').replaceChildren();$('clientOnly').replaceChildren();
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
 $('login').hidden=on;$('app').hidden=!on;if(!on){$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
- $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];signedIn=false;sessionSerial++;state=null;$('pass').value=''}}
+ $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];signedIn=false;sessionSerial++;state=null;actor={};$('pass').value=''}}
 async function post(path,data){
  const serial=sessionSerial;
- const response=await fetch('/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const response=await fetch('/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-RoutePilot-Session':actor.sessionId||''},body:JSON.stringify(data)});
+ if(serial!==sessionSerial)throw Error(tr('Session changed.','تغيّرت الجلسة.'));
+ if(response.status===403)throw Error(tr('Not permitted for this account.','هذه العملية غير مسموحة لهذا الحساب.'));
  if(response.status===401){if(serial===sessionSerial)loginView(false);throw Error(tr("Incorrect credentials or expired session.",'بيانات الدخول غير صحيحة أو انتهت الجلسة.'))}
  if(response.status===429)throw Error(tr("Wait a minute before retrying.",'انتظر دقيقة قبل إعادة المحاولة.'));
  if(path==='password'&&response.status===400)throw Error(tr('Check your current and new passwords.','راجع كلمة المرور الحالية والجديدة.'));
@@ -342,6 +367,7 @@ async function send(data={action:'state'}){
  busy=true;$('app').inert=true;$('app').setAttribute('aria-busy','true');$('alert').textContent='';
  try{
   state=await post('api',data);
+  if(actor.role==='Administrator'&&!$('ownDevice').options.length)setupAccount(null);
   if(data.action!=='state')toast(tr('Saved','تم الحفظ'));
   const dirty=drafts.get(data.mac);
   if(dirty&&['quota','limits'].includes(data.action)){
@@ -367,7 +393,19 @@ $('rememberRow').hidden=root.dataset.remember==='no';
 $('rememberName').checked=!!localStorage.getItem('username');
 if($('rememberName').checked)$('user').value=localStorage.getItem('username');
 async function acceptSession(session){
+ actor={role:'Administrator',...session};
  signedIn=true;sessionSerial++;$('weak').hidden=!session.weak;$('pass').value='';loginView(true);
+ const admin=actor.role==='Administrator',client=actor.role==='Client';
+ root.dataset.role=actor.role;
+ for(const id of ['security','change','sessionAdmin','accounts','sharing'])$(id).hidden=!admin;
+ $('clientOnly').hidden=!client;
+ document.querySelector('aside').hidden=client;
+ $('status').hidden=client;
+ if(client){
+  $('clientOnly').append(language);
+  for(const item of document.querySelectorAll('main section'))item.hidden=true;
+  $('title').textContent=tr('My device','جهازي');
+ }else navigate('overview');
  await send();
 }
 let lastActivity=0;
@@ -443,6 +481,20 @@ function toast(message){
 }
 function render(){
  const s=state;
+ if(actor.role==='Client'){
+  $('clientOnly').replaceChildren(language);
+  $('title').textContent=tr('My device','جهازي');
+  node($('clientOnly'),'h2',s.name);
+  node($('clientOnly'),'bdi',s.mac);
+  node($('clientOnly'),'p',tr('Monthly usage · ','الاستهلاك الشهري · ')+s.monthly);
+  node($('clientOnly'),'p',s.quota+' · '+s.speed);meter($('clientOnly'),s.quotaPercent);
+  if(s.group)node($('clientOnly'),'p',s.group+' · '+tr('Renews ','التجديد ')+s.renewal);
+  if(s.limits)node($('clientOnly'),'p',(s.limits.allowed?tr('Allowed','مسموح'):tr('Paused','متوقف'))+' · ↓ '+(s.limits.down||'∞')+' ↑ '+(s.limits.up||'∞')+' Mbps');
+  return;
+ }
+ const operator=actor.role==='Operator',viewer=actor.role==='Viewer';
+ const canEdit=actor.role==='Administrator'||(operator&&actor.manageRules);
+ for(const id of ['add','master','filters'])$(id).hidden=!canEdit;
  if(s.language && desktop!==s.language){desktop=s.language;updateLanguage()}
  root.dataset.theme=s.theme||$('theme').value;
  overview(s);
@@ -504,6 +556,7 @@ function render(){
   meter(quota,c.quotaPercent);
   const controls=node(card,'div','','row');
   button(controls,tr('Details','التفاصيل'),()=>showDetail(c),'soft');
+  if(viewer)continue;
   button(controls,tr('Rename','تغيير الاسم'),()=>{const alias=prompt(tr('Device name','اسم الجهاز'),c.name);if(alias!==null)send({action:'rename',mac:c.mac,alias})},'soft');
   button(controls,tr('History','السجل'),()=>{$('device').value=c.mac;$('category').value='sessions';navigate('reports');$('query').requestSubmit()},'soft');
   button(controls,tr('Reset session','تصفير الجلسة'),()=>{
@@ -517,6 +570,7 @@ function render(){
   if(c.spent){access.disabled=true;access.textContent=tr("Quota exhausted",'نفدت الحصة')}
   const group=button(controls,c.deviceBlocks?tr("Disable device rules",'إيقاف قواعد الجهاز'):tr("Enable device rules",'تفعيل قواعد الجهاز'),
     ()=>send({action:'group',mac:c.mac,enabled:!c.deviceBlocks}),c.deviceBlocks?'red':'green');
+  group.hidden=!canEdit;
   group.title=tr("Controls device blocking only. Global rules and schedules are independent.",'يتحكم في حظر الجهاز فقط. الحظر الكلي والجداول مستقلة.');
   const panel=node(card,'details','');node(panel,'summary',tr("Speed and quota",'السرعة والحصة'));
   panel.open=expanded.has(c.mac);
@@ -549,6 +603,7 @@ function render(){
   node(info,'p',r.clients?.length?r.clients.join(' · '):tr("All devices",'كل الأجهزة'),'muted');
   if(r.days)node(info,'small',dayNames.filter((_,i)=>r.days&(1<<i)).join('، ')+' '+clock(r.start)+' – '+clock(r.end));
   const controls=node(card,'div','','row');
+  if(!canEdit)continue;
   button(controls,tr('Edit','تعديل'),()=>editRule(r),'soft');
   button(controls,tr("Delete" ,'حذف'),()=>{if(confirm(tr("Delete rule? ",'حذف القاعدة؟ ')+r.domain))send(r.clients?{action:'remove',rule:r.id}:{action:'remove',id:r.id})},'soft');
   toggle(button(controls,'',()=>send(r.clients?{action:'switch',rule:r.id,enabled:!r.enabled}:{action:'global',id:r.id,enabled:!r.enabled})),r.enabled)
@@ -673,7 +728,7 @@ function overview(s){
  if(s.error)node(panel,'p',s.error,'blocked');
  if(s.conflicts?.length)node(panel,'p',tr('Duplicate IP addresses · ','عناوين IP متكررة · ')+s.conflicts.join(', '),'blocked');
  if(s.active&&s.observed===false&&!s.starting)node(panel,'p',tr('Sharing was requested but Windows has not confirmed it. Check the adapters.','تم طلب المشاركة ولم يؤكدها ويندوز. راجع المحوّلات.'),'blocked');
- button(panel,s.active?tr('Stop sharing','إيقاف المشاركة'):tr('Start sharing','بدء المشاركة'),()=>$('sharing').click(),s.active?'red':'');
+ if(actor.role==='Administrator')button(panel,s.active?tr('Stop sharing','إيقاف المشاركة'):tr('Start sharing','بدء المشاركة'),()=>$('sharing').click(),s.active?'red':'');
  const bars=$('bars'),hours=(s.hourly||[]).slice(-24);
  $('axis').replaceChildren();
  for(const i of [0,6,12,18,23])if(hours[i])node($('axis'),'small',hours[i].hourLabel.slice(-5));
@@ -701,6 +756,49 @@ function overview(s){
 }
 function mb(n){return (n/1048576).toFixed(2)+' MiB'}
 function failure(e){$('alert').textContent=e instanceof TypeError?tr('Lost connection. Check the local HTTPS address.','انقطع الاتصال. تحقّق من عنوان HTTPS المحلي.'):e.message}
+function setupAccount(account){
+ $('accountForm').reset();
+ $('accountName').value=account?.username||'';$('accountName').readOnly=!!account;
+ $('accountPass').required=!account;
+ $('role').value=account?.role||'Viewer';$('accountEnabled').checked=account?.enabled??true;
+ $('mayEdit').checked=!!account?.manageRules;
+ $('ownDevice').replaceChildren(new Option(tr('Select a device','اختر جهازًا'),''));
+ for(const c of state?.clients||[])$('ownDevice').add(new Option(c.name+' · '+c.mac,c.mac));
+ if(account?.device){
+  if(![...$('ownDevice').options].some(o=>o.value===account.device))$('ownDevice').add(new Option(account.device,account.device));
+  $('ownDevice').value=account.device;
+ }
+ $('role').onchange();
+}
+$('role').onchange=()=>{
+ $('deviceRow').hidden=$('role').value!=='Client';$('rulesRow').hidden=$('role').value!=='Operator';
+ $('ownDevice').required=!$('deviceRow').hidden;
+ if(!$('deviceRow').hidden&&!$('ownDevice').options.length){
+  $('ownDevice').add(new Option(tr('Select a device','اختر جهازًا'),''));
+  for(const c of state.clients)$('ownDevice').add(new Option(c.name+' · '+c.mac,c.mac));
+ }
+};
+function listAccounts(items){
+ $('userList').replaceChildren();
+ for(const u of items){
+  const row=node($('userList'),'div','','row between');
+  node(row,'bdi',u.username+' · '+u.role+' · '+(u.enabled?tr('Enabled','مفعّل'):tr('Disabled','معطّل')));
+  if(u.lastLogin)node(row,'small',tr('Last login ','آخر دخول ')+new Date(u.lastLogin).toLocaleString(root.lang));
+  button(row,tr('Edit','تعديل'),()=>setupAccount(u),'soft');
+ }
+ if(!items.length)node($('userList'),'p',tr('No additional accounts.','لا توجد حسابات إضافية.'));
+}
+$('clearAccount').onclick=()=>setupAccount(null);
+$('loadUsers').onclick=async()=>{try{listAccounts(await post('users',null))}catch(e){failure(e)}};
+$('accountForm').onsubmit=async e=>{
+ e.preventDefault();
+ if(!confirm(tr('Save this account and end its sessions?','حفظ الحساب وإنهاء جلساته؟')))return;
+ try{
+  const items=await post('users',{username:$('accountName').value,role:$('role').value,device:$('ownDevice').value,
+   enabled:$('accountEnabled').checked,password:$('accountPass').value,manageRules:$('mayEdit').checked});
+  setupAccount(null);listAccounts(items);toast(tr('Account saved','تم حفظ الحساب'));
+ }catch(e){failure(e)}
+};
 $('listSessions').onclick=async()=>{
  try{
   const items=await post('sessions',{});
@@ -841,7 +939,9 @@ async function resume(){
   const response=await fetch('/resume',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});
   if(response.ok){
    const session=await response.json();
-   if(serial===sessionSerial&&!signedIn)await acceptSession(session);
+   if(serial!==sessionSerial)return;
+   if(signedIn&&actor.sessionId!==session.sessionId){location.reload();return}
+   if(!signedIn)await acceptSession(session);
   }else if(response.status===401 && serial===sessionSerial && signedIn)loginView(false);
  }catch{ /* Leave the form available while the connection is offline. */ }
 }

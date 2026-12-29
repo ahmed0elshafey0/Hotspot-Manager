@@ -1,3 +1,4 @@
+using HotspotManager.Engine;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -27,7 +28,7 @@ internal sealed class LanDashboard : IAsyncDisposable
 {
     private readonly WebApplication _server;
     private readonly X509Certificate2 _certificate;
-    private sealed record Session(Guid Id, string Address, long Started, long Activity, long Until, long Maximum, bool Weak);
+    private sealed record Session(Guid Id, string Address, long Started, long Activity, long Until, long Maximum, bool Weak, DashboardAccount User);
     private sealed record PasswordChange(string Current, string Next);
     private sealed record Revoke(Guid Id);
     private readonly SemaphoreSlim _credentialGate = new(1,1);
@@ -134,8 +135,13 @@ internal sealed class LanDashboard : IAsyncDisposable
 
     private sealed record Login(string Username,string Password,bool Browser=false,bool Remember=false);
 
-    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null)
+    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null,
+        DashboardAccounts? accounts=null, Func<string,Task<object>>? clientSummary=null,Action<string,string>? audit=null)
     {
+        void Log(string name,string action)
+        {
+            try { audit?.Invoke(name,action); } catch(Exception e) { System.Diagnostics.Trace.TraceError(e.Message); }
+        }
         var options=sessionOptions??new SessionOptions();
         if (!options.Valid) throw new ArgumentException("Invalid session settings");
         string cookieName="__Host-RoutePilot-"+port;
@@ -211,9 +217,17 @@ internal sealed class LanDashboard : IAsyncDisposable
                     await _credentialGate.WaitAsync(context.RequestAborted);
                     try
                     {
-                    if (login?.Username != "admin" || !ValidPassword(login.Password) ||
-                        !CryptographicOperations.FixedTimeEquals(Hash(login.Password,secret[..16]),secret[16..]))
+                    if (login==null || string.IsNullOrEmpty(login.Username) || !ValidPassword(login.Password))
+                    { res.StatusCode=401;return; }
+                    var user=login.Username=="admin" ? new DashboardAccount("admin","","Administrator",true) :
+                        accounts?.Find(login.Username);
+                    var loginSecret=user is not null && user.Username!="admin" ? Convert.FromBase64String(user.Credential) : secret;
+                    var valid=loginSecret.Length==48 && CryptographicOperations.FixedTimeEquals(Hash(login.Password,loginSecret[..16]),loginSecret[16..]);
+                    if (!valid || user is not {Enabled:true} || (user.Username!="admin" && user.Role is not ("Client" or "Viewer" or "Operator")))
                     { res.StatusCode=401; return; }
+                    if(user.Username!="admin") await accounts!.RecordLogin(user);
+                    Log(user.Username,"login");
+                    var sessionId=Guid.NewGuid();
                     var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                     bool weak = login.Password == InitialPassword || login.Password.Length < 8;
                     now=clock?.Invoke() ?? Environment.TickCount64;
@@ -224,12 +238,12 @@ internal sealed class LanDashboard : IAsyncDisposable
                             _sessions.Remove("Cookie "+prior);
                         if (_sessions.Count >= 32) _sessions.Remove(_sessions.MinBy(p=>p.Value.Until).Key);
                         _sessions[(login.Browser?"Cookie ":"Bearer ")+token] =
-                            new Session(Guid.NewGuid(),remote.ToString(),now,now,options.Expiry(now,maximum),maximum,weak);
+                            new Session(sessionId,remote.ToString(),now,now,options.Expiry(now,maximum),maximum,weak,user with { Credential="" });
                     }
                     if (login.Browser)
                     {
                         res.Cookies.Append(cookieName,token,Cookie(login.Remember && options.AllowRemember));
-                        await res.WriteAsJsonAsync(new {weak});
+                        await res.WriteAsJsonAsync(new {weak,sessionId,user.Username,user.Role,user.ManageRules});
                     }
                     else await res.WriteAsJsonAsync(new {token,weak});
                     }
@@ -246,6 +260,11 @@ internal sealed class LanDashboard : IAsyncDisposable
                         _sessions.Remove(key);
                     if (!_sessions.TryGetValue(auth,out var found) || found.Address!=remote.ToString())
                     { res.StatusCode=401;return; }
+                    if(auth.StartsWith("Cookie ",StringComparison.Ordinal) && req.Path!="/resume" &&
+                        req.Headers["X-RoutePilot-Session"].ToString()!=found.Id.ToString())
+                    {res.StatusCode=401;return;}
+                    if(found.User.Role!="Administrator" && req.Path!="/api" && req.Path!="/resume" && req.Path!="/activity" && req.Path!="/logout")
+                    { res.StatusCode=403;return; }
                     current=found;
                     if (req.Path=="/logout")
                     {
@@ -266,14 +285,36 @@ internal sealed class LanDashboard : IAsyncDisposable
                 }
                 if(req.Path=="/resume" || req.Path=="/activity")
                 {
-                    await res.WriteAsJsonAsync(new { current.Weak, remainingMs=current.Until-now });
+                    await res.WriteAsJsonAsync(new { current.Weak,sessionId=current.Id,current.User.Username,current.User.Role,current.User.ManageRules, remainingMs=current.Until-now });
+                    return;
+                }
+                if (req.Path=="/users" && accounts!=null)
+                {
+                    var edit=await req.ReadFromJsonAsync<AccountEdit>();
+                    await _credentialGate.WaitAsync(context.RequestAborted);
+                    try
+                    {
+                        lock (_sessions) if (!_sessions.ContainsKey(auth) || current.Until<=(clock?.Invoke()??Environment.TickCount64))
+                        {res.StatusCode=401;return;}
+                        if(edit!=null)
+                        {
+                            await accounts.Save(edit);
+                            var username=edit.Username.Trim().ToLowerInvariant();
+                            lock(_sessions)
+                                foreach(var key in _sessions.Where(p=>p.Value.User.Username==username).Select(p=>p.Key).ToArray())
+                                    _sessions.Remove(key);
+                            Log(current.User.Username,"account "+username+" "+edit.Role+(edit.Enabled?" enabled":" disabled"));
+                        }
+                        await res.WriteAsJsonAsync(accounts.Summary());
+                    }
+                    finally { _credentialGate.Release(); }
                     return;
                 }
                 if (req.Path == "/sessions")
                 {
                     object items;
                     lock (_sessions) items = _sessions.Where(p=>p.Value.Until > now).Select(p=>new {
-                        p.Value.Id, p.Value.Address, username="admin",role="Administrator",current=p.Key==auth,
+                        p.Value.Id, p.Value.Address, p.Value.User.Username,p.Value.User.Role,current=p.Key==auth,
                         login=DateTimeOffset.UtcNow.AddMilliseconds(p.Value.Started-now),
                         activity=DateTimeOffset.UtcNow.AddMilliseconds(p.Value.Activity-now),
                         expires=DateTimeOffset.UtcNow.AddMilliseconds(p.Value.Until-now),seconds=(p.Value.Until-now)/1000
@@ -329,7 +370,15 @@ internal sealed class LanDashboard : IAsyncDisposable
                     if (!_sessions.TryGetValue(auth,out var session) || session.Until <= check)
                     { res.StatusCode=401; return; }
                 }
+                if (!current.User.CanExecute(command.Action)) { res.StatusCode=403;return; }
+                if (current.User.Role=="Client")
+                {
+                    if(clientSummary==null || current.User.Device==null) { res.StatusCode=403;return; }
+                    await res.WriteAsJsonAsync(await clientSummary(current.User.Device));
+                    return;
+                }
                 var response = await execute(command);
+                if(command.Action is not ("state" or "reports")) Log(current.User.Username,command.Action);
                 await res.WriteAsJsonAsync(response);
             }
             catch (Exception) when (!res.HasStarted) { res.StatusCode=400; }

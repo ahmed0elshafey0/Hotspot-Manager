@@ -16,6 +16,7 @@ public partial class MainWindow
     private Profile ExportProfile()
     {
         var copy = JsonSerializer.Deserialize<EngineSettings>(JsonSerializer.Serialize(_engineSettings))!;
+        copy.WebAccounts=[];
         copy.ProtectedPassword = copy.WebCredential = copy.WebAddress = null;
         copy.StartOnLogon = copy.ResumeSharing = copy.RecoverIcsGateway = false;
         copy.RetentionDays = 0;
@@ -64,6 +65,7 @@ public partial class MainWindow
                 "هل تريد دمج الأجهزة والحظر الكلي واستبدال الجداول والحصص والمجموعات والتفضيلات؟ أوقف المشاركة أولًا واختر ملفًا موثوقًا فقط."),
                 "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
             var old=_engineSettings;
+            next.WebAccounts=old.WebAccounts;
             next.WebCredential=old.WebCredential;
             next.WebAddress=old.WebAddress;
             next.WebPort=old.WebPort;

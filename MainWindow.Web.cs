@@ -165,7 +165,17 @@ public partial class MainWindow
                     catch { _engineSettings.WebCredential = previous; throw; }
                     UpdatePasswordHint();
                 }).Task, sessionOptions:new SessionOptions(_engineSettings.IdleMinutes,_engineSettings.MaxSessionHours,
-                    _engineSettings.AllowRememberMe,_engineSettings.RenewSession,_engineSettings.LogoutOnIdle));
+                    _engineSettings.AllowRememberMe,_engineSettings.RenewSession,_engineSettings.LogoutOnIdle),
+                accounts:new DashboardAccounts(_engineSettings.WebAccounts,users=>Dispatcher.InvokeAsync(()=>
+                {
+                    if (_exiting || _web!=candidate || _webBusy) throw new InvalidOperationException();
+                    var old=_engineSettings.WebAccounts;
+                    _engineSettings.WebAccounts=users;
+                    try { WriteSettings(); }
+                    catch { _engineSettings.WebAccounts=old;throw; }
+                }).Task,mac=>Dispatcher.InvokeAsync(()=>_allDevices.Any(d=>d.MacAddress==mac)).Task),
+                clientSummary:mac=>Dispatcher.InvokeAsync(()=>ClientSummary(mac)).Task,
+                audit:(name,action)=>Dispatcher.InvokeAsync(()=>RecordHealth("WEB_ACCOUNT",name+" · "+action)));
             _web = candidate;
             await candidate.StartAsync();
             WebStatus.Text = candidate.Info + "\n" + UiLanguage.Current[candidate.UsesTrustedCertificate ? "TrustedCertificate" : "LocalCertificate"] + T("\nLocal HTTPS check passed. Connect from ", "\nنجح اختبار HTTPS المحلي. اتصل من شبكة ") + candidate.Subnet;
@@ -182,6 +192,17 @@ public partial class MainWindow
 
     private string WebRoute() => $"{(AdapterSelector.SelectedItem as AdapterRow)?.Name} → " +
         (OutputModeCombo.SelectedIndex > 0 ? $"ICS · {(TargetAdapterSelector.SelectedItem as AdapterRow)?.Name} · {GatewayIpBox.Text.Trim()}" : $"Wi-Fi · {SsidBox.Text}");
+
+    private object ClientSummary(string mac)
+    {
+        var d=_allDevices.Single(d=>d.MacAddress==mac);
+        var group=_quotaState.Policies.For(mac);
+        var snapshot=_trafficEngine.GetDevice(mac);
+        return new { language=_engineSettings.InterfaceLanguage,name=d.DeviceType,mac=d.MacAddress,
+            monthly=d.MonthlyUsageText,quota=d.QuotaText,d.QuotaPercent,speed=d.SpeedText,
+            group=group?.Name, renewal=group?.Renewal(DateTime.Today).ToString("yyyy-MM-dd"),
+            limits=snapshot==null?(EffectiveAccess?)null:_quotaState.Policies.Resolve(snapshot) };
+    }
 
     private async Task<object> DashboardAction(WebCommand c)
     {
