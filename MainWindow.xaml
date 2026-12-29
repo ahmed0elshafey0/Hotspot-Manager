@@ -1551,7 +1551,12 @@
                                     </DockPanel>
                                     <ui:StatusLabel x:Name="UpdateCurrentVersionText" Text="{Binding [CurrentVersion], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8"/>
                                     <ui:StatusLabel x:Name="UpdateStatusText" Text="{Binding [CheckGitHubForTheLatestVersion], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource BodyBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                    <ScrollViewer MaxHeight="128" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="ReleaseDetails" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/></ScrollViewer>
+                                    <Expander x:Name="UpdateNotes" Header="{Binding [WhatsNew], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
+                                              Foreground="{DynamicResource BodyBrush}" Visibility="Collapsed" Margin="0,0,0,10">
+                                        <ScrollViewer MaxHeight="128" VerticalScrollBarVisibility="Auto">
+                                            <TextBlock x:Name="ReleaseDetails" TextWrapping="Wrap" Margin="6,6,12,0" Foreground="{DynamicResource MutedBrush}"/>
+                                        </ScrollViewer>
+                                    </Expander>
                                     <TextBlock x:Name="TransferReadout" FlowDirection="LeftToRight" TextWrapping="Wrap" FontFamily="Consolas"
                                                FontSize="14" Foreground="{DynamicResource TextBrush}" Visibility="Collapsed" Margin="0,8,0,0"/>
                                     <ProgressBar x:Name="TransferBar" Height="5" Maximum="100" Visibility="Collapsed" Margin="0,8" Foreground="{DynamicResource DownloadBrush}"/>

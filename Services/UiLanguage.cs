@@ -355,6 +355,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["Queries"] = ("Events", "الطلبات"),
         ["DevelopedByAhmedElshafeyGithubcomahmed0elshafey0HotspotManager"] = ("Developed by Ahmed Elshafey  ·  github.com/ahmed0elshafey0/Hotspot-Manager", "طوّره أحمد الشافعي  ·  github.com/ahmed0elshafey0/Hotspot-Manager"),
         ["ShareAWindowsConnectionOverA"] = ("Share a Windows connection over a Wi-Fi hotspot or Ethernet ICS. Approve devices, manage quotas and website rules, and review traffic reports.", "شارك اتصال ويندوز عبر نقطة اتصال لاسلكية أو عبر إيثرنت باستخدام ICS. وافق على الأجهزة وأدر الحصص وقواعد المواقع وراجع تقارير الاستهلاك."),
+        ["WhatsNew"] = ("What’s new", "ما الجديد؟"),
         ["SoftwareUpdate"] = ("Software Update", "تحديث البرنامج"),
         ["CurrentVersion"] = ("Current version", "الإصدار الحالي"),
         ["CheckGitHubForTheLatestVersion"] = ("Check GitHub for the latest version.", "تحقّق من أحدث إصدار على GitHub."),

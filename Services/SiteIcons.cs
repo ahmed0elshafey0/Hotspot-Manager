@@ -176,23 +176,60 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
         return output.ToArray();
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte[]> Brands=new();
+
     private static string? BundledName(string host)
     {
         bool Is(string root) => host == root || host.EndsWith("." + root, StringComparison.Ordinal);
-        if (Is("facebook.com")) return "facebook";
-        if (Is("instagram.com")) return "instagram";
-        if (Is("linkedin.com")) return "linkedin";
-        if (Is("tiktok.com")) return "tiktok";
-        if (Is("x.com")) return "x";
-        if (Is("google.com") || Is("dns.google")) return "google";
-        if (Is("youtube.com") || Is("youtu.be")) return "youtube";
-        if (Is("whatsapp.com")) return "whatsapp";
+        if (Is("chatgpt.com") || Is("openai.com") || Is("oaistatic.com") || Is("oaiusercontent.com")) return "openai";
+        if (Is("mshome.net") || Is("windows.com") || Is("windows.net") || Is("windowsupdate.com") || Is("msftconnecttest.com") || Is("msftncsi.com")) return "windows";
+        if (Is("teams.microsoft.com") || Is("teams.live.com")) return "microsoftteams";
+        if (Is("outlook.com") || Is("outlook.live.com") || Is("outlook.office.com") || Is("outlook.office365.com")) return "microsoftoutlook";
+        if (Is("onedrive.com") || Is("onedrive.live.com") || Is("1drv.com")) return "microsoftonedrive";
+        if (Is("bing.com") || Is("bing.net")) return "microsoftbing";
+        if (Is("edge.microsoft.com") || Is("msedge.net")) return "microsoftedge";
+        if (Is("microsoft.com") || Is("microsoftonline.com") || Is("microsoft365.com") || Is("office.com") ||
+            Is("office365.com") || Is("office.net") || Is("live.com") || Is("msn.com")) return "microsoft";
+        if (Is("apple.com") || Is("icloud.com") || Is("mzstatic.com")) return "apple";
+        if (Is("github.com") || Is("githubusercontent.com") || Is("githubassets.com")) return "github";
+        if (Is("netflix.com") || Is("nflxvideo.net") || Is("nflximg.net")) return "netflix";
+        if (Is("spotify.com") || Is("scdn.co")) return "spotify";
+        if (Is("discord.com") || Is("discord.gg") || Is("discordapp.com") || Is("discordapp.net")) return "discord";
+        if (Is("cloudflare.com") || Is("cloudflare-dns.com") || Is("cloudflareinsights.com")) return "cloudflare";
+        if (Is("amazon.com") || Is("amazon.eg") || Is("amazonaws.com")) return "amazon";
+        if (Is("reddit.com") || Is("redd.it") || Is("redditstatic.com")) return "reddit";
+        if (Is("telegram.org") || Is("t.me")) return "telegram";
+        if (Is("snapchat.com") || Is("sc-cdn.net")) return "snapchat";
+        if (Is("pinterest.com") || Is("pinimg.com")) return "pinterest";
+        if (Is("zoom.us") || Is("zoom.com")) return "zoom";
+        if (Is("gmail.com") || Is("mail.google.com")) return "gmail";
+        if (Is("facebook.com") || Is("fbcdn.net") || Is("facebook.net") || Is("messenger.com")) return "facebook";
+        if (Is("instagram.com") || Is("cdninstagram.com")) return "instagram";
+        if (Is("linkedin.com") || Is("licdn.com")) return "linkedin";
+        if (Is("tiktok.com") || Is("tiktokcdn.com") || Is("tiktokv.com")) return "tiktok";
+        if (Is("x.com") || Is("twitter.com") || Is("twimg.com") || Is("t.co")) return "x";
+        if (Is("google.com") || Is("dns.google") || Is("googleapis.com") || Is("gstatic.com") ||
+            Is("googleusercontent.com") || Is("googlesyndication.com") || Is("googleadservices.com") || Is("doubleclick.net")) return "google";
+        if (Is("youtube.com") || Is("youtu.be") || Is("ytimg.com") || Is("googlevideo.com") || Is("youtube-nocookie.com")) return "youtube";
+        if (Is("whatsapp.com") || Is("whatsapp.net")) return "whatsapp";
         return null;
     }
 
     internal Task<byte[]?> Get(string? domain)
     {
         if(Normalize(domain) is not { } host)return Task.FromResult<byte[]?>(null);
+        // Local services must not queue behind slow network favicon requests.
+        if(BundledName(host) is { } brand)
+        {
+            var data=Brands.GetOrAdd(brand,key=>{
+                using var asset=typeof(SiteIcons).Assembly.GetManifestResourceStream($"RoutePilot.Sites.{key}.png");
+                if(asset==null)return Array.Empty<byte>();
+                using var bytes=new MemoryStream();
+                asset.CopyTo(bytes);
+                return bytes.ToArray();
+            });
+            return Task.FromResult<byte[]?>(data.Length==0?null:data);
+        }
         lock(_gate)
         {
             if(_memory.TryGetValue(host,out var item)&&item.Until>DateTime.UtcNow)return Task.FromResult(item.Data);
@@ -205,17 +242,6 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
                 await _parallel.WaitAsync();
                 try
                 {
-                    if (BundledName(host) is { } brand)
-                    {
-                        using var asset=typeof(SiteIcons).Assembly.GetManifestResourceStream($"RoutePilot.Sites.{brand}.png");
-                        if (asset!=null)
-                        {
-                            using var bytes=new MemoryStream();
-                            asset.CopyTo(bytes);
-                            fresh=true;
-                            return result=bytes.ToArray();
-                        }
-                    }
                     var key=Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(host)));
                     var path=Path.Combine(folder,key+".png");
                     try
@@ -240,7 +266,7 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
                         File.Move(path+".tmp",path,true);
                     }
                 }
-                catch(Exception){ /* Preserve the last valid local icon or show the globe. */ }
+                catch(Exception){ /* Preserve the last valid local icon or show the local initial. */ }
                 finally
                 {
                     _parallel.Release();

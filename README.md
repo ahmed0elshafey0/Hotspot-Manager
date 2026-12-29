@@ -2,6 +2,7 @@
 
 ## العربية
 
+- ملخص التحديث في سطر واحد وتفاصيل اختيارية. أيقونات محلية لخدمات ChatGPT وGoogle وMicrosoft ونطاقاتها الفرعية، وحرف ملوّن عند غياب الصورة.
 - جدول أعضاء المجموعة يستخدم تنسيق جداول الأجهزة. يعرض ملخص المجموعة الاستهلاك والحد بنفس وحدات الأجهزة، وتظهر القيم بالميجابايت عند تمرير المؤشر. لكل من المجموعة والجهاز نسبة تخص حدّه.
 - اضغط وسط قائمة الأجهزة واكتب الاسم أو IP أو MAC لتصفية النتائج. البحث متاح في المجموعات وقواعد الأجهزة والتقارير ولوحة الويب.
 - قلّت مدة التوقف بين دفعات البيانات عند تحديد السرعة. يراعي المحدد ترويسات الحزم ضمن هامش محدود، وتظل الكوتة محسوبة على كامل حركة الإنترنت المرصودة.
@@ -9,6 +10,7 @@
 
 ## English
 
+- One-line update summary with expandable notes. More offline service icons including ChatGPT, Google and Microsoft subdomains, with a colored initial for missing images.
 - Group members use the Devices table style. Usage and allowance use the same units as device rows. Hover for MB. Each percentage uses its own allowance.
 - Click the middle of a device picker and filter by name, IP or MAC. Search is available on desktop and web.
 - Shorter rate-limit pauses and bounded header compensation target better bulk throughput. WAN quotas still count full captured frames.
@@ -19,6 +21,8 @@
 Enable **Start RoutePilot with Windows** and **Restore previous routing session**. The first starts the app at sign-in. The second reopens the last successful route when the app starts after Exit, restart, crash or upgrade. Keep the same Windows user and adapters. A saved hotspot password requires that user's Windows data protection key. Changing a route control cancels the current retry loop. Disabling restoration or explicitly stopping sharing clears the saved request. Startup errors appear in Routing. Portable installs can still require Windows elevation.
 
 The speed setting targets bulk application traffic. The rate budget discounts no more than 6% of a frame for headers and opens after about 30 ms of credit at typical broadband speeds, subject to timer and filter latency. Synthetic checks measure admitted data. Actual TCP throughput depends on packet loss, retransmissions and link capacity.
+
+### 1.0.49
 
 ## العربية
 
@@ -57,7 +61,7 @@ New installations use English and RedWood, start visibly at logon, restore the p
 
 ### Site icons
 
-Desktop tables have dedicated icon columns. Reports also show an icon for today's top domain. Common brands are [bundled locally](Assets/Sites/README.md). Other icons use the local cache or a globe. Direct HTTPS fetching is on by default for new installations. Displayed sites and DNS resolvers may see these requests. Turn it off in About → Startup & Background. Only public IPv4 destinations without redirects are eligible. RoutePilot accepts size-limited PNG files and PNG or uncompressed 32-bit frames in ICO files.
+Desktop tables have dedicated icon columns. Reports also show an icon for today's top domain. Common brands are [bundled locally](Assets/Sites/README.md). Other icons use the local cache or a colored initial when no image is available. Direct HTTPS fetching is on by default for new installations. Displayed sites and DNS resolvers may see these requests. Turn it off in About → Startup & Background. Only public IPv4 destinations without redirects are eligible. RoutePilot accepts size-limited PNG files and PNG or uncompressed 32-bit frames in ICO files.
 
 ### التغييرات في 1.0.45
 

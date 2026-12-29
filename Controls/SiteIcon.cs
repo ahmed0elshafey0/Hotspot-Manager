@@ -9,14 +9,19 @@ namespace HotspotManager.Controls;
 public sealed class SiteIcon : Grid
 {
     private readonly System.Windows.Controls.Image _image=new() { Stretch=System.Windows.Media.Stretch.Uniform };
-    private readonly TextBlock _globe=new() { Text="\uE774",FontFamily=new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
-        FontSize=17,HorizontalAlignment=System.Windows.HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center };
+    private readonly TextBlock _letter=new() { FontSize=12, FontWeight=FontWeights.Bold,
+        Foreground=System.Windows.Media.Brushes.White,Margin=new Thickness(0),
+        HorizontalAlignment=System.Windows.HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center };
+    private readonly Border _badge=new() { CornerRadius=new CornerRadius(4) };
+    private static readonly System.Windows.Media.Brush[] Colors=[
+        System.Windows.Media.Brushes.SteelBlue,System.Windows.Media.Brushes.Teal,System.Windows.Media.Brushes.Indigo,
+        System.Windows.Media.Brushes.Sienna,System.Windows.Media.Brushes.DarkSlateBlue,System.Windows.Media.Brushes.DarkCyan];
     private int _revision;
     public SiteIcon()
     {
         Width=Height=20;
-        _globe.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush");
-        Children.Add(_globe);
+        _badge.Child=_letter;
+        Children.Add(_badge);
         Children.Add(_image);
         Loaded+=(_,_)=>LoadIcon();
         Unloaded+=(_,_)=>_revision++;
@@ -27,14 +32,21 @@ public sealed class SiteIcon : Grid
     private async void LoadIcon()
     {
         int revision=++_revision;
-        _image.Source=null;_globe.Visibility=Visibility.Visible;
+        _image.Source=null;
+        var host=(Domain??"").Trim().ToLowerInvariant();
+        if(host.StartsWith("www.",StringComparison.Ordinal)) host=host[4..];
+        _badge.Visibility=host.Length==0 ? Visibility.Collapsed : Visibility.Visible;
+        _letter.Text=host.Length==0?"":System.Globalization.StringInfo.GetNextTextElement(host).ToUpperInvariant();
+        uint hash=0;
+        foreach(char c in host) hash=unchecked(hash*31+c);
+        _badge.Background=Colors[hash%Colors.Length];
         try
         {
             if(await SiteIcons.Shared.Get(Domain) is not { } bytes || revision!=_revision)return;
             using var stream=new MemoryStream(bytes);
             _image.Source=new PngBitmapDecoder(stream,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.OnLoad).Frames[0];
-            _globe.Visibility=Visibility.Collapsed;
+            _badge.Visibility=Visibility.Collapsed;
         }
-        catch(Exception){ /* Keep the offline globe. */ }
+        catch(Exception){ /* Keep the local initial. */ }
     }
 }

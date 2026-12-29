@@ -147,7 +147,7 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 .mapList button[aria-pressed=true]{outline:3px solid var(--accent)}
 #mapInfo bdi{font-size:13px}
 .siteName{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;overflow-wrap:anywhere}
-.siteMark{width:20px;height:20px;flex:none;display:grid;place-items:center;font-size:16px;line-height:20px}
+.siteMark{width:20px;height:20px;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;color:white;border-radius:4px;line-height:20px}
 .siteMark img{object-fit:contain;display:block}
 #devicePopup{width:min(470px,94vw);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:16px}
 #devicePopup::backdrop{background:#0005}
@@ -1118,7 +1118,10 @@ let iconTimer=0,loadingIcons=false;
 function siteName(parent,domain,cls=''){
  const wrap=node(parent,'bdi','','siteName '+cls);
  wrap.dir='ltr';
- const mark=node(wrap,'span','🌐','siteMark');
+ const label=(domain||'').toLowerCase().replace(/^www\./,'');
+ const mark=node(wrap,'span',Array.from(label)[0]?.toUpperCase()||'','siteMark');
+ let hue=0;for(const c of label)hue=(hue*31+c.charCodeAt(0))>>>0;
+ mark.style.background=['steelblue','teal','indigo','sienna','darkslateblue','darkcyan'][hue%6];
  mark.setAttribute('aria-hidden','true');
  node(wrap,'span',domain);
  if(!signedIn||!domain||actor.role==='Client')return;
@@ -1138,7 +1141,7 @@ function paintIcon(mark,data){
  if(!data||!mark.isConnected)return;
  const img=document.createElement('img');
  img.alt='';img.width=img.height=20;
- img.onload=()=>mark.replaceChildren(img);
+ img.onload=()=>{mark.style.background="transparent";mark.replaceChildren(img)};
  img.src='data:image/png;base64,'+data;
 }
 async function fetchIcons(){
@@ -1154,7 +1157,7 @@ async function fetchIcons(){
    if(iconCache.size>=512)iconCache.delete(iconCache.keys().next().value);
    iconCache.set(host,{data,until:Date.now()+(data?3600000:60000)});
   }
- }catch{ /* Domain labels and offline globes remain usable. */ }
+ }catch{ /* Domain labels and local initials remain usable. */ }
  finally{
   for(const host of clients)iconQueue.delete(host);
   loadingIcons=false;

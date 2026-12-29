@@ -366,7 +366,8 @@ public partial class MainWindow : Window
         _updateCheckInProgress = true;
         var automatic=false;
         TransferReadout.Visibility=Visibility.Collapsed;
-        TransferBadge.Text = ReleaseDetails.Text = "";
+        TransferBadge.Text = "";
+        ShowUpdateDetails(null);
         CancelUpdateButton.Visibility = TransferBar.Visibility = Visibility.Collapsed;
         DownloadUpdateButton.Visibility = InstallUpdateButton.Visibility = Visibility.Collapsed;
         _availableUpdate = null;
@@ -401,7 +402,7 @@ public partial class MainWindow : Window
                 DownloadUpdateButton.Visibility = Visibility.Visible;
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
                 UpdateStatusText.Message = $"RoutePilot {CurrentAppVersion()} → {release.Version}";
-                ReleaseDetails.Text = release.Name + "\n" + release.Notes;
+                ShowUpdateDetails(release);
                 var partial = GitHubUpdateService.CanResume(release);
                 DownloadUpdateButton.Content = UiLanguage.Current[partial ? "ResumeTransfer" : "DownloadUpdate"];
                 CancelUpdateButton.Visibility = partial ? Visibility.Visible : Visibility.Collapsed;
@@ -655,6 +656,7 @@ public partial class MainWindow : Window
     private void ApplyLanguage()
     {
         UiLanguage.Current.Select(_engineSettings.InterfaceLanguage);
+        ShowUpdateDetails(_availableUpdate);
         FlowDirection = UiLanguage.Current.Direction;
         ShowPolicies();
         if (_trayIcon?.ContextMenuStrip is { } menu)

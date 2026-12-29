@@ -27,11 +27,32 @@ public partial class MainWindow
         TransferBadge.Text="";
     }
 
+    internal static string CompactNotes(string notes,bool arabic)
+    {
+        var lines=notes.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
+        var language=arabic?"## العربية":"## English";
+        int index=Array.FindIndex(lines,line=>line.Equals(language,StringComparison.OrdinalIgnoreCase));
+        var section=index<0?lines.AsEnumerable():lines.Skip(index+1).TakeWhile(line=>!line.StartsWith("## "));
+        return string.Join("\n",section.Where(line=>line.StartsWith("- ") &&
+            !line.StartsWith("- Windows x64 installer:") && !line.StartsWith("- SHA-256") &&
+            !line.StartsWith("- The installer updates") && !line.StartsWith("- RoutePilot 1.0.") &&
+            (index>=0 || line.Any(c=>c is >= '\u0600' and <= '\u06ff')==arabic))
+            .Take(10).Select(line=>"• "+line[2..]));
+    }
+
+    private void ShowUpdateDetails(GitHubUpdateService.ReleaseInfo? release)
+    {
+        UpdateCurrentVersionText.Visibility=release==null?Visibility.Visible:Visibility.Collapsed;
+        UpdateNotes.IsExpanded=false;
+        ReleaseDetails.Text=release==null?"":CompactNotes(release.Notes,UiLanguage.Current.Arabic);
+        UpdateNotes.Visibility=ReleaseDetails.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+    }
+
     private void ShowVerifiedUpdate(GitHubUpdateService.ReleaseInfo release,string path)
     {
         _pendingUpdate=_availableUpdate=release;
         _downloadedUpdatePath=path;
-        ReleaseDetails.Text=release.Name+"\n"+release.Notes;
+        ShowUpdateDetails(release);
         TransferBar.Value=100;
         TransferBadge.Text=$"✓ {release.Version}";
         TransferReadout.Text=GitHubUpdateService.Amount(release.Size)+"  ·  100%";
@@ -39,7 +60,7 @@ public partial class MainWindow
         PendingUpdateNotice.Visibility=InstallUpdateButton.Visibility=Visibility.Visible;
         PendingUpdateNotice.ToolTip=InstallUpdateButton.ToolTip=$"RoutePilot {release.Version}";
         DownloadUpdateButton.Visibility=CancelUpdateButton.Visibility=Visibility.Collapsed;
-        UpdateStatusText.Message=$"Download verified successfully (SHA-256). Ready to install version {release.Version}.";
+        UpdateStatusText.Message=T($"Version {release.Version} ready to install",$"الإصدار {release.Version} جاهز للتثبيت");
         UpdateStatusText.Foreground=ThemeService.Brush("SuccessBrush");
     }
 
@@ -84,7 +105,7 @@ public partial class MainWindow
         TransferBar.Visibility = CancelUpdateButton.Visibility = PauseUpdateButton.Visibility = Visibility.Visible;
         TransferBar.Value = 0;
         TransferBadge.Text = $"↓ {release.Version}";
-        UpdateStatusText.Message = $"RoutePilot {CurrentAppVersion()} → {release.Version}";
+        UpdateStatusText.Message = T($"Downloading {release.Version}",$"جارٍ تنزيل {release.Version}");
         UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
         var progress = new Progress<GitHubUpdateService.Transfer>(p =>
         {
