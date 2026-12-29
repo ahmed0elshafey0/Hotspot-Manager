@@ -376,7 +376,10 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (_pendingUpdate is { } cached && _downloadedUpdatePath is { } savedPath)
+            {
                 ShowVerifiedUpdate(cached,savedPath);
+                if (silent) return;
+            }
             UpdateStatusText.Message = "Could not check GitHub Releases: " + ex.Message;
             UpdateStatusText.Foreground = ThemeService.Brush("DangerBrush");
             if (!silent) ThemedMessageDialog.Show(UpdateStatusText.Message, "Update check failed", MessageBoxButton.OK, MessageBoxImage.Warning);

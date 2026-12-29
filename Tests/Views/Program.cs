@@ -790,6 +790,20 @@ internal static class ViewChecks
         if (db.GetSiteVisitReports().Count != 0 || !window.CreateDeviceBackup().Devices.Contains(entry))
             throw new InvalidOperationException("Clearing visits must preserve devices");
         Console.WriteLine("Device backups, quota merge and visit deletion passed");
+        var notice=(Button)window.FindName("PendingUpdateNotice");
+        var aboutTabs=(TabControl)window.FindName("AboutTabs");
+        aboutTabs.SelectedIndex=1;
+        var exampleUrl=new Uri("https://example.invalid/fixture");
+        CallRoute("ShowVerifiedUpdate",new GitHubUpdateService.ReleaseInfo(new Version(9,0,0),"v9.0.0","Test","",exampleUrl,exampleUrl,new string('a',64),1048576),"fixture");
+        notice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
+        if (nav.SelectedIndex!=5 || aboutTabs.SelectedIndex!=0 || notice.Visibility!=Visibility.Visible ||
+            ((Button)window.FindName("InstallUpdateButton")).Visibility!=Visibility.Visible ||
+            !((TextBlock)window.FindName("TransferReadout")).Text.Contains("1 MB"))
+            throw new InvalidOperationException("Pending update notice navigation or readout");
+        CallRoute("ClearPending");
+        if(notice.Visibility!=Visibility.Collapsed) throw new Exception("Pending notice did not clear");
+        Console.WriteLine("Pending notice and update card navigation passed");
         bool closed = false;
         bool exited = false;
         window.Closed += (_, _) => closed = true;

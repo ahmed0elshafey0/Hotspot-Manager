@@ -1463,7 +1463,7 @@
                                     <TextBlock x:Name="HealthResult" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                 </StackPanel>
                             </Border>
-                            <Border Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}" Padding="22" Margin="0,14,0,14">
+                            <Border x:Name="UpdateCard" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}" Padding="22" Margin="0,14,0,14">
                                 <StackPanel>
                                     <DockPanel Margin="0">
                                         <Border CornerRadius="{DynamicResource Radius10}" Width="30" Height="30" Background="{DynamicResource RaisedBrush}" Margin="0,0,10,0"><TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource BodyBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>

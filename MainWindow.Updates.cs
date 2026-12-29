@@ -1,3 +1,4 @@
+using HotspotManager.Engine;
 using System.IO;
 using System.Windows;
 using HotspotManager.Services;
@@ -13,7 +14,8 @@ public partial class MainWindow
     private void ShowPendingUpdate(object sender,RoutedEventArgs e)
     {
         MainTabControl.SelectedIndex=5;
-        Dispatcher.InvokeAsync(()=>AutoDownloadCheckBox.BringIntoView(),
+        AboutTabs.SelectedIndex=0;
+        Dispatcher.InvokeAsync(()=>UpdateCard.BringIntoView(),
             System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
