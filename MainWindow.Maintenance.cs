@@ -17,6 +17,7 @@ public partial class MainWindow
     {
         var copy = JsonSerializer.Deserialize<EngineSettings>(JsonSerializer.Serialize(_engineSettings))!;
         copy.WebAccounts=[];
+        copy.FetchSiteIcons=false;
         copy.ProtectedPassword = copy.WebCredential = copy.WebAddress = null;
         copy.StartOnLogon = copy.ResumeSharing = copy.RecoverIcsGateway = false;
         copy.RetentionDays = 0;
@@ -66,6 +67,7 @@ public partial class MainWindow
                 "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
             var old=_engineSettings;
             next.WebAccounts=old.WebAccounts;
+            next.FetchSiteIcons=old.FetchSiteIcons;
             next.WebCredential=old.WebCredential;
             next.WebAddress=old.WebAddress;
             next.WebPort=old.WebPort;

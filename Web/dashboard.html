@@ -146,6 +146,9 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 .mapList button{min-width:0;border-block-start:3px solid var(--line)}
 .mapList button[aria-pressed=true]{outline:3px solid var(--accent)}
 #mapInfo bdi{font-size:13px}
+.siteName{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.siteMark{width:20px;height:20px;flex:none;display:grid;place-items:center;font-size:16px;line-height:20px}
+.siteMark img{object-fit:contain;display:block}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="0 0 32 32"><path d="M6.3 23.6a13.5 13.5 0 1 1 19.4 0M10 20a8.4 8.4 0 1 1 12 0M16 15v13m-5 0h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3.5" fill="currentColor"/></symbol>
@@ -691,7 +694,7 @@ function render(){
   const paused=r.paused||[];
   const off=!r.enabled||!s.master||r.inWindow===false||(paused.length>0&&paused.length===r.clients.length);
   const color=off?'disabled':'blocked';
-  node(info,'bdi',r.domain,color);
+  siteName(info,r.domain,color);
   node(info,'strong',!r.enabled?tr(" \u00b7 disabled",' · معطّلة'):!s.master?tr(" \u00b7 paused",' · متوقفة'):r.inWindow===false?tr(" \u00b7 outside schedule",' · خارج الموعد'):
        off?tr(" \u00b7 disabled",' · معطّلة'):tr(" \u00b7 blocked",' · محظور'),color);
   if(r.full)node(info,'div',tr("Full blocking",'الحظر الكلي'),'blocked');
@@ -713,7 +716,7 @@ function render(){
  if(!s.usage?.length)node($('usage'),'p',tr("No recorded usage.",'لا يوجد استهلاك مسجل.'))
  for(const v of s.visits){
   const item=node($('history'),'article','','data-row');
-  node(item,'bdi',v.domain);node(item,'small',v.deviceName+' · '+v.timestamp);
+  siteName(item,v.domain);node(item,'small',v.deviceName+' · '+v.timestamp);
   const signal=node(item,'small','');outcomeText(signal,v.outcome);
   node(signal,'span',' · '+displayValue('detectionMethod',v.detectionMethod)+(v.ipAddress?' · '+v.ipAddress:''))
  }
@@ -800,7 +803,8 @@ async function showDetail(c){
   if(!info.sessions.length)node(history,'small',tr('No sessions','لا توجد جلسات'));
   node(history,'h2',tr('Domain requests · 30 days','طلبات النطاقات خلال ٣٠ يومًا'));
   for(const x of info.requests.slice(0,60)){
-   const row=node(history,'p',[x.domain,x.ipAddress,x.timestamp,displayValue('detectionMethod',x.detectionMethod)].filter(Boolean).join(' · ')+' · ');
+   const row=node(history,'p','','row');siteName(row,x.domain);
+   node(row,'span',[x.ipAddress,x.timestamp,displayValue('detectionMethod',x.detectionMethod)].filter(Boolean).join(' · '));
    outcomeText(row,x.outcome);
   }
   if(!info.requests.length)node(history,'small',tr('No requests','لا توجد طلبات'));
@@ -1035,6 +1039,54 @@ function displayValue(key,value){
  const english=key==='eventType'?String(value).replaceAll('_',' ').toLowerCase():value;
  return tr(english,Object.hasOwn(map,value)?map[value]:value);
 }
+const iconCache=new Map(),iconQueue=new Map();
+let iconTimer=0,loadingIcons=false;
+function siteName(parent,domain,cls=''){
+ const wrap=node(parent,'bdi','','siteName '+cls);
+ wrap.dir='ltr';
+ const mark=node(wrap,'span','🌐','siteMark');
+ mark.setAttribute('aria-hidden','true');
+ node(wrap,'span',domain);
+ if(!signedIn||!domain||actor.role==='Client')return;
+ const host=domain.toLowerCase();
+ const observer=new IntersectionObserver(entries=>{
+  if(!entries.some(x=>x.isIntersecting))return;
+  observer.disconnect();
+  const cached=iconCache.get(host);
+  if(cached?.until>Date.now()){paintIcon(mark,cached.data);return}
+  if(!iconQueue.has(host))iconQueue.set(host,[]);
+  iconQueue.get(host).push(mark);
+  if(!iconTimer&&!loadingIcons)iconTimer=setTimeout(fetchIcons,80);
+ });
+ observer.observe(mark);
+}
+function paintIcon(mark,data){
+ if(!data||!mark.isConnected)return;
+ const img=document.createElement('img');
+ img.alt='';img.width=img.height=20;
+ img.onload=()=>mark.replaceChildren(img);
+ img.src='data:image/png;base64,'+data;
+}
+async function fetchIcons(){
+ iconTimer=0;
+ if(!signedIn){iconQueue.clear();return}
+ loadingIcons=true;
+ const clients=[...iconQueue.keys()].slice(0,24);
+ try{
+  const images=await post('api',{action:'icons',clients});
+  for(const host of clients){
+   const data=Object.hasOwn(images,host)?images[host]:null;
+   for(const mark of iconQueue.get(host)||[])paintIcon(mark,data);
+   if(iconCache.size>=512)iconCache.delete(iconCache.keys().next().value);
+   iconCache.set(host,{data,until:Date.now()+(data?3600000:60000)});
+  }
+ }catch{ /* Domain labels and offline globes remain usable. */ }
+ finally{
+  for(const host of clients)iconQueue.delete(host);
+  loadingIcons=false;
+  if(iconQueue.size)iconTimer=setTimeout(fetchIcons,100);
+ }
+}
 function outcomeText(parent,value){
  const mark=node(parent,'bdi',displayValue('outcome',value||'Unknown'),'outcome');
  mark.dataset.kind=value||'Unknown';
@@ -1067,7 +1119,7 @@ function showRecords(index=0){
   for(const [key,value] of Object.entries(r)){
    if(['id','totalBytes'].includes(key))continue;
    const cell=node(item,'div','');node(cell,'small',headings[key]?tr(...headings[key]):key);
-   if(key==='outcome')outcomeText(cell,value);else node(cell,'bdi',displayValue(key,value))
+   if(key==='outcome')outcomeText(cell,value);else if(key==='domain')siteName(cell,value);else node(cell,'bdi',displayValue(key,value))
   }
  }
  button(actions,'‹',()=>showRecords(index-1),'soft').disabled=index===0;

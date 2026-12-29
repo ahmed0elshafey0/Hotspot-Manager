@@ -216,6 +216,19 @@ public partial class MainWindow
         switch (c.Action)
         {
             case "state": break;
+            case "icons":
+            {
+                if(c.Clients is not { Length: >0 and <=24 })throw new ArgumentException();
+                var requested=c.Clients.Where(d=>SiteIcons.Normalize(d)==d && d!=null).ToHashSet(StringComparer.Ordinal);
+                var policies=_engineSettings.SiteRules.Select(r=>r.Domain).ToArray();
+                var known=await Task.Run(()=>_database.RecordedIconHosts(requested.ToArray())
+                    .Concat(_database.GetWebsiteBlockRules().Select(x=>x.Domain)).Concat(policies)
+                    .Where(requested.Contains).Distinct().ToArray());
+                var icons=known.ToDictionary(host=>host,host=>SiteIcons.Shared.Get(host));
+                await Task.WhenAny(Task.WhenAll(icons.Values),Task.Delay(1500));
+                return icons.Where(pair=>pair.Value.IsCompletedSuccessfully && pair.Value.Result!=null)
+                    .ToDictionary(pair=>pair.Key,pair=>Convert.ToBase64String(pair.Value.Result!));
+            }
             case "saveProfile":
             case "saveGroup":
                 if (c.Policy==null || System.Windows.Application.Current.Windows.OfType<GroupsWindow>().Any())

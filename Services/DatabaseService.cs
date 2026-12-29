@@ -124,6 +124,7 @@ public sealed class DatabaseService
                 Outcome TEXT NOT NULL DEFAULT 'Observed'
             );
             CREATE INDEX IF NOT EXISTS IX_SiteVisits_Time ON SiteVisits(TimestampUtc);
+            CREATE INDEX IF NOT EXISTS IX_SiteVisits_Domain ON SiteVisits(Domain);
             CREATE INDEX IF NOT EXISTS IX_SiteVisits_Device_Domain ON SiteVisits(DeviceMac, Domain);
             CREATE TABLE IF NOT EXISTS QuotaAlerts (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -757,6 +758,21 @@ public sealed class DatabaseService
         BindReportRange(command,from,to,mac);
         command.Parameters.AddWithValue("$now",DateTime.UtcNow.ToString("O"));
         return Convert.ToInt64(command.ExecuteScalar());
+    }
+
+    internal string[] RecordedIconHosts(string[] hosts)
+    {
+        using var connection=Open();
+        using var command=connection.CreateCommand();
+        command.CommandText="""
+            SELECT DISTINCT Domain FROM SiteVisits
+            WHERE Domain IN (SELECT value FROM json_each($hosts));
+            """;
+        command.Parameters.AddWithValue("$hosts",System.Text.Json.JsonSerializer.Serialize(hosts));
+        using var reader=command.ExecuteReader();
+        var found=new List<string>();
+        while(reader.Read())found.Add(reader.GetString(0));
+        return found.ToArray();
     }
 
     public List<object> RequestedDomains(DateTime from, DateTime to, string? mac, bool blockedOnly)

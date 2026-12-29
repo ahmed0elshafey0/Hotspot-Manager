@@ -235,6 +235,8 @@ public partial class MainWindow : Window
         NdpiToggle.IsChecked = _engineSettings.UseNdpi;
         StartOnLogonToggle.IsChecked = _engineSettings.StartOnLogon;
         StartInTrayToggle.IsChecked = _engineSettings.StartInTray;
+        SiteIconsToggle.IsChecked=_engineSettings.FetchSiteIcons;
+        SiteIcons.Shared.Enable(_engineSettings.FetchSiteIcons);
         RecoverGatewayToggle.IsChecked = _engineSettings.RecoverIcsGateway;
         RestoreRoutingToggle.IsChecked = _engineSettings.RestoreRouting;
         CloseToTrayToggle.IsChecked = _engineSettings.CloseToTray;
@@ -265,6 +267,21 @@ public partial class MainWindow : Window
         typeof(MainWindow).Assembly.GetName().Version is { } version
             ? new Version(version.Major, version.Minor, Math.Max(0, version.Build))
             : new Version(0, 0, 0);
+
+    private void SiteIcons_Click(object sender,RoutedEventArgs e)
+    {
+        bool enabled=SiteIconsToggle.IsChecked==true;
+        if (enabled && ThemedMessageDialog.Show(
+            T("Fetch icons directly from displayed sites? Their servers and your DNS resolver may see these requests.",
+              "جلب الأيقونات مباشرة من المواقع المعروضة؟ قد ترى خوادم المواقع ومحلل DNS هذه الطلبات."),
+            T("Site icons","أيقونات المواقع"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
+        { SiteIconsToggle.IsChecked=false;return; }
+        _engineSettings.FetchSiteIcons=enabled;
+        SiteIcons.Shared.Enable(enabled);
+        SaveEngineSettings();
+        foreach(var grid in new[]{SiteVisitsReportGrid,TopDomainsReportGrid,WebsiteBlockRulesGrid,PolicyList})
+            grid.Items.Refresh();
+    }
 
     private void LoadUpdatePreferences()
     {

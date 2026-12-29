@@ -184,7 +184,7 @@ internal sealed class LanDashboard : IAsyncDisposable
             res.Headers["X-Content-Type-Options"] = "nosniff";
             var nonce=Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
             res.Headers["Referrer-Policy"] = "no-referrer";
-            res.Headers["Content-Security-Policy"] = $"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+            res.Headers["Content-Security-Policy"] = $"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
             var remote = context.Connection.RemoteIpAddress;
             if (_closed || remote == null || !(loopback ? remote.Equals(ip) : Private(remote) && Subnet.Contains(remote)) || req.Host.Value != $"{ip}:{port}")
             { res.StatusCode = 403; return; }

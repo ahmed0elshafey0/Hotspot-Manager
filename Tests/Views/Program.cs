@@ -167,6 +167,7 @@ internal static class ViewChecks
             Console.WriteLine("Custom startup task registration, update and removal passed");
         }
         StorageChecks.Run();
+        Task.Run(IconChecks.Run).GetAwaiter().GetResult();
         Task.Run(WebChecks.Run).GetAwaiter().GetResult();
         var app = new App();
         app.InitializeComponent();
@@ -803,6 +804,7 @@ internal static class ViewChecks
         db.RecordSiteVisit(clientA, "one.example", visitTime.AddSeconds(2), "Local DNS refusal", "Blocked");
         db.RecordSiteVisit(clientA, "one.example", visitTime.AddSeconds(3), "DNS", "Rule match");
         var attempt = db.GetSiteVisitReports().Single(r => r.MacAddress == clientA);
+        if(!db.RecordedIconHosts(["one.example","missing.example"]).SequenceEqual(new[]{"one.example"}))throw new Exception("Icon history scope");
         if (attempt.IpAddress!="192.0.2.44" || attempt.Outcome != "Blocked" || attempt.DetectionMethod != "Local DNS refusal")
             throw new InvalidOperationException("Lost refusal during visit merge");
         Console.WriteLine("Routing indicator and blocked visit merge passed");

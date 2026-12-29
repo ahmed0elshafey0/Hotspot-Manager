@@ -1,3 +1,9 @@
+# RoutePilot · feature/advanced-icons · 1.0.46 candidate
+
+1.0.43 published and verified. SHA-256 23cf3665bb0ec0b9b39e8108b120b48be88eee640fab86477d8fa2cefec5cf38. 1.0.44 passed Windows 52484728552 including offline transfer and WPF notice navigation. Verify main runs 52486037136 and 52486037088 and download. 1.0.45 4748c99 includes Ctrl+K. Check 52486562206 for this exact revision before promotion. Earlier map 5e3d7e1 passed 52485444313.
+
+1.0.46 candidate adds Services/SiteIcons, Controls/SiteIcon, Tests/Views/IconChecks and domain templates in WPF and web. Direct HTTPS requests opt-in only. Restricted public IPv4, DNS pinning, no redirects, bounded PNG decoding and shared local cache. Tests mock all downloads. Verify WPF and browser CI. Latest status above supersedes earlier entries.
+
 # RoutePilot advanced development · 1.0.45 candidate
 
 Source brief /workspace/scratch/advanced.txt. Base c0921c5 (1.0.38). Author Ahmed Elshafey. Branch feature/advanced-topology. Do not change a real network. No static NAT or per-site speed limits. All network changes opt-in. Run tests using synthetic data and disposable Windows runners.
@@ -25,7 +31,7 @@ Estimates are scope estimates, not hardware validation. No live network, service
 3. Advanced networking ~15%. Passive logical map. DHCP coexistence, optional QoS and priority, WAN failover and optional discovery pending. Do not compete with Windows DHCP.
 4. Access ~35%. Sessions and scoped accounts implemented. Portal and vouchers pending.
 5. Integration ~15%. Backups include groups. Ctrl+K in MainWindow.Search and SearchWindow indexes devices, rules, settings and the latest 1,000 request domains. Automation, Telegram, API, approvals and recovery pending.
-6. Reports ~15%. Status and IP history implemented. Favicon cache and analytics pending.
+6. Reports ~35%. Status and IP history implemented. Favicon cache in testing. Analytics pending.
 7. Final integration ~5%. Per-release Windows regression, localization, security, performance, documentation and final verification still required.
 
 ## Historical notes
