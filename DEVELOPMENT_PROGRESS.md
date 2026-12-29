@@ -1,3 +1,7 @@
+# Advanced groups validation
+
+Based on 5aeee25. 52454058489 identified a dashboard variable collision. Renamed the binding, added browser group fixtures and reran local Chromium widths and login flows successfully. New shared packet counter prevents waiting for the two-second periodic UI sample before enforcing an exhausted allowance. Next gate is Windows CI for 1.0.40.
+
 # Advanced group work in progress
 
 feature/advanced-groups builds on f739d25. M2 started. Engine/GroupPolicies, GroupsWindow, MainWindow.Groups, metering, web group summary and tests. Test new groups and renewal before integration. Monitor active quota reconciliation and membership changes. Do not merge as 1.0.39.

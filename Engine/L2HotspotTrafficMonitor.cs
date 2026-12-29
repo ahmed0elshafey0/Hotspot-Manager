@@ -398,6 +398,50 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         ApplyAllPolicies();
     }
 
+    // Called by the same dispatcher that drains samples. Lock member counters
+    // while rebasing so frames after the last drain cannot escape the new budget.
+    private readonly object _groupSync = new();
+    private HashSet<string> _groupMembers = new(StringComparer.OrdinalIgnoreCase);
+    internal void SyncSharedAllowances(IEnumerable<DeviceGroup> groups)
+    {
+        lock (_groupSync)
+        {
+            var next = new Dictionary<string,SharedAllowance>(StringComparer.OrdinalIgnoreCase);
+            foreach (var group in groups)
+            {
+                if (!group.Shared) continue;
+                var pool = new SharedAllowance(group.AvailableBytes,group.Used);
+                foreach (var mac in group.Members)
+                    if (TryNormalizeMac(mac,out var normalized)) next[normalized]=pool;
+            }
+            if (_groupMembers.Count==0 && next.Count==0) return;
+            var affected=_groupMembers.Union(next.Keys,StringComparer.OrdinalIgnoreCase)
+                .Select(mac=>_runtimeByMac.GetOrAdd(mac,k=>new ClientRuntime(k))).ToArray();
+            int locked=0;
+            try
+            {
+                foreach (var runtime in affected)
+                {
+                    Monitor.Enter(runtime.SampleGate);
+                    locked++;
+                }
+                foreach (var runtime in affected)
+                {
+                    var pool=next.GetValueOrDefault(runtime.MacAddress);
+                    pool?.TryCharge(runtime.PendingSentBytes,out _);
+                    pool?.TryCharge(runtime.PendingReceivedBytes,out _);
+                    runtime.Pool=pool;
+                }
+                _groupMembers=next.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                while(locked>0) Monitor.Exit(affected[--locked].SampleGate);
+            }
+            foreach(var runtime in affected) ApplyPolicy(runtime);
+        }
+    }
+
     public void SetDevicePolicy(string macAddress, bool internetEnabled, long quotaBytes, bool quotaEnabled, double downloadLimitMbps = 0, double uploadLimitMbps = 0, long quotaPeriodUsedBytes = -1)
     {
         if (!TryNormalizeMac(macAddress, out var mac)) return;
@@ -654,9 +698,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 RecordAttempt(sourceMac, runtime.LastKnownIp, queriedDomain, method, method == "DNS" ? "Observed" : "Rule match");
             }
 
+            bool sharedReached=false;
             lock (runtime.SampleGate)
             {
                 if (ShouldBlock(runtime)) return;
+                if (runtime.Pool is { } pool && !pool.TryCharge(packetBytes,out sharedReached)) return;
                 if (sourceIsClient)
                 {
                     Interlocked.Add(ref runtime.SessionSentBytes, packetBytes);
@@ -675,6 +721,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 }
             }
             Interlocked.Add(ref _sessionTotalBytes, packetBytes);
+            if (sharedReached) ApplyAllPolicies();
 
             if (IsTotalQuotaExceeded())
             {
@@ -710,7 +757,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         Interlocked.Read(ref runtime.QuotaPeriodUsedBytes) >= Interlocked.Read(ref runtime.QuotaBytes);
 
     private bool ShouldBlock(ClientRuntime runtime) =>
-        Volatile.Read(ref runtime.InternetEnabled) == 0 || IsDeviceQuotaExceeded(runtime) || IsTotalQuotaExceeded();
+        Volatile.Read(ref runtime.InternetEnabled) == 0 || IsDeviceQuotaExceeded(runtime) || runtime.Pool?.Spent==true || IsTotalQuotaExceeded();
 
     private void ApplyAllPolicies()
     {
@@ -1075,6 +1122,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         public volatile IPAddress[] ClientIps = Array.Empty<IPAddress>();
         public string LastKnownIp = "";
         public int InternetEnabled;
+        public volatile SharedAllowance? Pool;
         public int QuotaEnabled;
         public long QuotaBytes;
         public int QuotaNotified;

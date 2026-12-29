@@ -6,6 +6,13 @@ internal static class GroupChecks
     public static void Run()
     {
         static void Check(bool ok) { if (!ok) throw new Exception("Group policy regression"); }
+        var pool=new SharedAllowance(10000,5000);
+        int crossings=0;
+        Parallel.For(0,8,i=>{
+            for(int j=0;j<2000;j++)
+                if (pool.TryCharge(1,out var crossed) && crossed) Interlocked.Increment(ref crossings);
+        });
+        Check(pool.Used==10000 && crossings==1 && pool.Spent);
         var policies = new GroupPolicies();
         var family=Guid.NewGuid();
         var other=Guid.NewGuid();

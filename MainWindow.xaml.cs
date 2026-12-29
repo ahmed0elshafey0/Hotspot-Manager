@@ -2484,13 +2484,14 @@ public partial class MainWindow : Window
     private void SyncMonitorClientsAndPolicies()
     {
         if (_trafficMonitor?.IsRunning != true) return;
+        _trafficMonitor.SyncSharedAllowances(_quotaState.Policies.Groups);
         // Install saved policies before activating new runtimes so approved clients
         // never get a temporary default-off MAC filter during discovery.
         foreach (var snapshot in _trafficEngine.Devices)
         {
             var usedBytes = Math.Max(0, _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(snapshot.DeviceKey));
             var effective = _quotaState.Policies.Resolve(snapshot);
-            _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, snapshot.InternetEnabled && effective.Reason!="shared",
+            _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, snapshot.InternetEnabled,
                 snapshot.QuotaBytes, snapshot.QuotaEnabled, effective.Down, effective.Up, usedBytes);
         }
         _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);

@@ -24,7 +24,7 @@ function Install-TestBuild([string]$Number) {
     $p = Start-Process -FilePath "$work\Setup_$Number.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "Install failed $Number ($($p.ExitCode))" }
 }
-Install-TestBuild '1.0.38'
+Install-TestBuild '1.0.39'
 '{"InterfaceTheme":"mint","GatewayAddress":"192.168.1.160"}' | Set-Content $fixture
 $before = (Get-FileHash $fixture).Hash
 $settings = @(Get-ChildItem $profileDir -Filter '*.json' -File | Get-FileHash)

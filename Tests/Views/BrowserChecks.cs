@@ -31,11 +31,13 @@ internal static class BrowserChecks
                     if(document.documentElement.dir!==(lang==='en'?'ltr':'rtl'))throw Error('Direction');
                     state={theme,active:true,route:'Wi-Fi → ICS · Ethernet · 192.168.1.201',status:'التوجيه نشط',
                       monthly:'500 MB',master:true,global:[{domain:'example.org',enabled:true,id:1}],
+                      groups:[{name:'Family',members:['02:00:00:00:00:01'],shared:true,spent:true,percent:100,used:'100 MB',limit:'100 MB',renew:'2027-01-01'}],
                       clients:[{name:'هاتف 1',ip:'192.168.1.161',mac:'02:00:00:00:00:01',online:true,
                       quotaPercent:82,monthly:'8 GB',quota:'10 GB',speed:'12 Mbps',down:1,up:1}],
                       policies:[{domain:'timed.test',clients:[],days:127,start:480,end:960,enabled:true},
                         {domain:'device.test',clients:['02:01:02:03:04:05'],days:0,enabled:true}],visits:[],usage:[]};
                     render();
+                    if(!$('groupStats').textContent.includes('Family')||!$('devices').textContent.includes('Family'))throw Error('Group summary');
                     if (!$('online').querySelector('.high') || !$('devices').querySelector('.high'))
                       throw Error('Missing progress bars');
                     for (const tab of document.querySelectorAll('nav button')) {

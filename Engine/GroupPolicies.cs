@@ -122,3 +122,25 @@ public sealed class GroupPolicies
             Min(device.UploadLimitMbps,profile?.Up??0),reason);
     }
 }
+
+// The packet backend shares a single counter across all members, including uploads
+// and downloads. The crossing frame is accounted for, as with individual quotas.
+internal sealed class SharedAllowance(long limit,long baseline)
+{
+    private long _used=baseline;
+    internal long Used => Interlocked.Read(ref _used);
+    internal bool Spent => Used>=limit;
+    internal bool TryCharge(long bytes,out bool crossed)
+    {
+        crossed=false;
+        while (true)
+        {
+            var previous=Used;
+            if (previous>=limit) return false;
+            var current=previous+Math.Min(Math.Max(0,bytes),long.MaxValue-previous);
+            if (Interlocked.CompareExchange(ref _used,current,previous)!=previous) continue;
+            crossed=current>=limit;
+            return true;
+        }
+    }
+}
