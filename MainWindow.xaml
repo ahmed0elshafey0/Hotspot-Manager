@@ -1537,7 +1537,7 @@
                                     <WrapPanel><Button x:Name="HealthButton" Click="Health_Click" Style="{StaticResource ThemedButtonStyle}" Padding="10,6" Margin="0,2,6,2" Content="{Binding [RPHealth], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><Button  Click="ExportProfile_Click" Style="{StaticResource ThemedButtonStyle}" Padding="10,6" Margin="0,2,6,2" Content="{Binding [RPExportProfile], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><Button  Click="ImportProfile_Click" Style="{StaticResource ThemedButtonStyle}" Padding="10,6" Margin="0,2,6,2" Content="{Binding [RPImportProfile], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/></WrapPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <TextBlock VerticalAlignment="Center" Text="{Binding [RPKeepDays], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                                        <TextBox x:Name="KeepDays" Width="74" Margin="10,0" VerticalContentAlignment="Center"/>
+                                        <TextBox x:Name="KeepDays" TextAlignment="Center" Width="74" Margin="10,0" VerticalContentAlignment="Center"/>
                                         <Button  Click="Retention_Click" Style="{StaticResource ThemedButtonStyle}" Padding="10,6" Margin="0,2,6,2" Content="{Binding [RPRetention], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                                     </WrapPanel>
                                     <TextBlock x:Name="HealthResult" TextWrapping="Wrap" Margin="0,8,0,0"/>
@@ -1895,7 +1895,16 @@
                             <WrapPanel><TextBlock Text="{Binding [RPFrom], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyStart" Width="80" Text="08:00" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPUntil], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyEnd" Width="80" Text="16:00" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPClock], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/></WrapPanel>
                         </StackPanel>
                         <StackPanel x:Name="ScopeFields">
-                            <CheckBox x:Name="EveryClient" Content="{Binding [RPEvery], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="PolicyScopeChanged" Margin="6"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name="EveryClient" Content="{Binding [RPEvery], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="PolicyScopeChanged" VerticalAlignment="Center" Margin="6"/>
+                                <TextBlock x:Name="ScheduleHint" Grid.Column="1" Margin="6,3" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}"
+                                           Text="{Binding [RPScheduleHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            </Grid>
                             <StackPanel x:Name="SchedulePicker" Visibility="Collapsed" Margin="4,4">
                                 <DockPanel Margin="0,0,0,6">
                                     <TextBlock Text="{Binding [RPFind], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,0,12,0" FontWeight="SemiBold" VerticalAlignment="Center"/>

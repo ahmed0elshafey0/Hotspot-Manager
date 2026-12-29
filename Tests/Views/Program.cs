@@ -817,6 +817,13 @@ internal static class ViewChecks
         nav.SelectedIndex = 2;
         nav.SelectedIndex = 4;
         scopes.SelectedIndex = 1;
+        var scheduleHint = (TextBlock)window.FindName("ScheduleHint");
+        var everyClient = (CheckBox)window.FindName("EveryClient");
+        if (scheduleHint.Parent != everyClient.Parent || Grid.GetColumn(scheduleHint) != 1 ||
+            string.IsNullOrWhiteSpace(scheduleHint.Text) || scheduleHint.TextWrapping != TextWrapping.Wrap)
+            throw new Exception("Schedule guidance must wrap beside All devices");
+        if (((TextBox)window.FindName("KeepDays")).TextAlignment != TextAlignment.Center)
+            throw new Exception("History retention value must be centered");
         var allDays = (CheckBox)window.FindName("AllDays");
         var days = ((WrapPanel)window.FindName("PolicyDays")).Children.Cast<CheckBox>().ToArray();
         foreach (bool select in new[] { false, true })

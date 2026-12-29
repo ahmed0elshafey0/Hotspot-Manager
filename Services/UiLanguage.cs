@@ -132,6 +132,8 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["RPFrom"] = ("From", "من"),
         ["RPUntil"] = ("Until", "إلى"),
         ["RPClock"] = ("PC time · overnight supported", "توقيت الكمبيوتر · يمكن عبور منتصف الليل"),
+        ["RPScheduleHint"] = ("Full blocks take priority. Schedules add blocks during their selected hours.",
+            "الحظر الكلي له الأولوية. تُطبّق قواعد الجدولة في أوقاتها المحددة."),
         ["RPEvery"] = ("All devices", "كل الأجهزة"),
         ["RPSave"] = ("Save rule", "حفظ القاعدة"),
         ["RPNew"] = ("New rule", "قاعدة جديدة"),

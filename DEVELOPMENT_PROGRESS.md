@@ -1,6 +1,6 @@
 # RoutePilot 1.0.50 · feature/reliable-resume
 
-Windows run 52543360606 passed synthetic network checks, browser tests, WPF and upgrade. Follow-up changes retain the last successful adapter pair across shutdown. Update cards use collapsible release notes. Local icons and domain initials cover the screenshot hosts. Verify the final head again before publishing.
+Windows run 52543360606 passed synthetic network checks, browser tests, WPF and upgrade. Follow-up changes retain the last successful adapter pair across shutdown. Update cards use collapsible release notes. Local icons and domain initials cover the screenshot hosts. WPF checks include the red back arrow, inline schedule guidance and centered history retention value. Verify the final head again before publishing.
 
 Base 0797f10 (1.0.49 published and verified). Changes cover the member table, equivalent usage units, click-to-search device pickers, WAN pacing and restoration of the last successful route. Test with synthetic delays, TCP frames, WPF, web and an installer upgrade fixture from 1.0.49. No physical network changes. Only promote an exact successful Windows head. See ReleaseNotes/1.0.50.md.
 

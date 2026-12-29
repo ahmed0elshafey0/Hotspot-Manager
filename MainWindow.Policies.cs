@@ -260,9 +260,7 @@ public partial class MainWindow
             _policyMinute = minute;
             _ = RefreshWebsiteBlockRulesAsync();
         }
-        PolicyHealth.Text = _trafficMonitor?.EnforcementError ??
-            T("Full blocks take priority. Schedules add blocks during their selected hours.",
-              "الحظر الكلي له الأولوية. تُطبّق قواعد الجدولة في أوقاتها المحددة.");
+        PolicyHealth.Text = _trafficMonitor?.EnforcementError ?? "";
     }
 
     private async Task RefreshPoliciesAsync(SiteRule[] active, CancellationToken token)
