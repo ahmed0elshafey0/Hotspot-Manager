@@ -42,6 +42,18 @@ internal static class BrowserChecks
                       throw Error('Missing progress bars');
                     for (const tab of document.querySelectorAll('nav button')) {
                       tab.click();
+                      if(tab.dataset.panel==='routing'){
+                        $('mapToggle').click();
+                        document.querySelector('.mapList button').click();
+                        if(!$('mapInfo').textContent.includes('Family'))throw Error('Device map details');
+                        const before=mapZoom;$('mapPlus').click();
+                        if(mapZoom<=before)throw Error('Map zoom');
+                        $('mapSearch').value='unmatched';drawMap();
+                        if(document.querySelector('.mapList button'))throw Error('Map filter');
+                        $('mapSearch').value='';drawMap();
+                        if(document.documentElement.scrollWidth>innerWidth+1)throw Error('Map overflow '+innerWidth);
+                        $('mapToggle').click();
+                      }
                       if (tab.dataset.panel==='clients') document.querySelector('details').open=true;
                       if (tab.dataset.panel==='sites') {
                         for(const [kind,domain] of [['device','device.test'],['global','example.org'],['schedule','timed.test']]){

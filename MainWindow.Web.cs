@@ -346,6 +346,9 @@ public partial class MainWindow
         });
         var full = data.Rules;
         var adapter = AdapterSelector.SelectedItem as AdapterRow;
+        var mapSource=FindAdapterById(_ethernetSharingActive?_icsSourceAdapterId:_selectedAdapter?.Id);
+        var mapOutput=_ethernetSharingActive?FindAdapterById(_icsTargetAdapterId)?.TargetLabel:
+            _managedHotspot!=null?"Wi-Fi":null;
         bool? internet=null;
         try
         {
@@ -356,6 +359,7 @@ public partial class MainWindow
         var now = DateTime.Now;
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
+            mapSource=mapSource?.Name,upstream=mapSource?.DefaultGatewayIPv4,mapOutput,
             internet, source = adapter?.Name, sourceState = adapter?.Status,
             targetState = (TargetAdapterSelector.SelectedItem as AdapterRow)?.Status,
             dnsServers = new[]{_engineSettings.PrimaryDns,_engineSettings.SecondaryDns},

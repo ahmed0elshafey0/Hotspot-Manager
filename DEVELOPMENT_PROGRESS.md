@@ -1,29 +1,20 @@
-# Updater and site history for 1.0.44 on feature/advanced-updates
+# RoutePilot advanced development · 1.0.45 candidate
 
-1.0.42 published. Verified 63,780,323 bytes and SHA-256 3c178f52fec08794d6c671d67220cf163ab1336eed6816cbc795f74566e86ef1. Main checks 52483351552 and 52483351610 passed.
-1.0.43 candidate f070356, Windows 52483724173. Confirm before promotion.
-1.0.44 includes history 65b7584 plus optional startup download, protected pending receipt, offline hash verification, clickable notice under brand, adaptive size and speed, whole-second ETA. Manual install only. Validate combined branch before publishing. No real network or installer launch tests on user devices.
+Source brief /workspace/scratch/advanced.txt. Base c0921c5 (1.0.38). Author Ahmed Elshafey. Branch feature/advanced-topology. Do not change a real network. No static NAT or per-site speed limits. All network changes opt-in. Run tests using synthetic data and disposable Windows runners.
 
-# Site request history on feature/advanced-history
+## Release ledger
 
-Based on f070356, which resolves the WPF Application ambiguity in 43. Status colors, filters, event IP migration and CSV. Preserve legacy grid order. Browser test covers 1,000 rows and combined filters. Verify Windows before release.
+- 1.0.39 f739d25 published. Windows 52453521401. RoutePilot.Core, engine ownership guard, optional ICS recovery, traffic timing and DNS. Four synthetic flows over 60 s admitted 6,003,750 bytes against a 6,000,000-byte target. This does not measure adapter throughput.
+- 1.0.40 a090855 published. Windows 52454576567. Profiles, monthly shared groups, rollover, updates to backups and dashboard. Group movement, concurrency and editing tested.
+- 1.0.41 b33de2d published. Windows 52481947979 and release 52481947871. Verified 63,793,647 bytes, SHA-256 526eac88cffa54b6768fdc59eb447d9544550670757b5a9c0b912500198fd3fc. Passive monitor, IP alarms and optional checks while open.
+- 1.0.42 7532730 published. Windows 52483351552 and release 52483351610. Verified 63,780,323 bytes, SHA-256 3c178f52fec08794d6c671d67220cf163ab1336eed6816cbc795f74566e86ef1. Sessions, timeouts, activity, revocation and optional persistent cookie.
+- 1.0.43 f070356. Windows 52483724173 passed server authorization for all roles, shared group edits, 96 WPF cases and upgrade fixture preserving 5 user files. Main runs 52484868249 and 52484868262. Accounts and protected group/profile edits. Check release and installer before promoting 44.
+- 1.0.44 741546b on feature/advanced-updates. Windows 52484728552 includes history 65b7584 (52484223011 passed separately), IP and column migration, status colors, optional startup downloads, offline SHA-256, clickable uninstalled notice, KB/MB and whole-second ETA. Test fixtures do not launch Setup or a driver on user hardware.
+- 1.0.45 122ee92 desktop logical map followed by browser integration. MonitorWindow, MainWindow.Monitor, TopologyWindow, MainWindow.Web, Web/dashboard.html, Tests/Views, installer, scripts, version files and docs. Browser tested at 320/360/390/768/1366/1920, both languages, four themes, filters, zoom, role boundaries, password masking, restart and sign-out. Synthetic HTTPS tests complement actual loopback checks. Test desktop map and complete snapshot with Windows CI.
 
-# Access control work on feature/advanced-roles
+## Next actions
 
-- 1.0.41 published. Windows 52481947979 and release 52481947871 passed. Downloaded 63,793,647 bytes. Verified tag, SHA256SUMS and SHA-256 526eac88cffa54b6768fdc59eb447d9544550670757b5a9c0b912500198fd3fc.
-- 1.0.42 7532730 passed Windows 52482158504 and advanced main. Verify runs 52483351552 and 52483351610 and installer before promoting 43.
-- 1.0.43 adds optional accounts, server authorization, client isolation, revocation, audit events, browser session binding, web group/profile editing with stale-write rejection. Corrected double read of test response. Local Chromium simulated HTTPS passed for all roles, group submission, logout, reload and remember me. Layout passed at 320, 360, 390, 768, 1366 and 1920. Next verify updated Windows CI before release.
-
-
-
-Base c0921c5 (1.0.38). Work from the original 1708-line Arabic brief in /workspace/scratch/advanced.txt. Do not change real networks during tests. No standalone NAT or site speeds. Feature branches only until all relevant Windows checks pass. The main push publishes automatically. Check origin/main, latest release, tags and concurrent work before moving main. Commit author Ahmed Elshafey.
-
-## Checkpoint on feature/advanced-sessions
-
-- 1.0.39 f739d25 published and verified. Core assembly and engine ownership guard, gateway recovery opt-in, quota accounting, timing and DNS. Windows run 52453521401. Simulation of four flows over 60 seconds admitted 6,003,750 bytes against 6,000,000 requested. This measures the policy algorithm only.
-- 1.0.40 a090855 published and verified. GroupsWindow, GroupPolicies, MainWindow.Groups, shared counter in L2 monitor, full backup and status in dashboard. Windows run 52454576567. Group movement, rollover, profiles, concurrency and editor tested.
-- 1.0.41 b33de2d on main, Windows branch check 52455189465 passed. MonitorWindow, NetworkHealth and InterfaceInventory, IP events and alarms. Passive by default. Explicit ICMP and DNS checks stop with the window. Outage history is scoped to observed sessions. Confirm main runs 52481947979 and 52481947871 and verify installer against manifest.
-- 1.0.42 5b05d25 session implementation in EngineSettings, LanDashboard, MainWindow.Web, XAML, dashboard.html and WebChecks. Windows 52455539464 passed HTTPS cookie and CSRF checks, activity and expiry, 96 WPF cases and upgrade preserving 5 fixture files. Local Chromium with simulated HTTPS verified reload, tab reopen, full browser restart, remember username, logout and password masking. Current revision adds docs. Next check branch CI and publish independently if no newer changes.
+Compare origin/main with the ledger. Inspect GitHub runs, active jobs and tags before any push. Main publishes automatically. Only promote the tested feature head after the preceding release and exact installer digest are confirmed. Verify tag, bilingual notes, latest endpoint, Setup and SHA256SUMS. Never force push. Scripts in /workspace/scratch include verify43.py, verify44.py and promote.sh. Resolve failures on feature branches. The map is passive, uses logical groupings and never assumes a physical switch or access point.
 
 ## Seven workstreams
 
@@ -31,7 +22,7 @@ Estimates are scope estimates, not hardware validation. No live network, service
 
 1. Stability & architecture ~30%. Continue safe hybrid service design, lifecycle, diagnostics and IPC. WinRT and ICS still use the interactive user. No service is installed. Further regression and benchmarking needed.
 2. Administration ~50%. Monthly groups, caps, carry, extra, IP inventory and monitoring implemented. Remaining custom cycles, expiry/throttle, schedules and filtering in profiles, history and diagnostics.
-3. Advanced networking 0%. DHCP coexistence, optional QoS and priority, WAN failover and topology. Do not compete with Windows DHCP.
+3. Advanced networking ~15%. Passive logical map. DHCP coexistence, optional QoS and priority, WAN failover and optional discovery pending. Do not compete with Windows DHCP.
 4. Access ~35%. Sessions and scoped accounts implemented. Portal and vouchers pending.
 5. Integration ~5%. Backups now cover groups. Automation, Telegram, API, search, approvals and recovery pending.
 6. Reports ~15%. Status and IP history implemented. Favicon cache and analytics pending.

@@ -137,6 +137,15 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 #app .outcome[data-kind="Allowed"]{color:var(--ok)}
 #app .outcome[data-kind="Rule match"]{color:#994800}
 [data-theme=dark] #app .outcome[data-kind="Rule match"]{color:#ffbd73}
+#mapFrame{height:clamp(230px,43vh,520px);overflow:auto;cursor:grab;user-select:none;overscroll-behavior:contain;min-width:0}
+#mapGraph{margin:auto;max-width:none;text-align:center;padding:12px}
+#mapGraph .pathLine,.mapList{display:grid;gap:14px;grid-template-columns:repeat(4,1fr);align-items:stretch;margin:12px 0}
+#mapGraph .pathLine{background:linear-gradient(var(--accent),var(--accent)) center/100% 2px no-repeat}
+.pathLine>div{padding:12px;background:var(--soft);border-radius:8px}
+#mapGraph bdi,#mapGraph small{display:block;color:var(--ink);overflow-wrap:anywhere}
+.mapList button{min-width:0;border-block-start:3px solid var(--line)}
+.mapList button[aria-pressed=true]{outline:3px solid var(--accent)}
+#mapInfo bdi{font-size:13px}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="0 0 32 32"><path d="M6.3 23.6a13.5 13.5 0 1 1 19.4 0M10 20a8.4 8.4 0 1 1 12 0M16 15v13m-5 0h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3.5" fill="currentColor"/></symbol>
@@ -171,7 +180,16 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 <div class="row"><button id="security" class="soft">تغيير كلمة المرور</button><button id="reload" class="soft">تحديث</button><button id="exit" class="red">تسجيل الخروج</button></div></header>
 <article hidden id="weak">كلمة المرور ضعيفة أو افتراضية. غيّرها من الإعدادات.</article>
 <article id="clientOnly" class="stack" hidden></article>
-<section id="routing" class="stack" hidden><article class="stack" id="network"></article></section>
+<section id="routing" class="stack" hidden><article class="stack" id="network"></article><button id="mapToggle" class="soft" aria-expanded="false" aria-controls="mapBody">خريطة الشبكة</button>
+<article id="mapBody" class="stack" hidden>
+<small>عرض منطقي حسب البيانات المتاحة. لا يحدد التوصيلات المادية. الأيقونات تقديرية من الأسماء.</small>
+<div class="row"><input id="mapSearch" type="search" aria-label="Search / بحث" placeholder="بحث بالاسم أو عنوان IP أو MAC">
+<label class="row"><input id="mapOnline" type="checkbox">المتصلون فقط</label>
+<button id="mapRefresh" class="soft">تحديث</button><button id="mapMinus" aria-label="Zoom out / تصغير">−</button>
+<bdi id="mapScale"></bdi><button id="mapPlus" aria-label="Zoom in / تكبير">+</button><button class="soft" id="mapFit">احتواء الشاشة</button></div>
+<div id="mapFrame"><div id="mapGraph"></div></div><div id="mapInfo" class="row"></div>
+</article>
+</section>
 <section id="settings" class="stack" hidden>
 <article class="stack"><bdi id="version"></bdi><div id="langSlot"></div>
 <select id="theme" aria-label="Theme"><option value="redwood">RedWood</option><option value="blue">Blue</option><option value="mint">Mint</option><option value="dark">Dark</option></select></article>
@@ -249,6 +267,8 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "خريطة الشبكة":"Network map","المتصلون فقط":"Online only","احتواء الشاشة":"Fit to screen",
+ "عرض منطقي حسب البيانات المتاحة. لا يحدد التوصيلات المادية. الأيقونات تقديرية من الأسماء.":"Logical view only. No physical wiring is inferred. Icons are name-based hints.",
  "تطابق القاعدة لا يؤكد الحظر. تطبيق الفلتر يعني أن ويندوز قبل قاعدة الحظر.":"A rule match alone does not prove blocking. Filter applied means Windows accepted a blocking rule.",
  "المستخدمون والصلاحيات":"Users and permissions","عرض الحسابات":"List accounts","الصلاحية":"Role",
  "مشاهد":"Viewer","مشغّل":"Operator","عميل":"Client","جهاز العميل":"Client device",
@@ -550,7 +570,6 @@ function editPolicy(profile,existing=null){
 function render(){
  const s=state;
  if(actor.role==='Client'){
-  $('title').textContent=tr('My device','جهازي');
   $('clientOnly').replaceChildren(language);
   $('title').textContent=tr('My device','جهازي');
   node($('clientOnly'),'h2',s.name);
@@ -787,7 +806,85 @@ async function showDetail(c){
   if(!info.requests.length)node(history,'small',tr('No requests','لا توجد طلبات'));
  }catch(e){history.textContent=e.message}
 }
+let mapZoom=1,mapMac='',dragMap=null;
+function drawMap(){
+ if(!state||actor.role==='Client'||$('mapBody').hidden)return;
+ const frame=$('mapFrame'),graph=$('mapGraph'),s=state;
+ graph.replaceChildren();
+ const route=node(graph,'div','','pathLine');
+ const gateway=s.upstream||'—';
+ for(const [label,value] of [
+  [tr('Source','المصدر'),s.mapSource||s.source],
+  [tr('Router','الراوتر'),gateway],
+  ['RoutePilot',s.observed?tr('Routing active','التوجيه نشط'):tr('Inactive','غير نشط')],
+  [tr('Output','المخرج'),s.mapOutput]
+ ]){
+  const card=node(route,'div','');node(card,'small',label);node(card,'bdi',value||'—')
+ }
+ const groups=new Map();
+ for(const g of s.groups||[])for(const m of g.members)groups.set(m.toLowerCase(),g);
+ const query=$('mapSearch').value.trim().toLowerCase();
+ const visible=s.clients.filter(c=>{
+  const g=groups.get(c.mac.toLowerCase());
+  return (!$('mapOnline').checked||c.online)&&[c.name,c.ip,c.mac,g?.name,g?.profile].join(' ').toLowerCase().includes(query)
+ });
+ const columns=Math.min(8,Math.max(3,Math.ceil(Math.sqrt(visible.length))));
+ graph.style.width=(columns*196)+'px';
+ node(graph,'small',tr('Known devices · ','الأجهزة المسجلة · ')+visible.length+' / '+s.clients.length);
+ const list=node(graph,'div','','mapList');list.style.gridTemplateColumns='repeat('+columns+',1fr)';
+ const info=$('mapInfo');info.replaceChildren();
+ const selected=visible.find(c=>c.mac===mapMac);
+ function select(c){
+  mapMac=c.mac;
+  const g=groups.get(c.mac.toLowerCase());
+  const allowed=c.access&&!c.spent&&!g?.spent;
+  info.replaceChildren();
+  node(info,'strong',c.name);
+  for(const value of [c.ip,c.mac,c.online?tr('Online','متصل'):tr('Offline','غير متصل'),c.speed,
+    tr('Monthly ','الشهر ')+c.monthly,tr('Quota ','الحصة ')+c.quota,
+    tr('Group ','المجموعة ')+(g?.name||'—'),tr('Profile ','الباقة ')+(g?.profile||'—'),
+    allowed?tr('Policy allows access','السياسة تسمح بالاتصال'):tr('Access blocked','الاتصال محظور')])node(info,'bdi',value);
+  for(const item of list.children)item.setAttribute('aria-pressed',item.dataset.mac===mapMac);
+ }
+ for(const c of visible){
+  const card=button(list,'',()=>select(c),'soft');
+  card.dataset.mac=c.mac;
+  const hint=/ipad|tablet|تابلت/i.test(c.name)?'▯':/phone|android|هاتف/i.test(c.name)?'📱':/laptop|macbook|لابتوب/i.test(c.name)?'💻':/desktop|كمبيوتر/i.test(c.name)?'🖥':/tv|تلفاز/i.test(c.name)?'📺':/router|راوتر|access point|نقطة وصول/i.test(c.name)?'📶':'◇';
+  node(card,'bdi',hint+' '+c.name);node(card,'small',(c.online?tr('Online','متصل'):tr('Offline','غير متصل'))+' · '+c.ip);
+ }
+ if(selected)select(selected);
+ else {mapMac='';node(info,'small',visible.length?tr('Select a device','اختر جهازًا'):tr('No matching devices','لا توجد أجهزة مطابقة'))}
+ zoomMap(mapZoom);
+}
+function zoomMap(value){
+ mapZoom=Math.max(.01,Math.min(3,value));
+ $('mapGraph').style.zoom=mapZoom;
+ $('mapScale').textContent=Math.round(100*mapZoom)+'%';
+}
+function fitMap(){
+ const frame=$('mapFrame'),graph=$('mapGraph');
+ zoomMap(Math.min(1,(frame.clientWidth-4)/graph.offsetWidth,(frame.clientHeight-4)/graph.offsetHeight));
+ frame.scrollTo(0,0);
+}
+$('mapToggle').onclick=()=>{
+ const body=$('mapBody');body.hidden=!body.hidden;
+ $('mapToggle').setAttribute('aria-expanded',!body.hidden);
+ if(!body.hidden){drawMap();fitMap()}
+};
+$('mapSearch').oninput=$('mapOnline').onchange=drawMap;
+$('mapFit').onclick=fitMap;
+$('mapPlus').onclick=()=>zoomMap(mapZoom*1.25);
+$('mapMinus').onclick=()=>zoomMap(mapZoom/1.25);
+$('mapRefresh').onclick=()=>send();
+$('mapFrame').onpointerdown=e=>{
+ if(e.target.closest('button')||e.pointerType!=='mouse'||e.button!==0)return;
+ const f=e.currentTarget;f.setPointerCapture(e.pointerId);
+ dragMap=[e.clientX+f.scrollLeft,e.clientY+f.scrollTop];
+};
+$('mapFrame').onpointermove=e=>{if(dragMap)e.currentTarget.scrollTo(dragMap[0]-e.clientX,dragMap[1]-e.clientY)};
+$('mapFrame').onlostpointercapture=()=>dragMap=null;
 function overview(s){
+ drawMap();
  $('connectivity').textContent=tr('Internet · ','الإنترنت · ')+(s.internet==null?'—':s.internet?tr('Connected','متصل'):tr('Offline','غير متصل'));
  $('denied').textContent=tr('Paused devices','الأجهزة الموقوفة')+' · '+s.clients.filter(c=>!c.access||c.spent).length;
  $('filters').replaceChildren();
