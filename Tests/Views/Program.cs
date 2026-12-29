@@ -799,6 +799,12 @@ internal static class ViewChecks
             !ruleDb.GetWebsiteBlockRules().Single(r => r.Id == fullId).IsEnabled)
             throw new Exception("Device rule toggle must not affect the full block");
         ruleDb.DeleteWebsiteBlockRule(fullId);
+        var backToDevices=(Button)window.FindName("BackToDevicesButton");
+        if(backToDevices.Content is not System.Windows.Shapes.Path backGlyph || backGlyph.Stroke!=window.FindResource("NegativeBrush") ||
+            string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(backToDevices)))
+            throw new Exception("Device editor back arrow must be red and accessible");
+        backToDevices.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(!groups.IsVisible) throw new Exception("Back arrow must reopen devices");
         var scopes = (TabControl)window.FindName("PolicyTabs");
         scopes.SelectedIndex = 0;
         scopes.SelectedIndex = 2;

@@ -149,6 +149,8 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 .siteName{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .siteMark{width:20px;height:20px;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;color:white;border-radius:4px;line-height:20px}
 .siteMark img{object-fit:contain;display:block}
+.backArrow{justify-self:start;background:transparent;color:#ae445a;width:44px;height:44px;padding:0;font:700 28px/1 "Segoe UI",sans-serif;direction:ltr}
+html[dir=rtl] .backArrow{transform:scaleX(-1)}
 #devicePopup{width:min(470px,94vw);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:16px}
 #devicePopup::backdrop{background:#0005}
 #devicePopup .stack{gap:5px;margin-top:10px;max-height:52vh;overflow:auto}
@@ -859,7 +861,9 @@ async function showDetail(c){
  const d=$('detail');
  d.hidden=false;$('clientSearch').hidden=$('devices').hidden=true;
  d.replaceChildren();
- button(d,tr('Back to devices','العودة إلى الأجهزة'),closeDetail,'soft');
+ const back=button(d,'←',closeDetail,'backArrow');
+ back.title=tr('Back to devices','العودة إلى الأجهزة');
+ back.setAttribute('aria-label',back.title);
  const card=node(d,'article','','stack');
  node(card,'h2',c.name);
  for(const value of [c.ip,c.mac]){

@@ -1856,7 +1856,28 @@
                     <StackPanel>
                     <Border Background="{DynamicResource PanelBrush}" Padding="12" CornerRadius="{DynamicResource Radius14}">
                     <StackPanel>
-                        <WrapPanel x:Name="DeviceRuleHeading" Visibility="Collapsed"><Button Content="{Binding [RPBack], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="BackToGroups" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/><TextBlock x:Name="DeviceRuleTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,4"/></WrapPanel>
+                        <WrapPanel x:Name="DeviceRuleHeading" Visibility="Collapsed">
+                            <Button x:Name="BackToDevicesButton" Click="BackToGroups" Style="{StaticResource ThemedButtonStyle}"
+                                    ToolTip="{Binding [RPBack], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
+                                    AutomationProperties.Name="{Binding [RPBack], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
+                                    Width="38" Height="38" Margin="2" Padding="0" Background="Transparent" BorderBrush="Transparent">
+                                <Path Data="M 21,12 H 3 M 11,4 L 3,12 L 11,20" Width="24" Height="24"
+                                      Stroke="{DynamicResource NegativeBrush}" StrokeThickness="2.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      FlowDirection="LeftToRight" RenderTransformOrigin="0.5,0.5">
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding FlowDirection,RelativeSource={RelativeSource AncestorType=Button}}" Value="RightToLeft">
+                                                    <Setter Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="-1"/></Setter.Value></Setter>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                            </Button>
+                            <TextBlock x:Name="DeviceRuleTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,4"/>
+                        </WrapPanel>
                         <Grid Margin="4,6">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding [RPSite], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
