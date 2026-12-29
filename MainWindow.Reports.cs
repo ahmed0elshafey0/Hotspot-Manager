@@ -97,6 +97,34 @@ public partial class MainWindow : Window
         }
     }
 
+    private System.Windows.Controls.TextBox? ReportDeviceSearch =>
+        ReportDeviceFilterCombo.Template?.FindName("DeviceQuery", ReportDeviceFilterCombo) as System.Windows.Controls.TextBox;
+
+    private void OpenReportDeviceSearch(object sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            if (ReportDeviceFilterCombo.IsDropDownOpen) ReportDeviceSearch?.Focus();
+        }));
+
+    private void CloseReportDeviceSearch(object sender, EventArgs e) => ReportDeviceSearch?.Clear();
+
+    private void ReportDeviceQueryChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox input || input.Tag != ReportDeviceFilterCombo) return;
+        var term = input.Text.Trim();
+        var matches = _allDevices.Where(d=>d.MatchesSearch(term)).Select(d=>d.MacAddress).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (ComboBoxItem item in ReportDeviceFilterCombo.Items)
+            item.Visibility = VisibleIf(item.Tag is not string mac || mac.Length == 0 || matches.Contains(mac)
+                || item.Content.ToString()!.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void ToggleReportFilters(object sender, RoutedEventArgs e)
+    {
+        var expand = ReportFilterPanel.Visibility != Visibility.Visible;
+        ReportFilterPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+        FilterArrow.Text = expand ? "\uE70E" : "\uE70D";
+    }
+
     private void ReportFilters_Changed(object sender, RoutedEventArgs e)
     {
         if (_initializingReportFilters) return;
@@ -163,7 +191,7 @@ public partial class MainWindow : Window
 
     private void PopulateReportDeviceFilter()
     {
-        if (ReportDeviceFilterCombo is null) return;
+        if (ReportDeviceFilterCombo is null || ReportDeviceFilterCombo.IsDropDownOpen) return;
         var selectedMac = GetReportDeviceFilterMac();
         _initializingReportFilters = true;
         try
@@ -239,8 +267,12 @@ public partial class MainWindow : Window
         var valueFilter = GetReportValueFilter();
         var from = ReportFromDatePicker?.SelectedDate?.Date;
         var to = ReportToDatePicker?.SelectedDate?.Date;
+        var count = (search.Length > 0 ? 1 : 0) + (mac.Length > 0 ? 1 : 0) +
+            (valueFilter.Length > 0 ? 1 : 0) + (from.HasValue || to.HasValue ? 1 : 0);
+        FilterCount.Text = count == 0 ? "" : $" ({count})";
         if (from.HasValue && to.HasValue && from.Value > to.Value)
         {
+            FilterCount.Text = " (!)";
             ReportFilterStatusText.Message = "From date must be on or before To date.";
             ReportFilterStatusText.Visibility = Visibility.Visible;
             return;

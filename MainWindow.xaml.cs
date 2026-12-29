@@ -161,13 +161,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DevicePicker.ItemsSource = CreateDeviceView(_allDevices, item =>
-            ((DeviceRow)item).MatchesSearch(DevicePickerSearch.Text.Trim()));
+            ((DeviceRow)item).MatchesSearch(_deviceQuery));
         LoadUpdatePreferences();
         Title = $"RoutePilot v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         UpdateCurrentVersionText.Message = $"Installed version: {CurrentAppVersion()}";
         InitializeTrayIcon();
         PreviewKeyDown += (_, key) =>
         {
+            if (_exiting) { key.Handled=true; return; }
             if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
             if (key.Key==System.Windows.Input.Key.K) { key.Handled=true; _=OpenSearchAsync(); return; }
             var index = (int)key.Key - (int)System.Windows.Input.Key.D1;
@@ -181,7 +182,9 @@ public partial class MainWindow : Window
         AdapterSelector.ItemsSource = _adapters;
         TargetAdapterSelector.ItemsSource = _targetAdapters;
         DevicesGrid.ItemsSource = CreateDeviceView(_devices);
-        HomeConnectedDevicesGrid.ItemsSource = CreateDeviceView(_devices);
+        var connectedView = CreateDeviceView(_devices, item => ((DeviceRow)item).MatchesSearch(HomeDeviceSearch.Text.Trim()));
+        HomeConnectedDevicesGrid.ItemsSource = connectedView;
+        HomeDeviceSearch.TextChanged += (_, _) => connectedView.Refresh();
         _allDevicesView = CreateDeviceView(_allDevices, FilterManagementDevice);
         AllDevicesGrid.ItemsSource = _allDevicesView;
         try { ReportsTabs.SelectedIndex = 0; } catch { }
@@ -445,18 +448,13 @@ public partial class MainWindow : Window
               $"تثبيت RoutePilot {pending.Version} الآن؟ ستتوقف المشاركة ويُغلق البرنامج. قد يطلب ويندوز موافقة المسؤول."),
             T("Install update","تثبيت التحديث"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes || _exiting) return;
-        var digest = pending.Sha256;
-        await ExitCoreAsync(() =>
-        {
-            using var stream = File.OpenRead(path);
-            if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                System.Security.Cryptography.SHA256.HashData(stream), Convert.FromHexString(digest)))
-                throw new InvalidDataException("Installer changed. Download the update again.");
-            using var installer = Process.Start(new ProcessStartInfo(path)
-            {
-                UseShellExecute = false, WorkingDirectory = IOPath.GetDirectoryName(path)!
-            }) ?? throw new InvalidOperationException("Setup could not start.");
-        });
+        await ExitCoreAsync(path, pending.Sha256);
+    }
+
+    private async Task ShowInstallStageAsync(string message)
+    {
+        InstallStage.Text = message;
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private void CenterAdapterColumn(object sender, DataGridAutoGeneratingColumnEventArgs e)
@@ -550,6 +548,7 @@ public partial class MainWindow : Window
         if (!_reallyClosing)
         {
             e.Cancel = true;
+            if (_exiting) return;
             if (_engineSettings.CloseToTray && _trayIcon != null) HideToTray();
             else Dispatcher.BeginInvoke(new Action(ExitFromTray));
             return;
@@ -1914,13 +1913,30 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Windows disabled ICS after the address change. Check the Windows sharing settings.");
     }
 
-    private async Task<string> StopWiredRouteAsync()
+    // HNetCfg creates and releases its COM objects on the same STA. During an update
+    // keep the WPF dispatcher free while Windows disables the sharing pair.
+    private static Task<string> StopForInstallerAsync(Func<string> stop)
+    {
+        var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new System.Threading.Thread(() =>
+        {
+            try { completion.SetResult(stop()); }
+            catch (Exception ex) { completion.SetException(ex); }
+        }) { IsBackground = true, Name = "RoutePilot ICS shutdown" };
+        thread.SetApartmentState(System.Threading.ApartmentState.STA);
+        thread.Start();
+        return completion.Task;
+    }
+
+    private async Task<string> StopWiredRouteAsync(bool installing = false)
     {
         var source = FindAdapterById(_icsSourceAdapterId);
         var target = FindAdapterById(_icsTargetAdapterId);
         if (source == null || target == null)
             throw new InvalidOperationException("Refresh adapters and reconnect the original ICS pair.");
-        var result = _icsSharingService.Stop(source, target);
+        var result = installing
+            ? await StopForInstallerAsync(() => _icsSharingService.Stop(source, target))
+            : _icsSharingService.Stop(source, target);
         if (_fixedIcsPlan is { } plan)
         {
             _fixedIcsPlan = null;

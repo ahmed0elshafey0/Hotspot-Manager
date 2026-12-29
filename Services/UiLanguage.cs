@@ -300,6 +300,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["ResetDeviceSession"] = ("Reset device session", "إعادة ضبط جلسة الجهاز"),
         ["ResetTheSelectedDevicesSessionCounter"] = ("Reset the selected device's session counter and restore its current quota allowance.", "تصفير عداد جلسة الجهاز المحدد وإعادة إتاحة حصته الحالية."),
         ["AlertsAt80And90Session"] = ("Alerts at 80% and 90%. Session resets preserve daily, weekly and monthly usage.", "تظهر التنبيهات عند بلوغ ٨٠٪ و٩٠٪. يبقى الاستهلاك اليومي والأسبوعي والشهري محفوظًا عند إعادة ضبط الجلسة."),
+        ["ReportFilters"] = ("Filter", "فلتر"),
         ["ActivityHistory"] = ("Activity history", "سجل النشاط"),
         ["ConnectionSessions"] = ("Connection sessions", "جلسات الاتصال"),
         ["EventLog"] = ("Event log", "سجل الأحداث"),

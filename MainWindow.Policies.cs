@@ -52,9 +52,15 @@ public partial class MainWindow
     private void PolicyScopeChanged(object sender, RoutedEventArgs e) =>
         SchedulePicker.Visibility = VisibleIf(EveryClient.IsChecked != true);
 
+    private string _deviceQuery = "";
     private void DevicePickerSearchChanged(object sender, TextChangedEventArgs e)
     {
-        if (DevicePicker?.ItemsSource is System.Windows.Data.ListCollectionView view) view.Refresh();
+        if (DevicePicker == null || DevicePicker.SelectedItem != null ||
+            e.OriginalSource is not System.Windows.Controls.TextBox input || input.Name != "PART_EditableTextBox") return;
+        _deviceQuery = input.Text.Trim();
+        DevicePicker.Items.Refresh();
+        if (DevicePicker.IsKeyboardFocusWithin && _deviceQuery.Length > 0) DevicePicker.IsDropDownOpen = true;
+        if (DeviceGroupList != null) ShowPolicies();
     }
 
     private void FilterScheduleClients(object sender, TextChangedEventArgs e)
@@ -77,7 +83,9 @@ public partial class MainWindow
         if (DevicePicker.SelectedItem is not DeviceRow device) return;
         _engineSettings.DeviceBlockGroups.TryAdd(device.MacAddress, true);
         DevicePicker.SelectedIndex = -1;
-        DevicePickerSearch.Clear();
+        DevicePicker.Text = "";
+        _deviceQuery = "";
+        DevicePicker.Items.Refresh();
         SaveEngineSettings();
         ShowPolicies();
     }
@@ -136,7 +144,9 @@ public partial class MainWindow
                         var device = _allDevices.FirstOrDefault(d => d.MacAddress == mac);
                         return new GroupRow(mac, device?.DeviceType ?? "—", device?.IpAddress ?? "—",
                             deviceRules.Count(r => r.AppliesTo(mac)), _engineSettings.DeviceBlocksEnabled(mac));
-                    }).OrderBy(g => DeviceRow.UnknownName(g.Name)).ThenBy(g => g.Name).ThenBy(g => g.Mac).ToList();
+                    }).Where(g => _deviceQuery.Length == 0 || g.Mac.Contains(_deviceQuery,StringComparison.OrdinalIgnoreCase)
+                        || g.Name.Contains(_deviceQuery,StringComparison.OrdinalIgnoreCase) || g.Ip.Contains(_deviceQuery,StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(g => DeviceRow.UnknownName(g.Name)).ThenBy(g => g.Name).ThenBy(g => g.Mac).ToList();
                 if (DeviceGroupList.ItemsSource is not List<GroupRow> previous || !previous.SequenceEqual(groups))
                     DeviceGroupList.ItemsSource = groups;
                 return;

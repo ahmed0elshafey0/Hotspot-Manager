@@ -14,7 +14,9 @@
   <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="Margin" Value="0,6"/></Style>
   <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,6,0,4"/></Style>
  </UserControl.Resources>
- <Grid Margin="20">
+ <TabControl Name="EditorTabs" Margin="16,12" BorderThickness="0" Background="{DynamicResource PanelBrush}" Padding="0,12,0,0">
+  <TabItem Name="GroupTab" Style="{DynamicResource HeaderTabItemStyle}">
+  <Grid>
   <Grid.ColumnDefinitions><ColumnDefinition Width="210"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
   <DockPanel Margin="0,0,16,0">
    <TextBlock DockPanel.Dock="Top" Name="Heading" FontSize="19" FontWeight="SemiBold"/>
@@ -26,19 +28,31 @@
    <StackPanel Margin="4,0,12,8">
     <TextBlock Name="Summary" FontWeight="SemiBold" FontSize="17"/>
     <ProgressBar Name="Usage" Height="7" Maximum="100" Foreground="{DynamicResource AccentBrush}"/>
-    <TextBlock Name="GroupLabel"/><TextBox Name="GroupName" MaxLength="60"/>
+    <UniformGrid Columns="2">
+     <StackPanel Margin="0,0,10,0"><TextBlock Name="GroupLabel"/><TextBox Name="GroupName" MaxLength="60" MinHeight="34"/></StackPanel>
+     <StackPanel>
     <TextBlock Name="ProfileLabel"/>
-    <DockPanel><Button DockPanel.Dock="Right" Name="EditProfiles" Click="Profile_Click" Margin="8,0,0,0"/>
-     <ComboBox Name="Profiles" DisplayMemberPath="Name" Padding="8,5"/></DockPanel>
-    <CheckBox Name="Shared"/>
+     <ComboBox Name="Profiles" Padding="8,5" MinHeight="34" SelectedValuePath="Id"/>
+     </StackPanel>
+    </UniformGrid>
+    <TextBlock Name="SpeedHint" Foreground="{DynamicResource MutedBrush}"/>
+    <CheckBox Name="Shared" FontWeight="SemiBold"/>
+    <StackPanel Name="SharedOptions">
+     <StackPanel.Style>
+      <Style TargetType="StackPanel">
+       <Setter Property="Visibility" Value="Collapsed"/>
+       <Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=Shared}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+      </Style>
+     </StackPanel.Style>
     <UniformGrid Columns="3">
      <StackPanel Margin="0,0,8,0"><TextBlock Name="QuotaLabel"/><TextBox Name="Quota"/></StackPanel>
      <StackPanel Margin="0,0,8,0"><TextBlock Name="DayLabel"/><TextBox Name="Day" MaxLength="2"/></StackPanel>
      <StackPanel><TextBlock Name="ExtraLabel"/><TextBox Name="Extra"/></StackPanel>
     </UniformGrid>
     <CheckBox Name="Carry"/>
-    <TextBlock Name="MemberLabel"/><TextBox Name="MemberSearch" TextChanged="Filter" Margin="0,0,0,6"/>
-    <Border Background="{DynamicResource PanelBrush}" Padding="10,3"><ScrollViewer Height="130" VerticalScrollBarVisibility="Auto"><StackPanel Name="Members"/></ScrollViewer></Border>
+    </StackPanel>
+    <TextBlock Name="MemberLabel" FontWeight="SemiBold"/><TextBox Name="MemberSearch" TextChanged="Filter" Margin="0,0,0,6"/>
+    <Border Background="{DynamicResource PanelBrush}" Padding="10,3" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1"><ScrollViewer Height="130" VerticalScrollBarVisibility="Auto"><StackPanel Name="Members"/></ScrollViewer></Border>
     <TextBlock Name="Notice" Foreground="{DynamicResource MutedBrush}"/>
     <WrapPanel>
      <Button Name="Save" Click="Save_Click"/><Button Name="ResetUsage" Click="Reset_Click"/>
@@ -47,4 +61,32 @@
    </StackPanel>
   </ScrollViewer>
  </Grid>
+  </TabItem>
+  <TabItem Name="ProfileTab" Style="{DynamicResource HeaderTabItemStyle}">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <DockPanel Margin="0,0,16,0">
+     <Button Name="NewProfile" DockPanel.Dock="Top" Click="NewProfile_Click" Margin="0,0,0,10"/>
+     <ListBox Name="ProfileList" SelectionChanged="SelectProfile" SelectedValuePath="Id" Background="{DynamicResource PanelBrush}"
+              Foreground="{DynamicResource TextBrush}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+    </DockPanel>
+    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="4,0,12,8" MaxWidth="650" HorizontalAlignment="Left">
+      <TextBlock Name="ProfileHeading" FontWeight="SemiBold" FontSize="17"/>
+      <TextBlock Name="ProfileHint" Foreground="{DynamicResource MutedBrush}"/>
+      <TextBlock Name="NameLabel"/><TextBox Name="ProfileName" MaxLength="60"/>
+      <UniformGrid Columns="2">
+       <StackPanel Margin="0,0,10,0"><TextBlock Name="DownLabel"/><TextBox Name="DownRate"/></StackPanel>
+       <StackPanel><TextBlock Name="UpLabel"/><TextBox Name="UpRate"/></StackPanel>
+      </UniformGrid>
+      <TextBlock Name="ProfileUse" Foreground="{DynamicResource MutedBrush}"/>
+      <WrapPanel>
+       <Button Name="SaveProfile" Click="SaveProfile_Click"/>
+       <Button Name="DeleteProfile" Click="DeleteProfile_Click" Background="{DynamicResource NegativeBrush}" Foreground="White"/>
+      </WrapPanel>
+     </StackPanel>
+    </ScrollViewer>
+   </Grid>
+  </TabItem>
+ </TabControl>
 </UserControl>

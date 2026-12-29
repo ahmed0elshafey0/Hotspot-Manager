@@ -218,13 +218,29 @@ internal static class ViewChecks
         var groupEditor = new GroupsEditor(()=>groupFixture,()=>new[] { new DeviceRow { DeviceType="Fixture", MacAddress="02:00:00:00:11:22" } },
             edit=>edit(groupFixture));
         ((TextBox)groupEditor.FindName("GroupName")).Text="Family";
+        var editorTabs = (TabControl)groupEditor.FindName("EditorTabs");
+        editorTabs.SelectedIndex=1;
+        ((TextBox)groupEditor.FindName("ProfileName")).Text="Standard";
+        ((TextBox)groupEditor.FindName("DownRate")).Text="5";
+        ((TextBox)groupEditor.FindName("UpRate")).Text="2";
+        ((Button)groupEditor.FindName("SaveProfile")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        editorTabs.SelectedIndex=0;
+        var speedProfiles=(ComboBox)groupEditor.FindName("Profiles");
+        speedProfiles.SelectedIndex=1;
+        var profileLabelText=speedProfiles.SelectedItem.ToString();
+        if (!profileLabelText.Contains("Standard") || !profileLabelText.Contains("↓ 5") || !profileLabelText.Contains("↑ 2") || profileLabelText.Contains("Id") ||
+            ((TextBox)groupEditor.FindName("GroupName")).Text!="Family") throw new Exception("Speed profile display or lost draft");
         ((TextBox)groupEditor.FindName("Quota")).Text="200";
         ((CheckBox)groupEditor.FindName("Shared")).IsChecked=true;
         ((CheckBox)((StackPanel)groupEditor.FindName("Members")).Children[0]).IsChecked=true;
         ((Button)groupEditor.FindName("Save")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (groupFixture.For("02:00:00:00:11:22")?.Allowance!=200*1024*1024) throw new Exception("Group editor");
 
-        Console.WriteLine("Group editor saved shared allowance");
+        if (groupFixture.Groups.Single().ProfileId!=groupFixture.Profiles.Single().Id) throw new Exception("Profile assignment");
+        groupEditor.SelectSearchResult(null,groupFixture.Profiles.Single().Id);
+        if (editorTabs.SelectedIndex!=1 || ((Button)groupEditor.FindName("DeleteProfile")).IsEnabled)
+            throw new Exception("Assigned profile search and deletion guard");
+        Console.WriteLine("Group editor saved shared allowance and assigned speed profile");
         var nav = (ListBox)window.FindName("MainTabControl");
         var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking", "About" };
         if (window.WindowState != WindowState.Maximized || window.FindName("ThemeSelector") is not ListBox themes || themes.Items.Count != 4)
@@ -586,6 +602,12 @@ internal static class ViewChecks
                         throw new InvalidOperationException(pages[i] + " has no usable layout");
                     if (pages[i] == "Reports")
                     {
+                        var filterPanel = (Border)window.FindName("ReportFilterPanel");
+                        var toggleFilters = (Button)window.FindName("ReportFilterButton");
+                        if (filterPanel.IsVisible) throw new Exception("Filters should start collapsed");
+                        toggleFilters.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        window.UpdateLayout();
+                        if (!filterPanel.IsVisible) throw new Exception("Could not expand filters");
                         if (Math.Abs(((Button)window.FindName("DeleteHistoryButton")).ActualHeight -
                             ((Button)window.FindName("LastMonthButton")).ActualHeight) > 0.5)
                             throw new Exception("Report action heights differ");
@@ -596,6 +618,13 @@ internal static class ViewChecks
                             if (reportDateControl.Template.FindName("PART_Button",reportDateControl) is not Button { Content: System.Windows.Shapes.Path })
                                 throw new Exception("Missing calendar glyph " + key);
                         }
+                        var queryBox=(TextBox)window.FindName("ReportSearchBox");
+                        queryBox.Text="example";
+                        toggleFilters.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        if (filterPanel.IsVisible || queryBox.Text!="example" || ((TextBlock)window.FindName("FilterCount")).Text=="")
+                            throw new Exception("Collapsed filters lost query or indicator");
+                        queryBox.Clear();
+                        window.UpdateLayout();
                     }
                     if (pages[i] == "WebsiteBlocking")
                     {
@@ -716,7 +745,9 @@ internal static class ViewChecks
         nav.SelectedIndex = 4;
         ((TabControl)window.FindName("PolicyTabs")).SelectedIndex = 2;
         var picker = (ComboBox)window.FindName("DevicePicker");
-        var findDevice = (TextBox)window.FindName("DevicePickerSearch");
+        picker.ApplyTemplate();
+        var findDevice = (TextBox)picker.Template.FindName("PART_EditableTextBox",picker);
+        if (!picker.IsEditable || findDevice.Visibility!=Visibility.Visible) throw new Exception("Inline device search unavailable");
         if (picker.Items[0] != first || !((DeviceRow)picker.Items[2]).IsUnknown)
             throw new Exception("Device picker must sort named clients first");
         findDevice.Text = "ahM";
@@ -864,6 +895,9 @@ internal static class ViewChecks
             ((Button)window.FindName("InstallUpdateButton")).Visibility!=Visibility.Visible ||
             !((TextBlock)window.FindName("TransferReadout")).Text.Contains("1 MB"))
             throw new InvalidOperationException("Pending update notice navigation or readout");
+        var noticeRail=(Border)window.FindName("NavigationRail");
+        var noticeCenter=notice.TranslatePoint(new Point(notice.ActualWidth/2,0),noticeRail).X;
+        if (Math.Abs(noticeCenter-noticeRail.ActualWidth/2)>1.5) throw new Exception("Unbalanced update notice");
         CallRoute("ClearPending");
         if(notice.Visibility!=Visibility.Collapsed) throw new Exception("Pending notice did not clear");
         Console.WriteLine("Pending notice and update card navigation passed");

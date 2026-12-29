@@ -1,4 +1,5 @@
 using System.IO;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -321,12 +322,54 @@ public partial class MainWindow
 
     private async void ExitFromTray() => await ExitCoreAsync(null);
 
-    private async Task ExitCoreAsync(Action? launchInstaller)
+    private async Task ExitCoreAsync(string? installerPath, string? digest = null)
     {
         if (_exiting) return;
         _exiting = true;
         _transfer?.Cancel();
-        IsEnabled = false;
+        if (installerPath == null) IsEnabled = false;
+        else
+        {
+            AppContent.IsHitTestVisible = false;
+            InstallHeading.Text = T($"Preparing RoutePilot {_pendingUpdate?.Version}", $"تجهيز RoutePilot {_pendingUpdate?.Version}");
+            InstallOverlay.Visibility = Visibility.Visible;
+            InstallOverlay.Focus();
+        }
+        try
+        {
+            // Keep the verified file locked against writes and replacement through process creation.
+            using var stream = installerPath == null ? null : File.OpenRead(installerPath);
+            if (stream != null)
+            {
+                await ShowInstallStageAsync(T("Verifying the downloaded update…","جارٍ التحقق من ملف التحديث…"));
+                var hash = await SHA256.HashDataAsync(stream);
+                if (!CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(digest!)))
+                    throw new InvalidDataException(T("The installer changed. Download it again.","تغيّر ملف التثبيت. أعد تنزيله."));
+                await ShowInstallStageAsync(T("Waiting for routing and saving settings…","جارٍ انتظار التوجيه وحفظ الإعدادات…"));
+            }
+            await FinishExitAsync(installerPath);
+        }
+        catch (Exception ex) when (installerPath != null && !_reallyClosing && (ex is IOException or UnauthorizedAccessException or CryptographicException or FormatException or InvalidDataException))
+        {
+            ClearPending();
+            DownloadUpdateButton.Visibility = Visibility.Visible;
+            UpdateStatusText.Message = ex.Message;
+            ThemedMessageDialog.Show(ex.Message,T("Update verification failed","فشل التحقق من التحديث"),MessageBoxButton.OK,MessageBoxImage.Error);
+        }
+        finally
+        {
+            if (!_reallyClosing)
+            {
+                InstallOverlay.Visibility = Visibility.Collapsed;
+                AppContent.IsHitTestVisible = true;
+                IsEnabled = true;
+                _exiting = false;
+            }
+        }
+    }
+
+    private async Task FinishExitAsync(string? installerPath)
+    {
         await _routeGate.WaitAsync();
         try
         {
@@ -341,17 +384,17 @@ public partial class MainWindow
                 ThemedMessageDialog.Show("Could not protect the hotspot password. Session settings were not saved.\n" + ex.Message,
                     "Settings", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+            if (installerPath != null)
+                await ShowInstallStageAsync(T("Stopping Internet sharing…","جارٍ إيقاف مشاركة الإنترنت…"));
             if (_ethernetSharingActive)
             {
-                await StopWiredRouteAsync();
+                await StopWiredRouteAsync(installing: installerPath != null);
                 _ethernetSharingActive = false;
             }
             if (_managedHotspot != null) await StopWifiAsync(_managedHotspot);
         }
         catch (Exception ex)
         {
-            IsEnabled = true;
-            _exiting = false;
             ShowFromTray();
             ThemedMessageDialog.Show("Sharing may still be active. Monitoring will stay open. Check Windows and retry Exit.\n" + ex.Message,
                 "Could not stop sharing", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -359,11 +402,23 @@ public partial class MainWindow
         }
         finally { _routeGate.Release(); }
 
-        try { launchInstaller?.Invoke(); }
+        try
+        {
+            if (installerPath != null)
+            {
+                await ShowInstallStageAsync(T("Opening Setup… RoutePilot will close. Approve the Windows prompt if asked.",
+                    "جارٍ فتح المثبّت… سيُغلق RoutePilot. وافق على طلب ويندوز إذا ظهر."));
+                await Task.Run(() =>
+                {
+                    using var installer = Process.Start(new ProcessStartInfo(installerPath)
+                    {
+                        UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(installerPath)!
+                    }) ?? throw new InvalidOperationException("Setup could not start.");
+                });
+            }
+        }
         catch (Exception ex)
         {
-            IsEnabled = true;
-            _exiting = false;
             ShowFromTray();
             UpdateRoutingModeControls();
             ThemedMessageDialog.Show("Sharing stopped. Could not start Setup. Please retry.\n" + ex.Message,

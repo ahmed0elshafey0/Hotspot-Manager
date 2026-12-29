@@ -4,9 +4,6 @@ using HotspotManager.Services;
 using System.Windows;
 using System.Windows.Controls;
 using CheckBox = System.Windows.Controls.CheckBox;
-using Button = System.Windows.Controls.Button;
-using TextBox = System.Windows.Controls.TextBox;
-using ComboBox = System.Windows.Controls.ComboBox;
 
 namespace HotspotManager;
 
@@ -28,12 +25,23 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         InitializeComponent();
         FlowDirection=UiLanguage.Current.Direction;
 
-        Heading.Text=L("Profiles & groups","الباقات والمجموعات");
+        GroupTab.Header=L("Groups","المجموعات");
+        ProfileTab.Header=L("Speed profiles","باقات السرعة");
+        Heading.Text=L("Find a group","بحث عن مجموعة");
+        NewProfile.Content=L("+ New profile","باقة جديدة +");
+        ProfileHint.Text=L("Set the speed for each device. Choose this profile in Groups and save the group. Enter 0 for unlimited.",
+            "حدد سرعة كل جهاز، ثم اختر الباقة في تبويب المجموعات واحفظ المجموعة. اكتب صفرًا لسرعة غير محدودة.");
+        NameLabel.Text=L("Profile name","اسم الباقة");
+        DownLabel.Text=L("↓ Download (Mbps)","↓ تنزيل (Mbps)");
+        UpLabel.Text=L("↑ Upload (Mbps)","↑ رفع (Mbps)");
+        SaveProfile.Content=L("Save profile","حفظ الباقة");
+        DeleteProfile.Content=L("Delete profile","حذف الباقة");
         Search.ToolTip=L("Search groups","بحث في المجموعات");
         NewGroup.Content=L("+ New group","مجموعة جديدة +");
         GroupLabel.Text=L("Group name","اسم المجموعة");
-        ProfileLabel.Text=L("Speed profile · the lower limit applies","باقة السرعة · يُطبّق الحد الأقل");
-        EditProfiles.Content=L("Manage profiles","إدارة الباقات");
+        ProfileLabel.Text=L("Speed profile","باقة السرعة");
+        SpeedHint.Text=L("Each member gets the lower of its own speed limit and the profile limit.",
+            "لكل جهاز سرعة مستقلة. يُطبّق الحد الأقل بين سرعة الجهاز وسرعة الباقة.");
         Shared.Content=L("Enforce a shared monthly allowance","تفعيل كوتة شهرية مشتركة");
         QuotaLabel.Text=L("Allowance (MB)","الكوتة (MB)");
         ExtraLabel.Text=L("Extra this cycle (MB)","إضافي لهذه الدورة (MB)");
@@ -46,6 +54,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         ResetUsage.Content=L("Reset usage","تصفير الاستهلاك");
         Delete.Content=L("Delete group","حذف المجموعة");
         Reload(_read().Groups.FirstOrDefault()?.Id);
+        ReloadProfileList(_read().Profiles.FirstOrDefault()?.Id);
         _timer.Tick+=(_,_)=>RefreshUsage();
         Loaded+=(_,_)=>_timer.Start();
         Unloaded+=(_,_)=>_timer.Stop();
@@ -59,20 +68,22 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         Usage.Visibility=g.Shared ? Visibility.Visible : Visibility.Collapsed;
         Usage.Value=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0;
         var allowance=g.Shared ? $" / {g.AvailableBytes/(double)Mb:N1}" : "";
-        Summary.Text=$"{online}/{g.Members.Length} {L("online","متصل")}  ·  {g.Used/(double)Mb:N1}{allowance} MB  ·  {L("Renews","التجديد")} {g.Renewal(DateTime.Today):d}";
+        var cycle=g.Shared ? $"{L("Renews","التجديد")} {g.Renewal(DateTime.Today):d}" : L("No shared limit","بدون حد مشترك");
+        Summary.Text=$"{online}/{g.Members.Length} {L("online","متصل")}  ·  {g.Used/(double)Mb:N1}{allowance} MB  ·  {cycle}";
     }
 
     internal void SelectSearchResult(Guid? group,Guid? profile)
     {
-        Reload(group);
-        if(profile.HasValue) LoadProfiles(profile);
+        EditorTabs.SelectedIndex=profile.HasValue ? 1 : 0;
+        if (profile.HasValue) ReloadProfileList(profile);
+        else { Search.Clear(); Reload(group); }
     }
 
     private void Reload(Guid? selected)
     {
         _loading=true;
         Groups.ItemsSource=_read().Groups.OrderBy(g=>g.Name).ToArray();
-        Groups.SelectedItem=_read().Groups.Find(g=>g.Id==selected);
+        Groups.SelectedItem=Groups.Items.OfType<DeviceGroup>().FirstOrDefault(g=>g.Id==selected);
         _loading=false;
         LoadGroup(Groups.SelectedItem as DeviceGroup);
     }
@@ -88,23 +99,39 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         Shared.IsChecked=g?.Shared??false;Carry.IsChecked=g?.CarryOver??false;
         Delete.IsEnabled=ResetUsage.IsEnabled=g!=null;
         LoadProfiles(g?.ProfileId);
+        RefreshProfileUse();
         Members.Children.Clear();
         foreach(var d in _devices().OrderBy(d=>d.IsUnknown).ThenBy(d=>d.DeviceType))
         {
             var owner=_read().For(d.MacAddress);
             Members.Children.Add(new CheckBox { Tag=d.MacAddress, IsChecked=owner?.Id==_id,
-                Content=$"{d.DeviceType}   ·   {d.IpAddress}   ·   {d.MacAddress}   {owner?.Name}" });
+                Content=$"{d.DeviceType}   ·   {d.IpAddress}   ·   {d.MacAddress}{(owner!=null && owner.Id!=_id ? "   ·   "+owner.Name : "")}" });
         }
         MemberSearch.Clear();
         RefreshUsage();
     }
 
+    private sealed record ProfileChoice(Guid Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private IEnumerable<ProfileChoice> Choices()
+    {
+        static string Rate(double value) => value==0 ? "∞" : value.ToString("G");
+        return _read().Profiles.OrderBy(p=>p.Name)
+            .Select(p=>new ProfileChoice(p.Id,$"{p.Name}  ·  ↓ {Rate(p.Down)}   ↑ {Rate(p.Up)} Mbps"));
+    }
+
+    private Guid? SelectedProfileId => Profiles.SelectedItem is ProfileChoice choice && choice.Id!=Guid.Empty ? choice.Id : null;
+
     private void LoadProfiles(Guid? selected)
     {
-        Profiles.ItemsSource=_read().Profiles.OrderBy(p=>p.Name).Prepend(new BandwidthProfile(Guid.Empty,L("No profile","بدون باقة"),0,0)).ToArray();
-        Profiles.SelectedValuePath="Id";
+        Profiles.ItemsSource=Choices().Prepend(new ProfileChoice(Guid.Empty,L("No profile","بدون باقة"))).ToArray();
         Profiles.SelectedValue=selected??Guid.Empty;
+        if (Profiles.SelectedIndex<0) Profiles.SelectedIndex=0;
     }
+
     private void Filter(object sender,TextChangedEventArgs e)
     {
         if (Groups==null || Members==null) return;
@@ -116,7 +143,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         if (!_loading && Groups.SelectedItem is DeviceGroup g) LoadGroup(g);
     }
     private void New_Click(object sender,RoutedEventArgs e) { Search.Clear();Reload(null);GroupName.Focus(); }
-    private bool Confirm(string en,string ar) => ThemedMessageDialog.Show(L(en,ar),Heading.Text,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+    private bool Confirm(string en,string ar) => ThemedMessageDialog.Show(L(en,ar),((TabItem)EditorTabs.SelectedItem).Header.ToString()!,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
     private bool Commit(Action<GroupPolicies> edit)
     {
         try { _write(edit);return true; }
@@ -124,7 +151,10 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         {
             var message=error is ArgumentException ? L("Use a unique name, a valid speed and a positive shared allowance. Renewal day must be 1–31.",
                 "اختر اسمًا فريدًا وسرعة صالحة وحصة مشتركة موجبة. يجب أن يكون يوم التجديد بين ١ و٣١.") : error.Message;
-            ThemedMessageDialog.Show(L("Cannot save changes. ","تعذّر حفظ التغييرات. ")+message,Heading.Text,MessageBoxButton.OK,MessageBoxImage.Warning);
+            if (error is ArgumentException && EditorTabs.SelectedIndex==1)
+                message=L("Use a unique profile name and speeds from 0.01 to 10,000 Mbps or 0 for unlimited.",
+                    "اختر اسمًا فريدًا وسرعات بين 0.01 و10000 ميجابت في الثانية أو صفرًا لسرعة غير محدودة.");
+            ThemedMessageDialog.Show(L("Cannot save changes. ","تعذّر حفظ التغييرات. ")+message,((TabItem)EditorTabs.SelectedItem).Header.ToString()!,MessageBoxButton.OK,MessageBoxImage.Warning);
             return false;
         }
     }
@@ -134,7 +164,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         var members=Members.Children.OfType<CheckBox>().Where(c=>c.IsChecked==true).Select(c=>(string)c.Tag).ToArray();
         if (members.Any(m=>_read().For(m) is { } owner && owner.Id!=_id) &&
             !Confirm("Move the selected devices into this group?","نقل الأجهزة المحددة لهذه المجموعة؟")) return;
-        var profile=Profiles.SelectedItem as BandwidthProfile;
+        var profile=SelectedProfileId;
         if (Commit(p=>{
             if (_loadedCycle!=default && p.Groups.Find(g=>g.Id==_id)?.Cycle!=_loadedCycle)
                 throw new InvalidOperationException(L("Cycle changed. Reopen the group.","بدأت دورة جديدة. أعد فتح المجموعة."));
@@ -143,10 +173,13 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
                 if (!decimal.TryParse(text,out var value) || value<0 || value>long.MaxValue/(decimal)Mb) throw new ArgumentException(L("Invalid allowance","كوتة غير صالحة"));
                 return (long)(value*Mb);
             }
-            p.SaveGroup(_id,GroupName.Text,members,profile?.Id==Guid.Empty?null:profile?.Id,Shared.IsChecked==true,Bytes(Quota.Text),
-                int.TryParse(Day.Text,out var day)?day:0,Carry.IsChecked==true,DateTime.Today);
+            var old=p.Groups.Find(g=>g.Id==_id);
+            var shared=Shared.IsChecked==true;
+            p.SaveGroup(_id,GroupName.Text,members,profile,shared,shared ? Bytes(Quota.Text) : old?.Allowance??0,
+                shared ? (int.TryParse(Day.Text,out var day)?day:0) : old?.RenewalDay??1,
+                shared ? Carry.IsChecked==true : old?.CarryOver??false,DateTime.Today);
             var i=p.Groups.FindIndex(g=>g.Id==_id);
-            p.Groups[i]=p.Groups[i] with { Extra=Bytes(Extra.Text) };
+            if (shared) p.Groups[i]=p.Groups[i] with { Extra=Bytes(Extra.Text) };
         })) { Search.Clear();Reload(_id); }
     }
     private void Reset_Click(object sender,RoutedEventArgs e)
@@ -161,46 +194,66 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         if (Confirm("Delete this group and its limits? Devices will keep their own settings.","حذف المجموعة وحدودها مع الاحتفاظ بإعدادات الأجهزة الفردية؟") &&
             Commit(p=>p.Groups.RemoveAll(g=>g.Id==_id))) Reload(null);
     }
-    private void Profile_Click(object sender,RoutedEventArgs e)
+    private Guid? EditingProfile => (ProfileList.SelectedItem as ProfileChoice)?.Id;
+
+    private void ReloadProfileList(Guid? selected)
     {
-        var selected=(Profiles.SelectedItem as BandwidthProfile)?.Id;
-        var picker=new ComboBox { ItemsSource=_read().Profiles.Prepend(new BandwidthProfile(Guid.Empty,L("+ New profile","باقة جديدة +"),0,0)).ToArray(),
-            DisplayMemberPath="Name",SelectedValuePath="Id",Padding=new Thickness(8) };
-        var panel=new System.Windows.Controls.StackPanel { Margin=new Thickness(20) };
-        panel.Children.Add(picker);
-        TextBox Field(string label)
+        ProfileList.ItemsSource=Choices().ToArray();
+        ProfileList.SelectedValue=selected;
+        LoadProfile();
+    }
+
+    private void SelectProfile(object sender, SelectionChangedEventArgs e) => LoadProfile();
+
+    private void LoadProfile()
+    {
+        var profile=_read().Profiles.Find(p=>p.Id==EditingProfile);
+        ProfileHeading.Text=profile==null ? L("New speed profile","باقة سرعة جديدة") : L("Edit speed profile","تعديل باقة السرعة");
+        ProfileName.Text=profile?.Name??"";
+        DownRate.Text=(profile?.Down??0).ToString();
+        UpRate.Text=(profile?.Up??0).ToString();
+        RefreshProfileUse();
+    }
+
+    private void RefreshProfileUse()
+    {
+        var id=EditingProfile;
+        var groups=_read().Groups.Where(g=>id.HasValue && g.ProfileId==id).Select(g=>g.Name).ToArray();
+        ProfileUse.Text=groups.Length==0 ? "" : L("Used by ","مستخدمة في ")+string.Join(", ",groups);
+        DeleteProfile.IsEnabled=id.HasValue && groups.Length==0;
+    }
+
+    private void NewProfile_Click(object sender, RoutedEventArgs e)
+    {
+        ProfileList.SelectedIndex=-1;
+        LoadProfile();
+        ProfileName.Focus();
+    }
+
+    private void SaveProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var id=EditingProfile??Guid.NewGuid();
+        if (_read().Groups.Any(g=>g.ProfileId==id) && !Confirm("Apply new speeds to all groups using this profile?","تطبيق السرعات الجديدة على كل المجموعات المرتبطة؟")) return;
+        var selection=SelectedProfileId;
+        if (Commit(p=>{
+            if (!NetworkPolicy.TryRate(DownRate.Text,out var d) || !NetworkPolicy.TryRate(UpRate.Text,out var u))
+                throw new ArgumentException();
+            p.SaveProfile(new(id,ProfileName.Text.Trim(),(double)d,(double)u));
+        }))
         {
-            panel.Children.Add(new System.Windows.Controls.TextBlock { Text=label,Margin=new Thickness(0,12,0,4) });
-            var box=new TextBox { Padding=new Thickness(7), Background=ThemeService.Brush("PanelBrush"), Foreground=ThemeService.Brush("TextBrush") };
-            panel.Children.Add(box);return box;
+            ReloadProfileList(id);
+            LoadProfiles(selection);
         }
-        var name=Field(L("Profile name","اسم الباقة"));
-        var down=Field(L("Download Mbps · 0 for unlimited","التنزيل بالميجابت · صفر بلا حد"));
-        var up=Field(L("Upload Mbps · 0 for unlimited","الرفع بالميجابت · صفر بلا حد"));
-        var window=new Window { Owner=Window.GetWindow(this),Title=EditProfiles.Content.ToString(),Background=Background,Foreground=Foreground,FlowDirection=FlowDirection,
-            Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel };
-        var save=new Button { Content=L("Save profile","حفظ الباقة"),Padding=new Thickness(10),Margin=new Thickness(0,12,0,6) };
-        var remove=new Button { Content=L("Delete unused profile","حذف باقة غير مستخدمة"),Padding=new Thickness(10) };
-        panel.Children.Add(save);panel.Children.Add(remove);
-        picker.SelectionChanged+=(_,_)=>{
-            if (picker.SelectedItem is not BandwidthProfile p) return;
-            name.Text=p.Id==Guid.Empty?"":p.Name;down.Text=p.Down.ToString();up.Text=p.Up.ToString();
-            remove.IsEnabled=p.Id!=Guid.Empty && !_read().Groups.Any(g=>g.ProfileId==p.Id);
-        };
-        picker.SelectedValue=selected??Guid.Empty;
-        save.Click+=(_,_)=>{
-            if (picker.SelectedItem is not BandwidthProfile old) return;
-            if (_read().Groups.Any(g=>g.ProfileId==old.Id) && !Confirm("Apply new speeds to all groups using this profile?","تطبيق السرعات الجديدة على كل المجموعات المرتبطة؟")) return;
-            var id=old.Id==Guid.Empty?Guid.NewGuid():old.Id;
-            if (Commit(p=>{
-                if (!NetworkPolicy.TryRate(down.Text,out var d) || !NetworkPolicy.TryRate(up.Text,out var u)) throw new ArgumentException(L("Invalid speed","سرعة غير صالحة"));
-                p.SaveProfile(new(id,name.Text.Trim(),(double)d,(double)u));
-            })) { LoadProfiles(id);window.Close(); }
-        };
-        remove.Click+=(_,_)=>{
-            if (picker.SelectedItem is BandwidthProfile old && Confirm("Delete this profile?","حذف الباقة؟") &&
-                Commit(p=>p.Profiles.RemoveAll(x=>x.Id==old.Id && !p.Groups.Any(g=>g.ProfileId==x.Id)))) { LoadProfiles(null);window.Close(); }
-        };
-        window.ShowDialog();
+    }
+
+    private void DeleteProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var selection=SelectedProfileId;
+        if (EditingProfile is Guid id && Confirm("Delete this profile?","حذف الباقة؟") &&
+            Commit(p=>p.Profiles.RemoveAll(x=>x.Id==id && !p.Groups.Any(g=>g.ProfileId==id))))
+        {
+            ReloadProfileList(null);
+            LoadProfiles(selection);
+        }
     }
 }

@@ -1,4 +1,12 @@
-# RoutePilot 1.0.47
+# RoutePilot 1.0.48
+
+### 1.0.48
+
+- Reports now use a single tab strip. Open Filter to search or choose a date range. The button shows how many filters remain active when collapsed.
+- Search devices by name, IP or MAC in Overview, report device selection and the combined website rule picker.
+- Groups and Speed profiles have separate editors. Profile choices show names and speeds. Shared allowance settings appear when enabled.
+- The update notice has balanced margins. Future updates show verification, sharing shutdown and installer launch progress. Verification runs before sharing stops.
+- شريط موحّد للتقارير وفلاتر قابلة للطي، وبحث مدمج عن الأجهزة، وفصل المجموعات عن باقات السرعة، وتوضيح مراحل تثبيت التحديثات.
 
 ### 1.0.47
 

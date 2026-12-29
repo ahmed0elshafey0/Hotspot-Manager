@@ -118,7 +118,7 @@ internal static class ThemeService
         resources["RailMargin"] = Redwood ? new System.Windows.Thickness(0) : new System.Windows.Thickness(12,12,0,12);
         resources["RailRadius"] = new System.Windows.CornerRadius(Redwood ? 0 : 22);
         resources["RailPadding"] = Redwood ? new System.Windows.Thickness(0,20,0,0) : new System.Windows.Thickness(12,20,12,20);
-        resources["BrandMargin"] = new System.Windows.Thickness(Redwood ? 16 : 5,0,0,22);
+        resources["BrandMargin"] = new System.Windows.Thickness(Redwood ? 16 : 5,0,Redwood ? 16 : 5,22);
         resources["ArrowRadius"] = new System.Windows.CornerRadius(0, Redwood ? 4 : 8, Redwood ? 4 : 8, 0);
         resources["MenuPadding"] = new System.Windows.Thickness(Redwood ? 17 : 11,12,11,12);
         resources["WoodDetail"] = Redwood ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
