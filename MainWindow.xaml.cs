@@ -3353,11 +3353,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private readonly ClockChangeDetector _clockChanges=new(DateTime.UtcNow,Environment.TickCount64);
+    private bool _clockRefreshPending;
+
     private void QuotaTimer_Tick(object? sender, EventArgs e)
     {
-        TickPolicies();
+        if(_exiting) return;
+        _clockRefreshPending |= _clockChanges.Observe(DateTime.UtcNow,Environment.TickCount64);
+        var reconcileClock=_clockRefreshPending && !_startingRoute && _routeGate.CurrentCount>0;
+        if(reconcileClock)
+        {
+            _clockRefreshPending=false;
+            _lastReportsRefreshUtc=_lastHomeChartsRefreshUtc=_lastReportUsageFlushUtc=_lastWebsiteBlockRefreshUtc=DateTime.MinValue;
+            _nameCache.Clear();
+            _websiteRefresh?.Cancel();
+            _websiteCaches.Clear();
+            _policyMinute=-1;
+        }
+        else TickPolicies();
         RetryWeb();
-        RefreshRouteState();
+        RefreshRouteState(reconcileClock);
         if (_ethernetSharingActive && _fixedIcsPlan is { } plan && !_exiting && _routeGate.CurrentCount > 0)
         {
             try
@@ -3385,7 +3400,19 @@ public partial class MainWindow : Window
             }
         }
         EnsureCurrentMonthUsage(saveWhenChanged: true);
-        if (EnsureDeviceQuotaPeriods(saveWhenChanged: true))
+        var periodChanged=EnsureDeviceQuotaPeriods(saveWhenChanged: true);
+        if(reconcileClock)
+        {
+            // Reuse the existing capture and WFP session. Never restart ICS or
+            // remove manual access controls because the wall clock moved.
+            if(_trafficMonitor?.IsRunning==true) RefreshDevices_Click(this,new RoutedEventArgs());
+            var local=DateTime.Now;
+            _policyMinute=local.Hour*60+local.Minute+1440*(int)local.DayOfWeek;
+            _=RefreshWebsiteBlockRulesAsync();
+            RecordHealth("CLOCK_CHANGED",T("System clock changed. Rechecked sharing, device quotas and website rules.",
+                "تغيّر توقيت النظام. تمت مراجعة المشاركة وحصص الأجهزة وقواعد المواقع."));
+        }
+        if (periodChanged || reconcileClock)
         {
             SyncMonitorClientsAndPolicies();
             UpdateDeviceRowsFromEngine();

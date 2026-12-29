@@ -320,7 +320,12 @@ public partial class MainWindow
 
     private void Exit_Click(object sender, RoutedEventArgs e) => ExitFromTray();
 
-    private async void ExitFromTray() => await ExitCoreAsync(null);
+    private void ExitFromTray()
+    {
+        // Enter the WPF synchronization context even when invoked by a native
+        // tray callback. All continuations after the first paint belong here.
+        Dispatcher.Invoke(() => { _ = ExitCoreAsync(null); }, System.Windows.Threading.DispatcherPriority.Send);
+    }
 
     private async Task ExitCoreAsync(string? installerPath, string? digest = null)
     {

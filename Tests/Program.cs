@@ -317,6 +317,13 @@ Check(NetworkPolicy.MatchesSite("www.example.org","example.org") &&
 var cacheTime = DateTime.UtcNow;
 var oldIp = IPAddress.Parse("192.0.2.11");
 var rotatedIp = IPAddress.Parse("2001:db8::101");
+var clockGuard=new ClockChangeDetector(cacheTime,0);
+Check(!clockGuard.Observe(cacheTime.AddHours(1),3600000),"Elapsed time alone is not a date change");
+Check(clockGuard.Observe(cacheTime.AddMonths(1),3601000),"Detect forward date jump");
+Check(clockGuard.Observe(cacheTime,3602000),"Detect restored date");
+Check(!clockGuard.Observe(cacheTime.AddSeconds(2),3604000),"Reconcile clock only once");
+var futureCache=new WebsiteAddressCache([oldIp],cacheTime.AddMonths(1));
+Check(futureCache.Current(cacheTime).Count==0,"Restoring the date must not pin DNS filters for a month");
 var appCache = new WebsiteAddressCache([oldIp], cacheTime);
 appCache.Remember([rotatedIp], cacheTime.AddMinutes(1));
 Check(appCache.Current(cacheTime.AddMinutes(2)).SetEquals([oldIp, rotatedIp]), "Retain addresses across rotations");

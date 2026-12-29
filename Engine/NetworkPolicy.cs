@@ -201,14 +201,14 @@ internal sealed class WebsiteAddressCache
 
     public HashSet<IPAddress> Current(DateTime now)
     {
-        foreach (var pair in _expires.Where(x => x.Value <= now).ToArray()) _expires.Remove(pair.Key);
+        foreach (var pair in _expires.Where(x => x.Value <= now || x.Value-now>TimeSpan.FromMinutes(10)).ToArray()) _expires.Remove(pair.Key);
         return _expires.Keys.ToHashSet();
     }
 
     public bool Observe(string domain, string host, DateTime now)
     {
         if (!NetworkPolicy.MatchesSite(domain, host)) return false;
-        foreach (var pair in _observed.Where(x => x.Value <= now).ToArray()) _observed.Remove(pair.Key);
+        foreach (var pair in _observed.Where(x => x.Value <= now || x.Value-now>TimeSpan.FromMinutes(1)).ToArray()) _observed.Remove(pair.Key);
         return _observed.Count < 64 && _observed.TryAdd(host, now.AddMinutes(1));
     }
 }
