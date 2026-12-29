@@ -1769,9 +1769,9 @@ public partial class MainWindow : Window
         try
         {
             var manager = CreateManagerForAdapter(source);
-            if (manager.TetheringOperationalState == TetheringOperationalState.On)
+            if (manager.TetheringOperationalState is TetheringOperationalState.On or TetheringOperationalState.InTransition)
             {
-                RouteNotice("Windows Mobile Hotspot is currently ON. Stop it first, then start Ethernet sharing. Windows ICS is shared system-wide and the two output modes can conflict.", "Stop Wi-Fi hotspot first", MessageBoxButton.OK, MessageBoxImage.Warning);
+                RouteNotice("Windows Mobile Hotspot is active or changing state. Stop it first, then start Ethernet sharing. Windows ICS is shared system-wide and the two output modes can conflict.", "Stop Wi-Fi hotspot first", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
         }
@@ -1784,14 +1784,12 @@ public partial class MainWindow : Window
         LoadGatewayEditor(target, true, false);
         var requestedAddress = GatewayIpBox.Text.Trim();
         EthernetAddressService.LanPlan? plan = null;
-        bool attach;
+        InternetConnectionSharingService.Roles initialRoles;
         try
         {
             if (requestedAddress.Length > 0)
                 plan = EthernetAddressService.Plan(source, target, requestedAddress);
-            attach = _icsSharingService.GetSharingConflict(source, target) != null;
-            if (attach && !_icsSharingService.IsPairEnabled(source, target))
-                throw new InvalidOperationException("Windows ICS is incomplete. Check both adapters in ncpa.cpl > Properties > Sharing.");
+            initialRoles = _icsSharingService.InspectPair(source, target);
         }
         catch (Exception ex)
         {
@@ -1800,6 +1798,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        var attach = initialRoles == InternetConnectionSharingService.Roles.Pair;
         var details = plan == null
             ? "Gateway IPv4 is blank. Windows will choose the Ethernet address and DHCP range."
             : $"Set {target.Name} to {plan.Address}/{plan.Prefix} after ICS starts? This disables DHCP on the adapter and removes its default gateway. The address stays after stopping.\n\nWindows may briefly use 192.168.137.1 and offer DHCP leases on that subnet. Avoid competing DHCP servers. Set client IP, gateway and DNS manually.";
@@ -1808,6 +1807,14 @@ public partial class MainWindow : Window
             var addressInfo = plan == null ? "Keep the current Windows address."
                 : plan.NeedsChange ? details : $"Keep {target.Name} at {plan.Address}/{plan.Prefix}.";
             details = $"Windows already shares this pair. RoutePilot will manage it and stop it on Stop, Exit or monitoring failure.\n\n{addressInfo}";
+        }
+        else if (initialRoles != InternetConnectionSharingService.Roles.None)
+        {
+            var missing = initialRoles == InternetConnectionSharingService.Roles.Source
+                ? T($"output on {target.Name}", $"المخرج على {target.Name}")
+                : T($"source on {source.Name}", $"المصدر على {source.Name}");
+            details = T($"Complete Windows ICS by enabling the missing {missing}? RoutePilot will manage both adapters.",
+                $"هل تريد استكمال مشاركة ويندوز بتفعيل {missing}؟ سيتولى RoutePilot إدارة الكارتين.") + "\n\n" + details;
         }
         if (confirmedRoute != null && confirmedRoute != WebRoute()) throw new InvalidOperationException("Route changed");
         if (confirmedRoute == null && ThemedMessageDialog.Show($"Enable Ethernet ICS from {source.Name} to {target.Name}?\n\n{details}",
@@ -1824,7 +1831,7 @@ public partial class MainWindow : Window
             _trafficMonitor = new L2HotspotTrafficMonitor();
             _trafficMonitor.PrepareEthernet(target.Id, plan?.Address);
             if (attach && plan is { NeedsChange: false }) CheckFixedIcs(source, target, plan);
-            var result = _icsSharingService.Start(source, target, attach);
+            var result = await _icsSharingService.StartAsync(source, target, initialRoles);
             _fixedIcsPlan = plan;
             _nextGatewayRecovery = 0;
             _icsSourceAdapterId = source.Id;

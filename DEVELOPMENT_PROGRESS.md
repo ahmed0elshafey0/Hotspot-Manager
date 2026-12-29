@@ -1,3 +1,7 @@
+# RoutePilot 1.0.54 · fix/partial-ics
+
+Base 550ef78 (1.0.53). Complete a missing Ethernet ICS role only on the selected pair, recheck before each change and wait for confirmation. Simulated Windows checks cover both partial states, foreign shares, delayed completion and rollback. No live sharing test. See ReleaseNotes/1.0.54.md.
+
 # RoutePilot 1.0.53 · fix/monthly-recovery
 
 Base 035a00e (1.0.52). Correct missing summary after migration and device import, recover available monthly WAN for offline devices and display usage for devices without quotas. Test retained report boundaries, reset protection and repeated imports on Windows. See ReleaseNotes/1.0.53.md.

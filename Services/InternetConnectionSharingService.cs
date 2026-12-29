@@ -16,7 +16,7 @@ public sealed class InternetConnectionSharingService
 
     public sealed record StartResult(bool WasAlreadyActive, string Message);
 
-    private sealed record ConnectionInfo(
+    internal sealed record ConnectionInfo(
         object Connection,
         string Guid,
         string Name,
@@ -112,73 +112,112 @@ public sealed class InternetConnectionSharingService
         finally { Marshal.FinalReleaseComObject(manager); }
     }
 
-    public StartResult Start(AdapterRow source, AdapterRow target, bool? expectedActive = null)
+    [Flags]
+    internal enum Roles { None = 0, Source = 1, Target = 2, Pair = Source | Target }
+
+    // Only a role on the exact selected interface can be reused. Enabling a
+    // public role in Windows can implicitly remove an unrelated public share.
+    internal static Roles Classify(AdapterRow source, AdapterRow target, IEnumerable<ConnectionInfo> connections)
     {
         ValidatePair(source, target);
-        var managerType = Type.GetTypeFromProgID("HNetCfg.HNetShare");
-        if (managerType == null)
-            throw new InvalidOperationException("Windows Internet Connection Sharing (HNetCfg.HNetShare) is unavailable on this system.");
+        var roles = Roles.None;
+        int sources = 0, targets = 0;
+        foreach (var connection in connections)
+        {
+            var id = NormalizeGuid(connection.Guid);
+            if (id == NormalizeGuid(source.Id)) sources++;
+            if (id == NormalizeGuid(target.Id)) targets++;
+            if (!connection.SharingEnabled) continue;
+            if (!MatchesRoute(connection, source, target))
+                throw new InvalidOperationException($"Windows ICS is active on another adapter or in a different role ({connection.Name}). Check Windows sharing before retrying.");
+            roles |= connection.SharingType == SharingTypePublic ? Roles.Source : Roles.Target;
+        }
+        if (sources != 1 || targets != 1)
+            throw new InvalidOperationException($"Windows ICS could not uniquely identify '{source.Name}' and '{target.Name}'. Refresh the adapter list and retry.");
+        return roles;
+    }
 
-        dynamic manager = Activator.CreateInstance(managerType)
+    internal Roles InspectPair(AdapterRow source, AdapterRow target) => AccessPair(source, target);
+
+    private static Roles AccessPair(AdapterRow source, AdapterRow target,
+        Roles? expected = null, Roles role = Roles.None, bool enable = true)
+    {
+        var type = Type.GetTypeFromProgID("HNetCfg.HNetShare")
+            ?? throw new InvalidOperationException("Windows Internet Connection Sharing is unavailable.");
+        var manager = Activator.CreateInstance(type)
             ?? throw new InvalidOperationException("Could not create the Windows ICS manager.");
         try
         {
-            var connections = Enumerate((object)manager);
-            var sourceInfo = FindAdapter(connections, source)
-                ?? throw new InvalidOperationException($"Windows ICS could not match the source adapter '{source.Name}'. Refresh the adapter list and try again.");
-            var targetInfo = FindAdapter(connections, target)
-                ?? throw new InvalidOperationException($"Windows ICS could not match the target adapter '{target.Name}'. This adapter may not support ICS.");
-
-            var active = connections.Where(c => c.SharingEnabled).ToList();
-            var sourceIsPublic = sourceInfo.SharingEnabled && sourceInfo.SharingType == SharingTypePublic;
-            var targetIsPrivate = targetInfo.SharingEnabled && targetInfo.SharingType == SharingTypePrivate;
-            var onlyExpectedPair = active.All(c => SameConnection(c, sourceInfo) || SameConnection(c, targetInfo));
-
-            var matching = active.Count == 2 && sourceIsPublic && targetIsPrivate && onlyExpectedPair;
-            if (expectedActive.HasValue && expectedActive.Value != matching)
-                throw new InvalidOperationException("Windows ICS changed during confirmation. Refresh and retry.");
-            if (matching)
-                return new StartResult(true, $"ICS is already active: {source.Name} → {target.Name}. Existing Windows sharing was left unchanged.");
-
-            // EnableSharing(PUBLIC) automatically disables another public share on Windows.
-            // Avoid unexpectedly disconnecting a different share (including Windows Hotspot).
-            if (active.Count > 0)
-            {
-                var roles = string.Join(", ", active.Select(c => $"{c.Name} ({(c.SharingType == SharingTypePublic ? "Public/source" : c.SharingType == SharingTypePrivate ? "Private/target" : "Unknown role")})"));
-                throw new InvalidOperationException(
-                    "Windows already has Internet Connection Sharing enabled on another adapter or in a different role:\n" + roles +
-                    "\n\nNothing was changed. Stop Windows Mobile Hotspot or disable the existing ICS share in Windows, then retry.");
-            }
-
-            bool sourceEnabledHere = false;
-            try
-            {
-                dynamic sourceConfig = manager.INetSharingConfigurationForINetConnection(sourceInfo.Connection);
-                dynamic targetConfig = manager.INetSharingConfigurationForINetConnection(targetInfo.Connection);
-                sourceConfig.EnableSharing(SharingTypePublic);
-                sourceEnabledHere = true;
-                targetConfig.EnableSharing(SharingTypePrivate);
-                return new StartResult(false, $"Ethernet sharing enabled: {source.Name} → {target.Name}. Windows ICS will manage the target adapter's private IPv4/DHCP configuration.");
-            }
-            catch
-            {
-                // Roll back only the source role created by this call if enabling the private side fails.
-                if (sourceEnabledHere)
-                {
-                    try
-                    {
-                        dynamic rollbackConfig = manager.INetSharingConfigurationForINetConnection(sourceInfo.Connection);
-                        if (Convert.ToBoolean(rollbackConfig.SharingEnabled)) rollbackConfig.DisableSharing();
-                    }
-                    catch { /* Preserve the original failure; status is rechecked by the caller. */ }
-                }
-                throw;
-            }
+            var connections = Enumerate(manager);
+            var current = Classify(source, target, connections);
+            if (expected == null) return current;
+            // Re-read immediately before each write, including rollback.
+            if (current != expected || role is not (Roles.Source or Roles.Target) || current.HasFlag(role) == enable)
+                throw new InvalidOperationException("Windows ICS changed during startup. Refresh and retry.");
+            var adapter = role == Roles.Source ? source : target;
+            var info = FindAdapter(connections, adapter)!;
+            dynamic config = ((dynamic)manager).INetSharingConfigurationForINetConnection(info.Connection);
+            if (enable) config.EnableSharing(role == Roles.Source ? SharingTypePublic : SharingTypePrivate);
+            else config.DisableSharing();
+            return current;
         }
         catch (COMException ex)
         {
-            throw new InvalidOperationException(
-                $"Windows rejected the ICS operation (0x{ex.HResult:X8}). Confirm the source/target adapters are available, Windows Mobile Hotspot is stopped, and run RoutePilot as Administrator.\n\n{ex.Message}", ex);
+            throw new InvalidOperationException($"Windows rejected the ICS operation (0x{ex.HResult:X8}). Check the adapters, Mobile Hotspot and administrator permissions.\n\n{ex.Message}", ex);
+        }
+        finally { Marshal.FinalReleaseComObject(manager); }
+    }
+
+    internal async Task<StartResult> StartAsync(AdapterRow source, AdapterRow target, Roles expected)
+    {
+        await EnsurePairAsync(expected, () => InspectPair(source, target),
+            (before, role, enable) => AccessPair(source, target, before, role, enable), Task.Delay);
+        return expected == Roles.Pair
+            ? new(true, $"ICS is already active: {source.Name} → {target.Name}. Existing Windows sharing was left unchanged.")
+            : new(false, $"Ethernet sharing enabled: {source.Name} → {target.Name}.");
+    }
+
+    internal static async Task EnsurePairAsync(Roles expected, Func<Roles> read,
+        Action<Roles, Roles, bool> change, Func<int, Task> delay)
+    {
+        var current = read();
+        if (current != expected)
+            throw new InvalidOperationException("Windows ICS changed during confirmation. Refresh and retry.");
+
+        var added = Roles.None;
+        try
+        {
+            foreach (var role in new[] { Roles.Source, Roles.Target })
+            {
+                if (current.HasFlag(role)) continue;
+                change(current, role, true);
+                added |= role;
+                var required = current | role;
+                // Windows can finish asynchronously or fill both roles on its own.
+                for (int attempt = 0; ; attempt++)
+                {
+                    current = read();
+                    if (current.HasFlag(required)) break;
+                    if (attempt == 16)
+                        throw new InvalidOperationException("Windows did not confirm the selected ICS adapters. Refresh and retry.");
+                    await delay(250);
+                }
+            }
+        }
+        catch
+        {
+            foreach (var role in new[] { Roles.Target, Roles.Source })
+            {
+                if (!added.HasFlag(role)) continue;
+                try
+                {
+                    current = read();
+                    if (current.HasFlag(role) && (current & ~(expected | added)) == Roles.None)
+                        change(current, role, false);
+                }
+                catch { break; } // Never reset an unverified adapter. Preserve the original error.
+            }
+            throw;
         }
     }
 
@@ -250,12 +289,14 @@ public sealed class InternetConnectionSharingService
         foreach (var connection in collection)
         {
             if (connection == null) continue;
+            bool enabled = false;
             try
             {
-                dynamic props = manager.NetConnectionProps(connection);
                 dynamic config = manager.INetSharingConfigurationForINetConnection(connection);
-                var enabled = Convert.ToBoolean(config.SharingEnabled);
-                int? role = enabled ? Convert.ToInt32(config.SharingConnectionType) : null;
+                enabled = Convert.ToBoolean(config.SharingEnabled);
+                dynamic props = manager.NetConnectionProps(connection);
+                object? rawRole = enabled ? config.SharingConnectionType : null;
+                int? role = rawRole == null ? null : Convert.ToInt32(rawRole);
                 result.Add(new ConnectionInfo(
                     connection,
                     Convert.ToString(props.Guid) ?? string.Empty,
@@ -264,7 +305,7 @@ public sealed class InternetConnectionSharingService
                     enabled,
                     role));
             }
-            catch
+            catch when (!enabled)
             {
                 // Ignore adapters whose properties are not exposed by ICS; the requested pair
                 // must still match a fully described connection, otherwise start safely fails.
@@ -280,9 +321,6 @@ public sealed class InternetConnectionSharingService
         // protect the selected interface GUID only.
         return connections.FirstOrDefault(c => targetGuid.Length > 0 && NormalizeGuid(c.Guid) == targetGuid);
     }
-
-    private static bool SameConnection(ConnectionInfo a, ConnectionInfo b) =>
-        NormalizeGuid(a.Guid).Length > 0 && NormalizeGuid(a.Guid) == NormalizeGuid(b.Guid);
 
     private static string NormalizeGuid(string value) =>
         Guid.TryParse(value, out var id) ? id.ToString("D") : string.Empty;

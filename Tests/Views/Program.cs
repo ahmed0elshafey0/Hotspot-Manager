@@ -168,6 +168,7 @@ internal static class ViewChecks
             Console.WriteLine("Custom startup task registration, update and removal passed");
         }
         StorageChecks.Run();
+        Task.Run(IcsChecks.Run).GetAwaiter().GetResult();
         Task.Run(IconChecks.Run).GetAwaiter().GetResult();
         Task.Run(WebChecks.Run).GetAwaiter().GetResult();
         var app = new App();
