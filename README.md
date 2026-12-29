@@ -1,4 +1,24 @@
-# RoutePilot 1.0.49
+# RoutePilot 1.0.50
+
+## العربية
+
+- جدول أعضاء المجموعة يستخدم تنسيق جداول الأجهزة. يعرض ملخص المجموعة الاستهلاك والحد بنفس وحدات الأجهزة، وتظهر القيم بالميجابايت عند تمرير المؤشر. لكل من المجموعة والجهاز نسبة تخص حدّه.
+- اضغط وسط قائمة الأجهزة واكتب الاسم أو IP أو MAC لتصفية النتائج. البحث متاح في المجموعات وقواعد الأجهزة والتقارير ولوحة الويب.
+- قلّت مدة التوقف بين دفعات البيانات عند تحديد السرعة. يراعي المحدد ترويسات الحزم ضمن هامش محدود، وتظل الكوتة محسوبة على كامل حركة الإنترنت المرصودة.
+- عند تفعيل استعادة الجلسة، ينتظر البرنامج الكروت الأصلية ويعيد المحاولة في الخلفية بعد تأخر ويندوز أو فشل مؤقت. الإيقاف اليدوي يظل محفوظًا. لا يتم استبدال مسار مختلف نشط في ويندوز.
+
+## English
+
+- Group members use the Devices table style. Usage and allowance use the same units as device rows. Hover for MB. Each percentage uses its own allowance.
+- Click the middle of a device picker and filter by name, IP or MAC. Search is available on desktop and web.
+- Shorter rate-limit pauses and bounded header compensation target better bulk throughput. WAN quotas still count full captured frames.
+- With session restore enabled, RoutePilot retries the original adapters and gateway in the background. Manual stops and conflicting Windows routes are respected. Logon tasks that directly launch the installed program can retry a failed process three times, one minute apart.
+
+### Restoring an active route
+
+Enable **Start RoutePilot with Windows** and **Restore previous routing session**. The first starts the app at sign-in. The second reopens the last successful route when the app starts after Exit, restart, crash or upgrade. Keep the same Windows user and adapters. A saved hotspot password requires that user's Windows data protection key. Changing a route control cancels the current retry loop. Disabling restoration or explicitly stopping sharing clears the saved request. Startup errors appear in Routing. Portable installs can still require Windows elevation.
+
+The speed setting targets bulk application traffic. The rate budget discounts no more than 6% of a frame for headers and opens after about 30 ms of credit at typical broadband speeds, subject to timer and filter latency. Synthetic checks measure admitted data. Actual TCP throughput depends on packet loss, retransmissions and link capacity.
 
 ## العربية
 

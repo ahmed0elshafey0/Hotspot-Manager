@@ -38,11 +38,14 @@ internal static class BrowserChecks
                         {domain:'device.test',clients:['02:01:02:03:04:05'],days:0,enabled:true}],visits:[],usage:[]};
                     render();
                     editPolicy(false,state.groups[0]);
-                    const form=$('policyForm'),picker=form.querySelectorAll('select')[1],query=form.querySelector('input[type=search]');
+                    const form=$('policyForm'),picker=form.querySelectorAll('select')[1];
                     form.querySelector('table button').click();
+                    picker.dispatchEvent(new MouseEvent('mousedown',{button:0,cancelable:true}));
+                    const popup=$('devicePopup'),query=popup.querySelector('input');
+                    if(document.activeElement!==query)throw Error('Picker should focus search');
                     query.value='missing';query.oninput();
-                    if(picker.options.length!==1)throw Error('Member filter');
-                    query.value='1.161';query.oninput();picker.selectedIndex=1;picker.onchange();
+                    if(popup.querySelector('.stack button'))throw Error('Member filter');
+                    query.value='1.161';query.oninput();popup.querySelector('.stack button').click();popup.remove();
                     if(picker.options.length!==1||!form.querySelector('table').textContent.includes('192.168.1.161'))throw Error('Member picker');
                     form.hidden=true;
                     if(!$('groupStats').textContent.includes('Family')||!$('devices').textContent.includes('Family'))throw Error('Group summary');

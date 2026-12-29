@@ -1,3 +1,7 @@
+# RoutePilot 1.0.50 · feature/reliable-resume
+
+Base 0797f10 (1.0.49 published and verified). Changes cover the member table, equivalent usage units, click-to-search device pickers, WAN pacing and restoration of the last successful route. Test with synthetic delays, TCP frames, WPF, web and an installer upgrade fixture from 1.0.49. No physical network changes. Only promote an exact successful Windows head. See ReleaseNotes/1.0.50.md.
+
 # RoutePilot · 1.0.49 · feature/wan-group-limits
 
 Base 6957077 (v1.0.48). Synthetic Windows checks on e3669f6 passed traffic, WFP on unused interface, desktop and browser tests in run 52533128761. Local browser checks at 320–1920 px passed. Final changes include exit overlay and async ICS shutdown, per-period summary recovery, member picker tests, separate WAN caps and LAN monitoring. See ReleaseNotes/1.0.49.md. Run 52533856423 caught a dispatcher affinity error during the new Exit check. Explicitly enter the dispatcher before shutdown. Simulated clock jumps now exercise time recovery without changing the host clock. Verify exact head with windows-check.yml before promotion. No physical ICS changes. Verify the published setup and checksum against the latest release endpoint.

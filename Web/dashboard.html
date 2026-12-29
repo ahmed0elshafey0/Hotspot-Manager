@@ -149,6 +149,10 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 .siteName{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .siteMark{width:20px;height:20px;flex:none;display:grid;place-items:center;font-size:16px;line-height:20px}
 .siteMark img{object-fit:contain;display:block}
+#devicePopup{width:min(470px,94vw);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:16px}
+#devicePopup::backdrop{background:#0005}
+#devicePopup .stack{gap:5px;margin-top:10px;max-height:52vh;overflow:auto}
+#devicePopup .stack button{text-align:start;overflow-wrap:anywhere}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="0 0 32 32"><path d="M6.3 23.6a13.5 13.5 0 1 1 19.4 0M10 20a8.4 8.4 0 1 1 12 0M16 15v13m-5 0h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3.5" fill="currentColor"/></symbol>
@@ -366,6 +370,51 @@ function node(parent,tag,text,cls=''){
  const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n
 }
 function button(parent,text,action,cls=''){const b=node(parent,'button',text,cls);b.type='button';b.onclick=action;return b}
+function searchableDevices(select){
+ if(!window.HTMLDialogElement || !HTMLDialogElement.prototype.showModal)return;
+ function open(initial=''){
+  if(select.disabled||$('devicePopup'))return;
+  const dialog=node(document.body,'dialog','');dialog.id='devicePopup';
+  const title=tr('Find a device','البحث عن جهاز');
+  dialog.setAttribute('aria-label',title);
+  const row=node(dialog,'div','','row between');node(row,'h2',title);
+  button(row,tr('Close','إغلاق'),()=>dialog.close(),'soft');
+  const query=node(dialog,'input','');query.type='search';query.value=initial;
+  query.placeholder=tr('Name, IP or MAC','الاسم أو IP أو MAC');query.setAttribute('aria-label',query.placeholder);
+  const results=node(dialog,'div','','stack');
+  const ips=new Map((state?.clients||[]).map(c=>[c.mac.toUpperCase(),c.ip]));
+  function filter(){
+   const term=query.value.trim().toLowerCase();
+   results.replaceChildren();
+   for(const option of select.options){
+    if(option.disabled||(!option.value&&select.id!=='device'))continue;
+    const ip=ips.get(option.value.toUpperCase());
+    const text=option.text+(ip&&!option.text.includes(ip)?' · '+ip:'');
+    if(!text.toLowerCase().includes(term))continue;
+    button(results,text,()=>{
+     select.value=option.value;dialog.close();
+     select.dispatchEvent(new Event('change',{bubbles:true}));
+    },'soft');
+   }
+   if(!results.childElementCount)node(results,'small',tr('No matching devices','لا توجد أجهزة مطابقة'));
+  }
+  query.oninput=filter;
+  query.onkeydown=e=>{
+   if(e.key==='ArrowDown'||e.key==='Enter'){
+    e.preventDefault();const first=results.querySelector('button');
+    if(e.key==='Enter') first?.click();else first?.focus();
+   }
+  };
+  dialog.onclose=()=>dialog.remove();filter();dialog.showModal();query.focus();
+ }
+ select.addEventListener('mousedown',e=>{if(e.button===0){e.preventDefault();open()}});
+ select.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(['Enter','ArrowDown',' '].includes(e.key)){e.preventDefault();open()}
+  else if(e.key.length===1){e.preventDefault();open(e.key)}
+ });
+}
+searchableDevices($('device'));searchableDevices($('ownDevice'));
 function check(parent,text,value,selected=false){
  const label=node(parent,'label','','row'),box=node(label,'input','');box.type='checkbox';box.value=value;box.checked=selected;node(label,'bdi',text)
 }
@@ -380,6 +429,7 @@ function filterChoices(){
 }
 $('deviceSearch').oninput=filterChoices;
 function loginView(on){
+ $('devicePopup')?.remove();
  if(!on&&signedIn&&location.protocol==='https:'){
   signedIn=false;sessionSerial++;state=null;actor={};rows=[];filtered=[];drafts.clear();
   $('login').append(language);$('app').hidden=true;$('app').replaceChildren();
@@ -555,9 +605,8 @@ function editPolicy(profile,existing=null){
   node(form,'small',tr('Moving a device includes its WAN usage this cycle. Individual quotas still disconnect devices.',
    'ينتقل الجهاز مع استهلاكه لهذه الدورة. الكوتة الفردية تقطع الإنترنت عند نفادها.'));
   const selected=new Set((existing?.members||[]).map(m=>m.toUpperCase()));
-  const search=field('Find by name, IP or MAC','ابحث بالاسم أو IP أو MAC','search','');
-  search.required=false;
   const picker=node(form,'select',''),list=node(form,'table','');
+  searchableDevices(picker);
   function refreshMembers(){
    picker.replaceChildren(new Option(tr('Add device…','إضافة جهاز…'),''));
    list.replaceChildren();
@@ -569,11 +618,11 @@ function editPolicy(profile,existing=null){
      const item=node(list,'tr','');
      node(item,'td',c.name);node(item,'td',c.ip+' '+c.mac).dir='ltr';node(item,'td',c.monthly);
      button(node(item,'td',''),tr('Remove','إزالة'),()=>{selected.delete(mac);refreshMembers()},'soft');
-    }else if(label.toLowerCase().includes(search.value.trim().toLowerCase()))picker.add(new Option(label,mac));
+    }else picker.add(new Option(label,mac));
    }
   }
-  picker.onchange=()=>{if(picker.value){selected.add(picker.value);search.value='';refreshMembers()}};
-  search.oninput=refreshMembers;refreshMembers();
+  picker.onchange=()=>{if(picker.value){selected.add(picker.value);refreshMembers()}};
+  refreshMembers();
   values=()=>({profileId:select.value||null,shared:form.querySelector('[value=shared]').checked,
    allowanceMb:+mb.value,renewalDay:+day.value,carryOver:form.querySelector('[value=carry]').checked,
    shareSpeed:form.querySelector('[value=shareSpeed]').checked,afterDown:+afterDown.value,afterUp:+afterUp.value,members:[...selected]});

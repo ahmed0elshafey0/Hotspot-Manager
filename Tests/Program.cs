@@ -289,7 +289,7 @@ using (var meter = new L2HotspotTrafficMonitor())
             if(ms%25==0) shared.Observe(false,0,ms,out _);
             if(ms%1000==0) shared.Configure(rate,0,ms);
             for(int flow=0;flow<3 && !shared.DownBlocked;flow++)
-                for(int frame=0;frame<3 && !shared.DownBlocked;frame++)
+                for(int packetIndex=0;packetIndex<3 && !shared.DownBlocked;packetIndex++)
                     if(!shared.Observe(false,cost,ms,out _)) total+=1460;
         }
         Check(Math.Abs(1-total/(60d*rate))<0.01,"Shared throughput target");
