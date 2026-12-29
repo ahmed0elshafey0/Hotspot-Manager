@@ -199,6 +199,8 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 <table><thead><tr><th>الجهاز</th><th>عنوان IP</th><th>السرعة</th><th>الحصة المستخدمة</th></tr></thead><tbody id="online"></tbody></table>
 </section>
 <section id="clients" class="stack" hidden>
+<div class="row" id="policyActions" hidden></div>
+<form id="policyForm" class="stack" hidden></form>
 <div id="groupStats" class="stack" hidden></div>
 <input type="search" id="clientSearch" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث في الأجهزة">
 <div id="detail" hidden class="stack"></div><div id="devices"></div>
@@ -380,6 +382,7 @@ async function send(data={action:'state'}){
   }
   render();
   if(['global','add','editFull'].includes(data.action)&&data.domain)finishEdit();
+  return true;
  }catch(e){failure(e)}
  finally{busy=false;$('app').inert=false;$('app').removeAttribute('aria-busy')}
 }
@@ -484,9 +487,61 @@ function toast(message){
  clearTimeout(toastTimer);$('toast').textContent=message;
  toastTimer=setTimeout(()=>$('toast').textContent='',3000);
 }
+function editPolicy(profile,existing=null){
+ const form=$('policyForm'),revision=state.policyRevision;
+ form.replaceChildren();form.hidden=false;
+ node(form,'h2',profile?tr('Speed profile','باقة السرعة'):tr('Device group','مجموعة الأجهزة'));
+ function field(en,ar,type,value){
+  const label=node(form,'label',tr(en,ar)),el=node(label,'input','');
+  el.type=type;el.required=true;el.value=value;
+  if(type==='number'){el.min=0;el.step='any'}
+  return el
+ }
+ const name=field('Name','الاسم','text',existing?.name||'');
+ name.maxLength=60;
+ let values;
+ if(profile){
+  const down=field('Download (Mbps)','التنزيل (Mbps)','number',existing?.down??0);
+  const up=field('Upload (Mbps)','الرفع (Mbps)','number',existing?.up??0);
+  up.max=down.max=10000;
+  node(form,'small',tr('Enter 0 for unlimited. Changes affect every linked group.','الصفر بلا حد. التغييرات تسري على كل المجموعات المرتبطة.'));
+  values=()=>({down:+down.value,up:+up.value});
+ }else{
+  const select=node(node(form,'label',tr('Speed profile','باقة السرعة')),'select','');
+  select.add(new Option(tr('None','بدون'),''));
+  for(const p of state.profiles||[])select.add(new Option(p.name,p.id));
+  select.value=existing?.profileId||'';
+  check(form,tr('Shared quota','حصة مشتركة'),'shared',!!existing?.shared);
+  const mb=field('Monthly quota (MB)','الحصة الشهرية (MB)','number',existing?.allowanceMb??0);
+  const day=field('Renewal day','يوم التجديد','number',existing?.renewalDay??1);
+  day.min=day.step=1;day.max=31;
+  check(form,tr('Carry unused quota forward','ترحيل المتبقي'),'carry',!!existing?.carryOver);
+  node(form,'small',tr('Selected devices move from their previous groups. Past usage stays with its group.','تنتقل الأجهزة المحددة من مجموعاتها السابقة ويظل الاستهلاك السابق في مجموعته.'));
+  const members=node(form,'div','','stack');
+  for(const c of state.clients){
+   const owner=(state.groups||[]).find(g=>g.members.some(m=>m.toLowerCase()===c.mac.toLowerCase()));
+   check(members,c.name+' · '+c.mac+(owner?' · '+owner.name:''),c.mac,!!owner&&owner.id===existing?.id);
+  }
+  values=()=>({profileId:select.value||null,shared:form.querySelector('[value=shared]').checked,
+   allowanceMb:+mb.value,renewalDay:+day.value,carryOver:form.querySelector('[value=carry]').checked,
+   members:Array.from(members.querySelectorAll('input:checked'),n=>n.value)});
+ }
+ const row=node(form,'div','','row');
+ node(row,'button',tr('Save','حفظ')).type='submit';
+ button(row,tr('Cancel','إلغاء'),()=>form.hidden=true,'soft');
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(!confirm(tr('Apply to all affected devices?','تطبيق على كل الأجهزة المتأثرة؟')))return;
+  const policy={revision,id:existing?.id||null,name:name.value.trim(),...values()};
+  if(await send({action:profile?'saveProfile':'saveGroup',policy}))form.hidden=true;
+  else if(signedIn)$('alert').textContent=tr('Check values, close the desktop group editor and refresh before reopening this form.','راجع القيم وأغلق محرر المجموعات على الكمبيوتر وحدّث الصفحة ثم أعد فتح النموذج.');
+ };
+ name.focus();
+}
 function render(){
  const s=state;
  if(actor.role==='Client'){
+  $('title').textContent=tr('My device','جهازي');
   $('clientOnly').replaceChildren(language);
   $('title').textContent=tr('My device','جهازي');
   node($('clientOnly'),'h2',s.name);
@@ -518,6 +573,13 @@ function render(){
  const picked=new Set(Array.from($('choices').querySelectorAll('input:checked'),el=>el.value));
  const expanded=new Set(Array.from(document.querySelectorAll('#devices details[open]'),e=>e.parentElement.dataset.mac));
  for(const id of ['devices','online','choices','rules','history','usage'])$(id).replaceChildren();
+ const actions=$('policyActions');
+ actions.replaceChildren();actions.hidden=viewer||!s.policyRevision;
+ if(!actions.hidden){
+  button(actions,tr('New group','مجموعة جديدة'),()=>editPolicy(false));
+  button(actions,tr('New speed profile','باقة سرعة جديدة'),()=>editPolicy(true),'soft');
+  for(const p of s.profiles||[])button(actions,p.name+' · ↓ '+(p.down||'∞')+' ↑ '+(p.up||'∞')+' Mbps',()=>editPolicy(true,p),'soft');
+ }else $('policyForm').hidden=true;
  const membership=new Map();
  $('groupStats').replaceChildren();$('groupStats').hidden=!s.groups?.length;
  for(const g of s.groups||[]){
@@ -527,6 +589,7 @@ function render(){
   const online=s.clients.filter(c=>c.online&&membership.get(c.mac.toLowerCase())===g).length;
   node(card,'p',online+'/'+g.members.length+tr(' online · ',' متصل · ')+g.used+(g.shared?' / '+g.limit:'')+tr(' · Renews ',' · التجديد ')+g.renew,g.spent?'blocked':'');
   if(g.shared)meter(card,g.percent);
+  if(!actions.hidden)button(card,tr('Edit group','تعديل المجموعة'),()=>editPolicy(false,g),'soft');
  }
  for(const c of s.clients){
   if(c.online){

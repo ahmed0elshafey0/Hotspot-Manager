@@ -1,8 +1,10 @@
 # Access control work on feature/advanced-roles
 
-Base 7532730. Added opt-in accounts and server role authorization, isolated client projection, disabled-account session revocation and cross-tab binding. No default accounts besides existing admin. Next check role tests on Windows and browser UI.
+- 1.0.41 published. Windows 52481947979 and release 52481947871 passed. Downloaded 63,793,647 bytes. Verified tag, SHA256SUMS and SHA-256 526eac88cffa54b6768fdc59eb447d9544550670757b5a9c0b912500198fd3fc.
+- 1.0.42 7532730 passed Windows 52482158504 and advanced main. Verify runs 52483351552 and 52483351610 and installer before promoting 43.
+- 1.0.43 adds optional accounts, server authorization, client isolation, revocation, audit events, browser session binding, web group/profile editing with stale-write rejection. Corrected double read of test response. Local Chromium simulated HTTPS passed for all roles, group submission, logout, reload and remember me. Layout passed at 320, 360, 390, 768, 1366 and 1920. Next verify updated Windows CI before release.
 
-# RoutePilot advanced development
+
 
 Base c0921c5 (1.0.38). Work from the original 1708-line Arabic brief in /workspace/scratch/advanced.txt. Do not change real networks during tests. No standalone NAT or site speeds. Feature branches only until all relevant Windows checks pass. The main push publishes automatically. Check origin/main, latest release, tags and concurrent work before moving main. Commit author Ahmed Elshafey.
 
@@ -18,9 +20,9 @@ Base c0921c5 (1.0.38). Work from the original 1708-line Arabic brief in /workspa
 Estimates are scope estimates, not hardware validation. No live network, service deployment or user device reboot tested.
 
 1. Stability & architecture ~30%. Continue safe hybrid service design, lifecycle, diagnostics and IPC. WinRT and ICS still use the interactive user. No service is installed. Further regression and benchmarking needed.
-2. Administration ~45%. Monthly groups, caps, carry, extra, IP inventory and monitoring implemented. Remaining custom cycles, expiry/throttle, schedules and filtering in profiles, history, diagnostics and web editing.
+2. Administration ~50%. Monthly groups, caps, carry, extra, IP inventory and monitoring implemented. Remaining custom cycles, expiry/throttle, schedules and filtering in profiles, history and diagnostics.
 3. Advanced networking 0%. DHCP coexistence, optional QoS and priority, WAN failover and topology. Do not compete with Windows DHCP.
-4. Access ~15%. Browser sessions tested. Next implement role checks and scoped accounts. Portal and vouchers pending.
+4. Access ~35%. Sessions and scoped accounts implemented. Portal and vouchers pending.
 5. Integration ~5%. Backups now cover groups. Automation, Telegram, API, search, approvals and recovery pending.
 6. Reports 0%. Status, favicon cache and analytics pending.
 7. Final integration ~5%. Per-release Windows regression, localization, security, performance, documentation and final verification still required.

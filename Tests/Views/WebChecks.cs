@@ -31,6 +31,21 @@ internal static class WebChecks
         string saved = null;
         long tick = 0;
         const string fixtureMac="02:00:00:00:00:11";
+        var policies=new HotspotManager.Engine.GroupPolicies();
+        var change=new DashboardPolicyEdit(DashboardPolicyEdit.Version(policies),"Day",Down:2,Up:1);
+        change.Apply(policies,true);
+        try { change.Apply(policies,true);throw new Exception("Accepted stale profile"); }
+        catch(InvalidOperationException) { }
+        var group=new DashboardPolicyEdit(DashboardPolicyEdit.Version(policies),"Group A",Members:[fixtureMac],
+            ProfileId:policies.Profiles.Single().Id,Shared:true,AllowanceMb:1.5m,RenewalDay:2,CarryOver:true);
+        group.Apply(policies,false);
+        var move=group with { Name="Group B",Revision=DashboardPolicyEdit.Version(policies) };
+        policies.Groups[0]=policies.Groups[0] with { Used=4321 };
+        move.Apply(policies,false);
+        if(policies.Groups[0].Used!=4321 || policies.Groups[0].Members.Length!=0 ||
+            policies.For(fixtureMac) is not { Name:"Group B",Used:0,Allowance:1572864 })
+            throw new Exception("Shared usage moved with member");
+        Console.WriteLine("Web profiles, concurrent changes and group movement passed");
         var accounts=new DashboardAccounts([],users=>Task.CompletedTask,m=>Task.FromResult(m==fixtureMac));
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
             command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
@@ -167,8 +182,11 @@ internal static class WebChecks
             foreach (var action in new[]{"start","stop","master","global"})
                 if ((await client.PostAsJsonAsync("/api",new {action})).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted command "+action);
-            var mutation=await client.PostAsJsonAsync("/api",new {action="access"});
-            if (mutation.IsSuccessStatusCode!=(role=="Operator"))throw new Exception("Operator boundary");
+            foreach (var action in new[]{"access","saveGroup","saveProfile"})
+            {
+                var mutation=await client.PostAsJsonAsync("/api",new {action});
+                if (mutation.IsSuccessStatusCode!=(role=="Operator"))throw new Exception("Operator boundary "+action);
+            }
             var state=await client.PostAsJsonAsync("/api",new {action="state",mac="unrelated"});
             state.EnsureSuccessStatusCode();
             if(role=="Client" && ((await state.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("own").GetString()!=fixtureMac ||

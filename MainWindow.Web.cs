@@ -216,6 +216,12 @@ public partial class MainWindow
         switch (c.Action)
         {
             case "state": break;
+            case "saveProfile":
+            case "saveGroup":
+                if (c.Policy==null || Application.Current.Windows.OfType<GroupsWindow>().Any())
+                    throw new InvalidOperationException();
+                CommitGroupPolicy(p=>c.Policy.Apply(p,c.Action=="saveProfile"));
+                break;
             case "resetSession":
                 ResetClientSession(Client());
                 break;
@@ -363,7 +369,10 @@ public partial class MainWindow
             hourly = data.Hourly,
             observed = _routeObserved, conflicts=_conflicts, status = RoutingIndicatorText.Text, starting = _startingRoute, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
+            policyRevision = DashboardPolicyEdit.Version(_quotaState.Policies),
+            profiles = _quotaState.Policies.Profiles.ToArray(),
             groups = _quotaState.Policies.Groups.Select(g=>new {
+                g.Id,g.ProfileId,g.CarryOver,g.RenewalDay,allowanceMb=g.Allowance/1048576m,
                 g.Name, members=g.Members, g.Shared, g.Spent, used=FormatUsage(g.Used), limit=FormatUsage(g.AvailableBytes),
                 percent=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0,
                 renew=g.Renewal(now).ToString("yyyy-MM-dd"), profile=_quotaState.Policies.Profiles.Find(p=>p.Id==g.ProfileId)?.Name
