@@ -357,6 +357,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["VerifyingTransfer"] = ("Verifying SHA-256…", "جارٍ التحقق من البصمة…"),
         ["LogonConsent"] = ("Windows may ask for approval at logon when RoutePilot is outside its protected installation folder.", "قد يطلب ويندوز موافقتك عند تسجيل الدخول إذا كان البرنامج خارج مجلد التثبيت المحمي."),
         ["StartupTitle"] = ("Startup & Background", "بدء التشغيل والعمل في الخلفية"),
+        ["RecoverGateway"] = ("Restore my gateway if ICS resets it to 192.168.137.1", "استعادة بوابتي إذا أعادها ويندوز إلى 192.168.137.1"),
         ["StartOnLogon"] = ("Start RoutePilot with Windows", "تشغيل RoutePilot مع ويندوز"),
         ["StartInTray"] = ("Start minimized to system tray", "بدء التشغيل مصغّرًا في منطقة الإعلام"),
         ["RestoreRouting"] = ("Restore previous routing session", "استعادة جلسة التوجيه السابقة"),

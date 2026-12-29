@@ -26,7 +26,10 @@ internal sealed class RateBudget
         if (_rate == 0) return false;
         if (now > _last)
         {
-            _credit = Math.Min(Capacity, _credit + (now - _last) * (_rate / 1000d));
+            // While denied, timer jitter must not discard earned bytes at the
+            // instant of reopening. Bound compensation to one 25 ms timer tick.
+            var ceiling = Capacity + (Blocked ? _rate * 0.025 : 0);
+            _credit = Math.Min(ceiling, _credit + (now - _last) * (_rate / 1000d));
             _last = now;
         }
         if (Blocked && _credit < Capacity * 0.8) return true;

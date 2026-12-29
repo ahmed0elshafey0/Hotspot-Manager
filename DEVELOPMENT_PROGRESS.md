@@ -1,3 +1,16 @@
+# Advanced Network Management — checkpoint 1
+
+Baseline v1.0.38 c0921c516fcbdfa0ba7f4de77ab692ec6b68aa9f. Branch feature/advanced-stability. Read the 1708-line brief in /workspace/scratch/advanced.txt before continuing. Last commit via git log -1. No changes to a live network. Keep new network controls opt-in, no separate NAT or site speeds. No main push until stable and tested. Estimate by completed scope, not time.
+
+1. Stability & architecture (in progress, 25%). Engine/RoutePilot.Core.csproj separates backend from WPF and is used by TrafficChecks. App and EngineLease prevent duplicate hosts across sessions. Session/MainWindow, EngineSettings, EthernetAddressService, UiLanguage implement optional gateway recovery on validated Windows-only address drift. TrafficEngine, NetworkPolicy and AppDnsTracker address duplicate quota baselines, measurement clock, rate budgets, out-of-order aliases and YouTube. Tests/Program.cs and Tests/Views/Program.cs cover these. Pending CI, service host and recovery lifecycle, further enforcement and performance work. Keep ICS/WinRT in the interactive host while service support is unproven. No installed service yet.
+2. Administration (0%). Groups, profiles, shared and advanced quota, IP management, monitor and diagnostics.
+3. Advanced networking (0%). Optional DHCP, QoS, priority, WAN failover and topology.
+4. Access (0%). Captive portal, vouchers, clients, user roles and persistent secure dashboard sessions.
+5. Integration (0%). Automation, Telegram, REST, search, approvals, diagnostics and backups.
+6. Reporting (0%). History status, local favicon cache, analytics, search.
+7. Integration (0%). Desktop/web, localization, performance, security, tests, documentation, release verification.
+
+Next: inspect Windows workflow for branch HEAD. Resolve failures, test upgrades from 1.0.38, and continue gradual separation. Local Linux cannot validate Windows services, UAC, NICs or WFP. No new release yet.
 # RoutePilot 1.0.38
 
 Base 750a85b, feature/routepilot-1038. Updated desktop branding and routing header, logon path handling, dashboard TLS, credential form and rule tabs. Chromium fixtures passed at six widths. First Windows build, layout and loopback tests passed. Added Windows runner probes for real task registration without execution, IP SAN matching and rejection of incorrect current credentials. Verify extended CI and installer upgrade. No physical network changes. Verify latest release and checksum after successful publication.

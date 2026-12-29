@@ -87,6 +87,16 @@ foreach (var conflict in new[] { ("192.168.1.30", 24), ("192.168.2.30", 16), ("1
 Console.WriteLine("Static gateway subnet checks passed");
 var fixedPlan = new EthernetAddressService.LanPlan(7, IPAddress.Parse("192.168.1.160"), 24, false);
 EthernetAddressService.CheckFixedAddress(fixedPlan, fixedPlan);
+var defaultIp = IPAddress.Parse("192.168.137.1");
+var drift = EthernetAddressService.Inspect("test",7,fixedPlan.Address,false,[new(defaultIp,24)],[]);
+Check(!new EngineSettings().RecoverIcsGateway && !EthernetAddressService.CanRecover(false,fixedPlan,drift) &&
+    EthernetAddressService.CanRecover(true,fixedPlan,drift), "Gateway recovery is opt-in");
+foreach (var unsafePlan in new[] {
+    drift with { Index = 8 }, drift with { Address = defaultIp },
+    EthernetAddressService.Inspect("test",7,fixedPlan.Address,true,[new(defaultIp,24)],[]),
+    EthernetAddressService.Inspect("test",7,fixedPlan.Address,false,[new(defaultIp,24)],[defaultIp]),
+    EthernetAddressService.Inspect("test",7,fixedPlan.Address,false,[new(IPAddress.Parse("10.1.2.3"),24)],[]) })
+    Check(!EthernetAddressService.CanRecover(true,fixedPlan,unsafePlan),"Preserve manual and unrelated routes");
 var existingGateway = fixedPlan with { Address = IPAddress.Parse("192.168.1.201") };
 Check(!existingGateway.RequiresConfiguration(true), "Attach to matching ICS without rewriting the static gateway");
 Check(existingGateway.RequiresConfiguration(false), "Check gateway after fresh ICS startup");
@@ -191,6 +201,16 @@ try
         && reopened.GetDevice("daily") is { LifetimeTotalBytes: 0, QuotaExceeded: true, InternetEnabled: false },
         "Reset state and approvals survive reload");
 
+    var batch = new TrafficEngine(Path.Combine(folder.FullName,"batch.json"));
+    batch.SetDeviceQuota("first",100,true);
+    var reached = 0;
+    batch.DeviceBlockRequested += (_,_) => reached++;
+    batch.ProcessBatch([Sample("first",10,1),Sample("FIRST",9,0)],new Dictionary<string,long>{{"first",80}});
+    Check(batch.GetDevice("first")!.QuotaUsedBytes==100 && batch.SessionTotalBytes==20 && reached==1,
+        "One baseline per MAC across concurrent flows");
+    batch.ProcessBatch([Sample("first",15000,0) with { IntervalSeconds=120 }],new Dictionary<string,long>());
+    Check(batch.GetDevice("first") is { QuotaUsedBytes:15100, DownloadKbps:1 } && reached==1,
+        "Sparse baseline and long sampling interval");
     var engine = new TrafficEngine(file);
     engine.SetDeviceQuota("a", 100, true);
     Check(engine.GetDevice("a")?.InternetEnabled == false, "New device policy must default OFF");
@@ -225,6 +245,17 @@ try
 }
 finally { folder.Delete(true); }
 
+var simulated = new RateBudget();
+simulated.Configure(100000,0);
+long admitted = 0;
+for (int ms=0; ms<60000; ms++)
+{
+    if (ms % 25 == 0) simulated.Observe(ms,0);
+    for(int flow=0;flow<4;flow++)
+        if (!simulated.Observe(ms,1250)) admitted+=1250;
+}
+Check(Math.Abs(admitted-6000000)<30000,"Four flows share one bandwidth budget");
+Console.WriteLine($"Simulated 60 s at 100000 B/s over 4 flows: {admitted} bytes");
 var bucket = new RateBudget();
 bucket.Configure(100000, 0);
 Check(!bucket.Observe(0, 15000) && bucket.Blocked, "Burst budget");
@@ -313,6 +344,21 @@ Check(tracker.Observe(replyPacket, 0, "other", false) == null, "Isolate client a
 var learned = tracker.Observe(replyPacket, 0, "client", false);
 Check(learned?.Host == "api.tiktokv.com" && learned.Value.Addresses.Single().ToString() == "192.0.2.87", "Use client DNS answer");
 Check(tracker.Observe(replyPacket, 0, "client", false) == null, "No replay");
+// Out-of-order CNAME chain, with an unrelated answer in the same packet.
+byte[] chain = [..replyPacket[..^16], 3,99,100,110,192,16, 0,1,0,1,0,0,0,30,0,4,192,0,2,90,
+    192,12,0,5,0,1,0,0,0,30,0,2,192,33, 3,98,97,100,192,16,0,1,0,1,0,0,0,30,0,4,192,0,2,91];
+chain[35]=3;
+chain[25]=(byte)(chain.Length-20);
+tracker.Observe(DnsPacket(false),0,"client",true);
+Check(tracker.Observe(chain,0,"client",false)?.Addresses.Single().ToString()=="192.0.2.90","Follow only the terminal DNS alias");
+chain[28+33+20+13]=12;
+tracker.Observe(DnsPacket(false),0,"client",true);
+Check(tracker.Observe(chain,0,"client",false)==null,"Reject alias cycle");
+var ytQuery=DnsPacket(false);
+var ytAnswer=DnsPacket(true);
+foreach (var packet in new[] {ytQuery,ytAnswer}) "youtube"u8.CopyTo(packet.AsSpan(45,7));
+tracker.Observe(ytQuery,0,"client",true);
+Check(tracker.Observe(ytAnswer,0,"client",false)?.Host=="api.youtube.com","YouTube DNS correlation");
 // A custom full or scheduled rule is not necessarily a built-in app profile.
 var customQuery = DnsPacket(false);
 var customReply = DnsPacket(true);

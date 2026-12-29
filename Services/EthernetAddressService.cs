@@ -45,11 +45,16 @@ internal static class EthernetAddressService
     internal sealed record LanPlan(int Index, IPAddress Address, int Prefix, bool NeedsChange)
     {
         // A fresh ICS start can replace even an already-correct address with the Windows default.
+        internal bool OnlyWindowsDefault { get; init; }
         internal bool RequiresConfiguration(bool alreadyActive) => !alreadyActive || NeedsChange;
     }
 
     internal sealed record AddressEntry(IPAddress Address, int Prefix, bool AutomaticLinkLocal = false);
     private static readonly IPAddress WindowsGateway = IPAddress.Parse("192.168.137.1");
+
+    internal static bool CanRecover(bool enabled, LanPlan expected, LanPlan current) =>
+        enabled && current.NeedsChange && current.OnlyWindowsDefault && current.Index == expected.Index &&
+        current.Address.Equals(expected.Address) && !expected.Address.Equals(WindowsGateway) && current.Prefix == 24;
 
     internal static LanPlan Inspect(string name, int index, IPAddress requested, bool dhcp,
         IEnumerable<AddressEntry> addresses, IEnumerable<IPAddress> gateways)
@@ -69,7 +74,11 @@ internal static class EthernetAddressService
             throw new InvalidOperationException($"Check {name} in Windows. IPv4 [{ips}], default gateways [{nextHops}]. RoutePilot will not overwrite multiple addresses or routes.");
         }
         var prefix = (current ?? entries.FirstOrDefault())?.Prefix ?? 24;
-        return new(index, requested, prefix, !keep);
+        return new(index, requested, prefix, !keep)
+        {
+            OnlyWindowsDefault = !dhcp && routes.Length == 0 && entries.Length == 1 &&
+                entries[0].Address.Equals(WindowsGateway) && entries[0].Prefix == 24
+        };
     }
 
     internal static LanPlan Plan(AdapterRow source, AdapterRow target, string text)
@@ -114,7 +123,7 @@ internal static class EthernetAddressService
         }
     }
 
-    internal static async Task ConfigureAsync(AdapterRow source, AdapterRow target, LanPlan expected, Func<bool> routeStillValid)
+    internal static async Task ConfigureAsync(AdapterRow source, AdapterRow target, LanPlan expected, Func<bool> routeStillValid, bool recovery = false)
     {
         var now = await WaitForPlanAsync(() => Plan(source, target, expected.Address.ToString()), Task.Delay);
         if (!routeStillValid()) throw new InvalidOperationException("Windows sharing changed. Refresh and retry.");
@@ -125,6 +134,8 @@ internal static class EthernetAddressService
             CheckFixedAddress(expected, now);
             return;
         }
+        if (recovery && !CanRecover(true, expected, now))
+            throw new InvalidOperationException("Gateway recovery cancelled because the interface changed.");
         now = expected;
         var mask = new byte[4];
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(mask, uint.MaxValue << (32 - now.Prefix));

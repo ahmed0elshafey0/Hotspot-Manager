@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Views/**/*.cs" />
-    <PackageReference Include="SharpPcap" Version="6.3.1" />
-    <Compile Include="../Services/EthernetAddressService.cs;../Services/GitHubUpdateService.cs;../Models/AdapterRow.cs;../Engine/DeviceCalendarUsage.cs;../Engine/TrafficEngine.cs;../Engine/DeviceTrafficSnapshot.cs;../Engine/TrafficSample.cs;../Engine/LocalDnsFilter.cs;../Engine/NativeClassifier.cs;../Engine/EngineSettings.cs;../Engine/SitePolicy.cs;../Engine/TikTokHello.cs;../Engine/AppDnsTracker.cs;../Engine/NetworkPolicy.cs;../Engine/L2HotspotTrafficMonitor.cs" />
+    <ProjectReference Include="../Engine/RoutePilot.Core.csproj" />
+    <Compile Include="../Services/EthernetAddressService.cs;../Services/GitHubUpdateService.cs;../Models/AdapterRow.cs" />
   </ItemGroup>
 </Project>

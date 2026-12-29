@@ -5,6 +5,7 @@ namespace HotspotManager;
 
 public partial class App : System.Windows.Application
 {
+    private Engine.EngineLease? _engineLease;
     private SingleInstanceCoordinator? _instance;
     private HotspotManager.MainWindow? _readyWindow;
 
@@ -36,6 +37,14 @@ public partial class App : System.Windows.Application
                 }
             }
 
+            _engineLease = Engine.EngineLease.TryAcquire();
+            if (_engineLease == null)
+            {
+                System.Windows.MessageBox.Show("RoutePilot is already managing this computer in another session.\nمحرك الشبكة يعمل بالفعل في جلسة أخرى.",
+                    "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
             _instance.StartListening(() => Dispatcher.BeginInvoke(new Action(() =>
             {
                 // Requests arriving while the first window is initializing need no extra action.
@@ -62,6 +71,7 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         _readyWindow = null;
+        _engineLease?.Dispose();
         _instance?.Dispose();
         _instance = null;
         base.OnExit(e);

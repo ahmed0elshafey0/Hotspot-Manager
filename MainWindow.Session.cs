@@ -87,6 +87,24 @@ public partial class MainWindow
         }
     }
 
+    private async Task RecoverGatewayAsync(AdapterRow source, AdapterRow target, EthernetAddressService.LanPlan plan)
+    {
+        await ShowRouteStartingAsync();
+        try
+        {
+            bool Valid() => !_exiting && _engineSettings.RecoverIcsGateway && _ethernetSharingActive &&
+                _fixedIcsPlan == plan && _trafficMonitor?.IsRunning == true && _icsSharingService.IsPairEnabled(source, target);
+            await EthernetAddressService.ConfigureAsync(source, target, plan, Valid, recovery: true);
+            CheckFixedIcs(source, target, plan);
+            RoutingStatusText.Message = T("Restored Ethernet gateway ", "تمت استعادة بوابة إيثرنت ") + plan.Address;
+        }
+        catch (Exception error)
+        {
+            if (!_exiting && _ethernetSharingActive) await StopEthernetSharingInternalAsync(error.Message);
+            RoutingStatusText.Message = T("Gateway recovery failed. ", "تعذرت استعادة البوابة. ") + error.Message;
+        }
+    }
+
     private async void StartupSetting_Click(object sender, RoutedEventArgs e)
     {
         if (sender == StartOnLogonToggle)
@@ -104,6 +122,7 @@ public partial class MainWindow
         }
         if (sender == StartOnLogonToggle) _engineSettings.StartOnLogon = StartOnLogonToggle.IsChecked == true;
         _engineSettings.StartInTray = StartInTrayToggle.IsChecked == true;
+        _engineSettings.RecoverIcsGateway = RecoverGatewayToggle.IsChecked == true;
         _engineSettings.RestoreRouting = RestoreRoutingToggle.IsChecked == true;
         _engineSettings.CloseToTray = CloseToTrayToggle.IsChecked == true;
         SaveEngineSettings();

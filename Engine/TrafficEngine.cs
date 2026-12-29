@@ -177,11 +177,16 @@ public sealed class TrafficEngine
 
     internal void ProcessBatch(IReadOnlyList<TrafficSample> samples, IReadOnlyDictionary<string, long>? quotaUsage)
     {
+        // A baseline represents usage before this batch, once per device, even
+        // when several flows or a mixture of IPv4 and IPv6 report the same MAC.
+        var initialized = quotaUsage != null && samples.Count > 1
+            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
         bool changed = false;
         foreach (var sample in samples)
         {
             if (string.IsNullOrWhiteSpace(sample.DeviceKey)) continue;
-            long? baseline = quotaUsage is null ? null : quotaUsage.GetValueOrDefault(sample.DeviceKey);
+            long? baseline = quotaUsage != null && (initialized?.Add(sample.DeviceKey) ?? true)
+                && quotaUsage.TryGetValue(sample.DeviceKey, out var used) ? used : null;
             ApplySample(sample, baseline);
             changed |= sample.BytesReceived > 0 || sample.BytesSent > 0;
         }
@@ -215,7 +220,7 @@ public sealed class TrafficEngine
             device.QuotaUsageInitialized = true;
             _sessionTotalBytes = SaturatingAdd(_sessionTotalBytes, SaturatingAdd(received, sent));
             _lifetimeTotalBytes = SaturatingAdd(_lifetimeTotalBytes, SaturatingAdd(received, sent));
-            var seconds = Math.Clamp(sample.IntervalSeconds, 0.1, 60.0);
+            var seconds = double.IsFinite(sample.IntervalSeconds) ? Math.Max(sample.IntervalSeconds, 0.1) : 2.0;
             device.DownloadKbps = received * 8.0 / seconds / 1000.0;
             device.UploadKbps = sent * 8.0 / seconds / 1000.0;
             deviceQuotaReachedNow = !wasDeviceQuotaExceeded && device.QuotaExceeded;

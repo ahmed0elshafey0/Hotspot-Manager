@@ -67,7 +67,8 @@ public partial class MainWindow : Window
     private EngineSettings _engineSettings = new();
     private QuotaState _quotaState = new();
     private List<HotspotClientAddresses> _lastDiscoveredClients = new();
-    private DateTime _lastMeterSampleUtc = DateTime.UtcNow;
+    private long _lastMeterTick = Stopwatch.GetTimestamp();
+    private long _nextGatewayRecovery;
     private bool _quotaStopRequested;
     private readonly List<(Window Toast, NotificationKind Kind)> _activeNotifications = new();
     private readonly Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> _reportUsageBuffer = new();
@@ -232,6 +233,7 @@ public partial class MainWindow : Window
         NdpiToggle.IsChecked = _engineSettings.UseNdpi;
         StartOnLogonToggle.IsChecked = _engineSettings.StartOnLogon;
         StartInTrayToggle.IsChecked = _engineSettings.StartInTray;
+        RecoverGatewayToggle.IsChecked = _engineSettings.RecoverIcsGateway;
         RestoreRoutingToggle.IsChecked = _engineSettings.RestoreRouting;
         CloseToTrayToggle.IsChecked = _engineSettings.CloseToTray;
         KeepDays.Text = _engineSettings.RetentionDays.ToString();
@@ -1134,7 +1136,7 @@ public partial class MainWindow : Window
                 RoutingStatusText.Message = $"Wi-Fi Direct • {_trafficMonitor.Status}";
                 WifiDhcpStatus.Visibility = Visibility.Visible;
                 _ = RefreshWebsiteBlockRulesAsync();
-                _lastMeterSampleUtc = DateTime.UtcNow;
+                _lastMeterTick = Stopwatch.GetTimestamp();
                 TrafficEngineStatusText.Message = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             }
@@ -1710,6 +1712,7 @@ public partial class MainWindow : Window
             if (attach && plan is { NeedsChange: false }) CheckFixedIcs(source, target, plan);
             var result = _icsSharingService.Start(source, target, attach);
             _fixedIcsPlan = plan;
+            _nextGatewayRecovery = 0;
             _icsSourceAdapterId = source.Id;
             _icsTargetAdapterId = target.Id;
             _ethernetSharingActive = true;
@@ -1753,7 +1756,7 @@ public partial class MainWindow : Window
                 if (plan != null) CheckFixedIcs(source, target, plan!);
                 RefreshAdapters();
                 _ = RefreshWebsiteBlockRulesAsync();
-                _lastMeterSampleUtc = DateTime.UtcNow;
+                _lastMeterTick = Stopwatch.GetTimestamp();
                 TrafficEngineStatusText.Message = _trafficMonitor.Status;
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
                 HotspotStatusText.Message = "Ethernet Sharing: ON";
@@ -3171,7 +3174,14 @@ public partial class MainWindow : Window
                 var source = FindAdapterById(_icsSourceAdapterId);
                 var target = FindAdapterById(_icsTargetAdapterId);
                 if (source == null || target == null) throw new InvalidOperationException("Reconnect both Ethernet sharing adapters.");
-                EthernetAddressService.CheckFixedAddress(plan, EthernetAddressService.Plan(source, target, plan.Address.ToString()));
+                var current = EthernetAddressService.Plan(source, target, plan.Address.ToString());
+                if (Environment.TickCount64 >= _nextGatewayRecovery &&
+                    EthernetAddressService.CanRecover(_engineSettings.RecoverIcsGateway, plan, current))
+                {
+                    _nextGatewayRecovery = Environment.TickCount64 + 60000;
+                    _ = RunRouteChangeAsync(() => RecoverGatewayAsync(source, target, plan));
+                }
+                else EthernetAddressService.CheckFixedAddress(plan, current);
             }
             catch (Exception ex)
             {
@@ -3250,8 +3260,9 @@ public partial class MainWindow : Window
         var monitor = _trafficMonitor;
         if (monitor == null) return;
         var now = DateTime.UtcNow;
-        var elapsed = Math.Max(0.1, (now - _lastMeterSampleUtc).TotalSeconds);
-        _lastMeterSampleUtc = now;
+        var tick = Stopwatch.GetTimestamp();
+        var elapsed = Math.Max(0.1, Stopwatch.GetElapsedTime(_lastMeterTick, tick).TotalSeconds);
+        _lastMeterTick = tick;
         long receivedAndSent = 0;
         var sampleNow = DateTime.Now;
         _quotaState.Calendar.Advance(sampleNow);

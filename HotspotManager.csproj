@@ -30,7 +30,8 @@
     <None Update="Assets\mobile-hotspot.svg" />
     <None Update="Assets\mobile-hotspot-original.svg" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
-    <PackageReference Include="SharpPcap" Version="6.3.1" />
+    <Compile Remove="Engine/**/*.cs" />
+    <ProjectReference Include="Engine/RoutePilot.Core.csproj" />
   </ItemGroup>
 
 </Project>

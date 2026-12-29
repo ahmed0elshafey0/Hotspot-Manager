@@ -45,7 +45,7 @@ internal sealed class AppDnsTracker
         var host = Name(data, ref pos);
         if (host == null || pos + 4 > data.Length || U16(data, pos + 2) != 1 ||
             !(scoped?.Invoke(host) == true || (family && FamilyDomains.Current.Matches(host)) || NetworkPolicy.MatchesAppHost("instagram.com", host) || NetworkPolicy.MatchesAppHost("tiktok.com", host) || NetworkPolicy.MatchesAppHost("facebook.com", host) ||
-              NetworkPolicy.MatchesAppHost("linkedin.com", host))) return null;
+              NetworkPolicy.MatchesAppHost("linkedin.com", host) || NetworkPolicy.MatchesAppHost("youtube.com", host))) return null;
         int type = U16(data, pos);
         if (type != 1 && type != 28) return null;
         pos += 4;
@@ -66,8 +66,9 @@ internal sealed class AppDnsTracker
             }
             if (!_pending.Remove(key, out var expires) || expires < now) return null;
         }
-        var accepted = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { host };
-        var result = new HashSet<IPAddress>();
+        // DNS does not require the CNAME to precede its target in the answer.
+        var aliases = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        var records = new List<(string Owner, IPAddress Address)>();
         int count = U16(data, 6);
         if (count > 64) return null;
         for (int i = 0; i < count; i++)
@@ -77,24 +78,34 @@ internal sealed class AppDnsTracker
             int rr = U16(data, pos), cls = U16(data, pos + 2), bytes = U16(data, pos + 8);
             pos += 10;
             if (pos + bytes > data.Length) return null;
-            if (cls == 1 && accepted.Contains(owner))
+            if (cls == 1)
             {
                 if (rr == 5)
                 {
                     int alias = pos;
                     var name = Name(data, ref alias);
                     if (name == null || alias != pos + bytes) return null;
-                    accepted.Add(name);
+                    if (aliases.TryGetValue(owner, out var prior) &&
+                        !StringComparer.OrdinalIgnoreCase.Equals(prior,name)) return null;
+                    aliases[owner] = name;
                 }
                 else if (rr == type && bytes == (type == 1 ? 4 : 16))
                 {
                     var address = new IPAddress(data.Slice(pos, bytes));
-                    if (PublicDestination(address)) result.Add(address);
+                    if (PublicDestination(address)) records.Add((owner,address));
                 }
             }
             pos += bytes;
         }
-        return result.Count == 0 ? null : (host, result.ToArray(), key.Client);
+        var target = host;
+        for (int depth = 0; aliases.TryGetValue(target, out var next); depth++)
+        {
+            if (depth >= 16) return null;
+            target = next;
+        }
+        var result = records.Where(r => StringComparer.OrdinalIgnoreCase.Equals(target,r.Owner))
+            .Select(r => r.Address).Distinct().ToArray();
+        return result.Length == 0 ? null : (host, result, key.Client);
     }
 
     internal static bool PublicDestination(IPAddress ip)

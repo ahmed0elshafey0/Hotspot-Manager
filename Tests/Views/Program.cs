@@ -139,6 +139,11 @@ internal static class ViewChecks
             return;
         }
         CheckSingleInstance();
+        var leaseKey = "RoutePilot.Test." + Guid.NewGuid().ToString("N");
+        using (var first = EngineLease.TryAcquire(leaseKey) ?? throw new Exception("Missing engine lease"))
+            if (EngineLease.TryAcquire(leaseKey)!=null) throw new Exception("Duplicate engine allowed");
+        using (var next = EngineLease.TryAcquire(leaseKey) ?? throw new Exception("Engine restart refused")) { }
+        Console.WriteLine("Machine-wide engine lease and restart passed");
         var portable=StartupTask.Resolve(Environment.ProcessPath!);
         if (portable.RunLevel!=0 || !portable.Arguments.Contains("-Verb RunAs"))
             throw new Exception("Custom path must request UAC");
