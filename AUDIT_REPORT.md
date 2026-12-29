@@ -11,3 +11,11 @@ Keep ICS and firewall changes confined to controlled Windows tests. Confirm real
 ## Deletion ordering
 
 Device and bulk deletion previously removed SQLite data before persisting access revocation. A blocked access-file write could leave a missing record with old permission. TrafficEngine now saves revocation before calling SQLite and restores the prior list when the SQLite transaction fails. Injected storage and transaction failures passed in TrafficChecks. A power interruption between separate files still needs testing. This does not make the files and SQLite a single atomic transaction.
+
+## Web access in 1.0.57
+
+The dashboard now requires a locally chosen first password. A saved factory password leaves the listener offline until an administrator replaces it. Other saved custom credentials remain usable. A live-session check runs again on the desktop dispatcher before the requested device action or client query.
+
+The admin session editor and local settings use SessionOptions. Idle timeout defaults to 10 minutes. Saving through the dashboard requires the current password. Unsaved local policy edits prevent a remote overwrite. Successful changes end all sessions. Check real browser restart and unattended cookie expiration next.
+
+The dashboard now shows previous approvals for manual review and distinguishes group allowances from individual quotas. Polling can lag a desktop action. Verify full event propagation with two independent clients before marking parity complete.

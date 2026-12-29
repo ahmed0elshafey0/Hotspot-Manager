@@ -7,6 +7,10 @@
 - New web passwords require 8–128 characters. If you previously used the factory password, set a new one locally in About → Web dashboard and enable web again. Existing custom passwords still work.
 - Queued dashboard commands recheck session validity when they reach the desktop.
 - Review previously allowed devices on the web without automatically enabling them. Access controls refresh with device data. Overview shows vivid quota bars and labels shared allowances when there is no individual limit.
+- يستطيع المسؤول تغيير مهلة الخمول وعمر الجلسة وخيارات التذكر والتجديد من الويب بعد تأكيد كلمة المرور. يتطلب الحفظ تسجيل الدخول مجددًا.
+- يحفظ التطبيق إلغاء السماح قبل حذف الجهاز ويوقف الحذف عند فشل الحفظ.
+- Administrators can confirm their password to change session limits and renewal settings from the dashboard. Saving signs everyone out.
+- Device removal now saves access revocation before deleting history and stops if saving fails.
 
 
 ## 1.0.56

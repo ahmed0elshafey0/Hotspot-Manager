@@ -1,0 +1,19 @@
+# 1.0.57 validation
+
+The baseline release v1.0.56 was published and its installer digest matched the release checksum. The following checks target the access and session changes.
+
+| Check | Result | Scope |
+|---|---|---|
+| Portable TrafficChecks | Passed | Includes access-file write failure and failed deletion transaction. Platform-specific warnings on Linux. |
+| Release build of Tests/Views | Passed | .NET 8 cross-build, zero warnings or errors. |
+| Dashboard script syntax | Passed | Node syntax check only. |
+| [Windows on 72bba45](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52617907167) | Passed | First password and dispatch changes. |
+| [Windows on 43a6d6e](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52619360155) | Passed | Traffic checks, application, WPF, browser widths 320, 360, 390, 768, 1366 and 1920, HTTPS session policy, invalidation, access roles, dispatch expiry, packaging and upgrade. |
+
+## Still needed
+
+1. In a test installation, upgrade with an old default and separately with a custom login. Confirm local password replacement and retained custom login.
+2. Use two independent clients. Change the policy while a desktop draft exists, verify conflict handling, then save with no pending draft. Confirm sign-out everywhere and compare the saved values on restart.
+3. Confirm remembered sessions, browser reopen, explicit logout, real idle times and administrator access on physical mobile and desktop browsers.
+4. Exercise controlled power loss between database and file updates in a disposable environment. No real customer network, traffic or data was used.
+5. Verify release workflows and compare the installer digest against SHA256SUMS.txt on the main commit.

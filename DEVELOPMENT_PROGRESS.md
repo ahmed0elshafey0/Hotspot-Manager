@@ -1,6 +1,15 @@
-# Audit after 1.0.56
+# RoutePilot 1.0.57
 
-See [checkpoint](SESSION_STATE.md), [audit](AUDIT_REPORT.md) and [backlog](TASK_BACKLOG.md). First pass covers dashboard access and authorization. Baseline release and both Windows workflows passed.
+Starting point bb05f75. See [checkpoint](SESSION_STATE.md), [test evidence](TEST_REPORT.md), [audit](AUDIT_REPORT.md), [web matrix](WEB_FEATURE_PARITY.md) and [backlog](TASK_BACKLOG.md).
+
+| Commit | Work and changed areas |
+|---|---|
+| 72bba45 | First password and session checks in MainWindow.Web, LanDashboard, DashboardAccounts, localization, Web/dashboard.html and WebChecks |
+| 3c1e564 | Review filter, quota display and switch refresh in MainWindow, DatabaseService, Web/dashboard.html and BrowserChecks. Version metadata, scripts and release notes |
+| 13e8ecd | Device deletion safeguards in Engine/TrafficEngine.cs and failure injection in Tests/Program.cs |
+| 43a6d6e | Admin session policy, desktop persistence and web form in MainWindow.Web.cs, LanDashboard.cs, dashboard.html, WebChecks and BrowserChecks |
+
+6 of 21 current work items complete (28.6%). This counts backlog items, not time or product completeness. 77 desktop operations identified. Web status is 47 partial, 28 missing and 2 local limitations. No operation yet meets every end-to-end verification criterion. 60 untested and 17 partially tested across these rows. No confirmed broken row in this inventory. The first pass is incomplete.
 
 # RoutePilot 1.0.56 · main
 
