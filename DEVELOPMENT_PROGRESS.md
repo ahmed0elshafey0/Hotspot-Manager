@@ -1,3 +1,7 @@
+# RoutePilot 1.0.56 · main
+
+Access decisions live in engine-traffic-state.json.access.json alongside the traffic file. An empty allowlist is valid. Discovery does not write approvals. Desktop and web decisions log the same events. Historical decisions are for manual review only. See [release notes](ReleaseNotes/1.0.56.md).
+
 # RoutePilot 1.0.55 · fix/ics-notification
 
 Base 9c592f4 (1.0.54). Handle EVENT_E_ALL_SUBSCRIBERS_FAILED on ICS writes with readback, bounded retry and verified shutdown. Offer guarded desktop repair after repeat failure. Synthetic checks cover delayed changes, failure before and after commit, conflicts, rollback and repair guards. No live ICS or service changes in testing. See ReleaseNotes/1.0.55.md.

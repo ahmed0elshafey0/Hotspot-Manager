@@ -292,7 +292,7 @@ public partial class MainWindow
             case "access":
                 var client = Client();
                 if (c.Enabled && client.QuotaExceeded) throw new InvalidOperationException();
-                _trafficEngine.SetDeviceInternetEnabled(client.MacAddress,c.Enabled);
+                SaveDeviceAccess(client.MacAddress,c.Enabled);
                 RefreshClients();
                 break;
             case "limits":

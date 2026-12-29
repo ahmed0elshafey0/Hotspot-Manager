@@ -53,6 +53,8 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public bool QuotaExceeded { get => _quotaExceeded; set => Set(ref _quotaExceeded, value); }
     private string _quotaText = "Not set";
     public string QuotaText { get => _quotaText; set => Set(ref _quotaText, value); }
+    private bool _usesGroupQuota;
+    public bool UsesGroupQuota { get => _usesGroupQuota; set => Set(ref _usesGroupQuota, value); }
     private int? _quotaPercent;
     public int? QuotaPercent
     {
@@ -133,6 +135,7 @@ public sealed class DeviceRow : INotifyPropertyChanged
         CanControlInternet = source.CanControlInternet;
         QuotaExceeded = source.QuotaExceeded;
         QuotaText = source.QuotaText;
+        UsesGroupQuota = source.UsesGroupQuota;
         QuotaPercent = source.QuotaPercent;
         DownloadLimitMbps = source.DownloadLimitMbps;
         UploadLimitMbps = source.UploadLimitMbps;

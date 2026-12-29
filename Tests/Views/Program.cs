@@ -578,8 +578,8 @@ internal static class ViewChecks
                     bar.Value != (percent ?? 0)) throw new Exception("Quota meter value " + percent);
                 if (percent == null) continue;
                 var indicator = (FrameworkElement)bar.Template.FindName("PART_Indicator", bar);
-                if (Math.Abs(indicator.ActualWidth - bar.ActualWidth * percent.Value / 100) > 1 ||
-                    ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFAE445A" : percent >= 50 ? "#FFFA932C" : "#FF49765D"))
+                if (indicator.Opacity != 1 || Math.Abs(indicator.ActualWidth - bar.ActualWidth * percent.Value / 100) > 1 ||
+                    ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFFF354F" : percent >= 50 ? "#FFFF9800" : "#FF00C86B"))
                     throw new Exception("Quota meter fill " + percent);
             }
         }
@@ -776,8 +776,18 @@ internal static class ViewChecks
         var addTool = (InlineTool)window.FindName("AddDeviceTool");
         var searchTool = (InlineTool)window.FindName("GroupSearchTool");
         var groupSearch = (TextBox)window.FindName("GroupSearch");
-        if (picker.Visibility != Visibility.Collapsed || groupSearch.Visibility != Visibility.Collapsed)
-            throw new Exception("Device tools should start closed");
+        if (picker.Visibility != Visibility.Collapsed || groupSearch.Visibility != Visibility.Visible || searchTool.IsChecked != true)
+            throw new Exception("Only search should be open by default");
+        var homeSearch=(InlineTool)window.FindName("HomeTool");
+        if (homeSearch.IsChecked!=true) throw new Exception("Overview search not open");
+        homeSearch.SetOpen(false);
+        if (((TextBox)window.FindName("HomeDeviceSearch")).Visibility!=Visibility.Collapsed) throw new Exception("Overview search not collapsible");
+        var sharedRow=new DeviceRow();
+        var pool=new DeviceGroup(Guid.NewGuid(),"Shared",[],null,true,200,1,Used:120);
+        MainWindow.SetOverviewQuota(sharedRow,null,pool);
+        if (!sharedRow.UsesGroupQuota || sharedRow.QuotaPercent!=60) throw new Exception("Shared overview quota");
+        MainWindow.SetOverviewQuota(sharedRow,30,pool);
+        if (sharedRow.UsesGroupQuota || sharedRow.QuotaPercent!=30) throw new Exception("Device quota priority");
         searchTool.SetOpen(true, false);
         groupSearch.Text = "no-such-device";
         if (groupSearch.Visibility != Visibility.Visible || picker.Visibility != Visibility.Collapsed)

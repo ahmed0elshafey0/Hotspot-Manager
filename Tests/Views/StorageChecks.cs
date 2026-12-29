@@ -36,6 +36,11 @@ internal static class StorageChecks
             db.Initialize();
             if (folder.GetFiles("*.bak").Length!=1 || db.GetDevices().Single().UserAlias!="Legacy")
                 throw new Exception("Migration failed to preserve data or snapshot exactly once");
+            db.RecordEvent(mac, "INTERNET_ALLOWED", "approved");
+            db.RecordEvent(mac, "CONNECTED", "activity");
+            if (!db.LastAllowedDevices().Contains(mac)) throw new Exception("Missing access history");
+            db.RecordEvent(mac.ToLowerInvariant(), "INTERNET_BLOCKED", "disabled");
+            if (db.LastAllowedDevices().Contains(mac)) throw new Exception("Stale approval after block");
             var queueResults = new List<int>();
             var queue = new DispatcherBuffer<int>(System.Windows.Threading.Dispatcher.CurrentDispatcher, 65,
                 batch => { if (batch.Count > 32) throw new Exception("Oversize batch"); queueResults.AddRange(batch); },

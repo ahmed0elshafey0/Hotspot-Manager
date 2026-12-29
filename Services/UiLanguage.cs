@@ -122,6 +122,8 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["RPPort"] = ("Port", "المنفذ"),
         ["RPWebTab"] = ("Web dashboard", "لوحة الويب"),
         ["RPPrivacy"] = ("Privacy & credits", "الخصوصية والمكوّنات"),
+        ["GroupQuotaLabel"] = ("Group", "مجموعة"),
+        ["ReviewAccess"] = ("Previously allowed · now OFF", "مسموح سابقًا · مغلق الآن"),
         ["RPQuotaUsed"] = ("Quota used", "استهلاك الحصة"),
         ["RPFind"] = ("Find a device", "بحث عن جهاز"),
         ["RPDiagnostics"] = ("Filter details", "تفاصيل الفلاتر"),

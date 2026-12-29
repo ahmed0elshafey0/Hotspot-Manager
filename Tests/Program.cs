@@ -234,6 +234,35 @@ try
     damaged.ClearDevices();
     Check(File.ReadAllText(Directory.GetFiles(folder.FullName,"*.invalid").Single()) == invalid,
         "Corrupt state preserved before saving defaults");
+    var accessPath = Path.Combine(folder.FullName, "access-test.json");
+    File.WriteAllText(accessPath, """{"Devices":{"phone":{"InternetEnabled":true},"tablet":{"InternetEnabled":false}}}""");
+    var migratedAccess = new TrafficEngine(accessPath);
+    Check(migratedAccess.GetDevice("phone")?.InternetEnabled == true, "Keep existing permission on upgrade");
+    File.Delete(accessPath);
+    var noTraffic = new TrafficEngine(accessPath);
+    Check(noTraffic.EnsureDevice("PHONE").InternetEnabled && !noTraffic.EnsureDevice("tablet").InternetEnabled &&
+        !noTraffic.EnsureDevice("new").InternetEnabled, "Recover approvals separately and block unknown devices");
+    noTraffic.SetDeviceInternetEnabled("phone", false);
+    noTraffic.SetDeviceInternetEnabled("tablet", true);
+    File.WriteAllText(accessPath, invalid);
+    var brokenTraffic = new TrafficEngine(accessPath);
+    Check(brokenTraffic.LoadFailed && !brokenTraffic.EnsureDevice("phone").InternetEnabled &&
+        brokenTraffic.EnsureDevice("tablet").InternetEnabled && !brokenTraffic.EnsureDevice("first").InternetEnabled,
+        "Corrupted counters cannot grant or revoke saved permissions");
+    brokenTraffic.RemoveDevice("tablet");
+    File.Delete(accessPath);
+    var afterRemoval = new TrafficEngine(accessPath);
+    Check(!afterRemoval.EnsureDevice("tablet").InternetEnabled, "Removal revokes independent approval");
+    afterRemoval.SetDeviceInternetEnabled("again", true);
+    afterRemoval.ClearDevices();
+    File.Delete(accessPath);
+    Check(!new TrafficEngine(accessPath).EnsureDevice("again").InternetEnabled, "Clear revokes independent approvals");
+    var blockedWrite = new TrafficEngine(accessPath);
+    Directory.CreateDirectory(accessPath + ".access.json.tmp");
+    try { blockedWrite.SetDeviceInternetEnabled("unwritten",true); throw new Exception("Access storage failure ignored"); }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { }
+    Check(!blockedWrite.EnsureDevice("unwritten").InternetEnabled, "Failed save must roll back an approval");
+
     var file = Path.Combine(folder.FullName, "state.json");
     var usage = new DeviceCalendarUsage();
     var day = new DateTime(2026, 12, 27);

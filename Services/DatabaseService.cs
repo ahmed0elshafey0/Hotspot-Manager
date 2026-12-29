@@ -501,6 +501,23 @@ public sealed class DatabaseService
         if (command.ExecuteNonQuery()!=1) throw new InvalidOperationException("Rule not found");
     }
 
+    // Review only. Never infer permission from traffic, connection or quota records.
+    internal HashSet<string> LastAllowedDevices()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT DeviceMac FROM AppEvents WHERE EventType='INTERNET_ALLOWED' AND Id IN (
+                SELECT MAX(Id) FROM AppEvents WHERE DeviceMac IS NOT NULL
+                AND EventType IN ('INTERNET_ALLOWED','INTERNET_BLOCKED') GROUP BY UPPER(DeviceMac)
+            )
+            """;
+        using var reader = command.ExecuteReader();
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read()) result.Add(reader.GetString(0));
+        return result;
+    }
+
     public void RecordEvent(string? mac, string eventType, string details)
     {
         using var connection = Open();

@@ -23,6 +23,8 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     {
         _read=read;_devices=devices;_write=write;
         InitializeComponent();
+        FindGroups.SetOpen(true, false);
+        FindMemberTool.SetOpen(true, false);
         DevicePickerBehavior.Attach(MemberSearch);
         Members.Loaded+=(_,_)=>{
             foreach(var column in Members.Columns.OfType<DataGridTextColumn>())

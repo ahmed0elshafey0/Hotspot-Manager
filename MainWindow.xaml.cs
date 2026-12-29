@@ -162,6 +162,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        HomeTool.SetOpen(true, false);
+        DevicesTool.SetOpen(true, false);
+        SitesTool.SetOpen(true, false);
+        GroupSearchTool.SetOpen(true, false);
+        ScheduleTool.SetOpen(true, false);
         _visits = new(Dispatcher, 2048, SaveVisits, ex => ManagementStatusText.Message = "DNS history: " + ex.Message);
         _answers = new(Dispatcher, 512, ApplyAnswers, ex => WebsiteBlockStatusText.Message = "DNS: " + ex.Message);
         DevicePickerBehavior.Attach(DevicePicker);
@@ -253,6 +258,9 @@ public partial class MainWindow : Window
         CloseToTrayToggle.IsChecked = _engineSettings.CloseToTray;
         KeepDays.Text = _engineSettings.RetentionDays.ToString();
         Loaded += async (_, _) => await ApplyRetentionAsync(_engineSettings.RetentionDays);
+        if (_trafficEngine.AccessSaveFailed)
+            Loaded += (_, _) => ManagementStatusText.Message = T("Could not back up device access. Check write permissions.",
+                "تعذر حفظ نسخة من صلاحيات الأجهزة. راجع أذونات الكتابة.");
         if (_settingsFile.LoadFailed || _quotaFile.LoadFailed || _trafficEngine.LoadFailed)
         {
             _engineSettings.ResumeSharing = false;
@@ -1464,7 +1472,11 @@ public partial class MainWindow : Window
             _previousOnlineMacs.Clear();
             foreach (var mac in currentMacs) _previousOnlineMacs.Add(mac);
             _hasCompletedInitialDeviceScan = true;
-            foreach (var row in connectedRows) UpdateMonthlyRow(row);
+            foreach (var row in connectedRows)
+            {
+                UpdateMonthlyRow(row);
+                SetOverviewQuota(row, row.QuotaPercent, _quotaState.Policies.For(row.MacAddress));
+            }
             ReconcileRows(_devices, connectedRows);
             DeviceCountText.Message = $"{_devices.Count} devices";
             UpdateHomeDashboard();
@@ -2159,9 +2171,17 @@ public partial class MainWindow : Window
     private void DeviceSearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
         _allDevicesView?.Refresh();
 
+    private HashSet<string> _previouslyAllowed = new(StringComparer.OrdinalIgnoreCase);
+
     private void DeviceFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ComboBox && _allDevicesView != null) _allDevicesView.Refresh();
+        if (sender is not ComboBox combo || _allDevicesView == null) return;
+        if (combo.SelectedItem is ComboBoxItem { Tag: "Review access" } && _databaseReady)
+        {
+            try { _previouslyAllowed = _database.LastAllowedDevices(); }
+            catch (Exception ex) { _previouslyAllowed.Clear(); ManagementStatusText.Message = ex.Message; }
+        }
+        _allDevicesView.Refresh();
     }
 
     internal static ListCollectionView CreateDeviceView(ObservableCollection<DeviceRow> rows, Predicate<object>? filter = null)
@@ -2194,6 +2214,18 @@ public partial class MainWindow : Window
         foreach (var row in stale.Values) rows.Remove(row);
     }
 
+    internal static void SetOverviewQuota(DeviceRow row, int? individual, DeviceGroup? group)
+    {
+        if (individual == null && group is { Shared: true, AvailableBytes: > 0 })
+        {
+            row.UsesGroupQuota = true;
+            row.QuotaPercent = (int)(100m * Math.Clamp(group.Used, 0, group.AvailableBytes) / group.AvailableBytes);
+            return;
+        }
+        row.UsesGroupQuota = false;
+        row.QuotaPercent = individual;
+    }
+
     private void UpdateMonthlyRow(DeviceRow row)
     {
         row.MonthlyBytes = _quotaState.Calendar.Monthly.GetValueOrDefault(row.MacAddress);
@@ -2211,6 +2243,8 @@ public partial class MainWindow : Window
         {
             "Connected" => device.IsOnline,
             "Not connected" => !device.IsOnline,
+            "Review access" => !device.InternetEnabled && _previouslyAllowed.Contains(device.MacAddress)
+                && _trafficEngine.GetDevice(device.MacAddress)?.InternetEnabled == false,
             "Internet ON" => device.InternetEnabled,
             "Internet OFF" => !device.InternetEnabled,
             "Quota exceeded" => device.QuotaExceeded,
@@ -2641,12 +2675,7 @@ public partial class MainWindow : Window
 
     private DeviceTrafficSnapshot EnsureDeviceSnapshot(string mac)
     {
-        var snapshot = _trafficEngine.GetDevice(mac);
-        if (snapshot == null)
-        {
-            _trafficEngine.SetDeviceInternetEnabled(mac, false);
-            snapshot = _trafficEngine.GetDevice(mac)!;
-        }
+        var snapshot = _trafficEngine.EnsureDevice(mac);
 
         if (_quotaState.DeviceQuotas.TryGetValue(mac, out var legacyValue))
         {
@@ -3056,6 +3085,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private void SaveDeviceAccess(string mac, bool enabled)
+    {
+        _trafficEngine.SetDeviceInternetEnabled(mac, enabled);
+        if (!_databaseReady) return;
+        try
+        {
+            _database.RecordEvent(mac, enabled ? "INTERNET_ALLOWED" : "INTERNET_BLOCKED",
+                enabled ? "Internet access enabled by user." : "Internet access blocked by user.");
+        }
+        catch (Exception ex) { Trace.TraceError(ex.Message); }
+    }
+
     private void ToggleDeviceInternet_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleButton toggle || toggle.DataContext is not DeviceRow device) return;
@@ -3071,8 +3112,15 @@ public partial class MainWindow : Window
             return;
         }
         var enabled = toggle.IsChecked == true;
-        if (_databaseReady) _database.RecordEvent(device.MacAddress, enabled ? "INTERNET_ALLOWED" : "INTERNET_BLOCKED", enabled ? "Internet access enabled by user." : "Internet access blocked by user.");
-        _trafficEngine.SetDeviceInternetEnabled(device.MacAddress, enabled);
+        try { SaveDeviceAccess(device.MacAddress, enabled); }
+        catch (Exception ex)
+        {
+            UpdateDeviceRowsFromEngine();
+            toggle.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateTarget();
+            ThemedMessageDialog.Show(T("Access was not changed. ", "لم تتغير الصلاحية. ") + ex.Message,
+                "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
         SyncMonitorClientsAndPolicies();
         device.InternetEnabled = enabled;
         var toggleStatus = _trafficMonitor?.EnforcementError is string failure
@@ -3622,8 +3670,10 @@ public partial class MainWindow : Window
                 row.SpeedHistory.Add(snapshot.DownloadKbps + snapshot.UploadKbps);
                 while (row.SpeedHistory.Count > 30) row.SpeedHistory.RemoveAt(0);
             }
-            row.QuotaPercent = snapshot.QuotaPercent;
-            row.QuotaText = _devices.Contains(row) ? FormatQuota(snapshot) : FormatQuotaForDevice(snapshot, row.MacAddress);
+            var overview = _devices.Contains(row);
+            if (overview) SetOverviewQuota(row, snapshot.QuotaPercent, _quotaState.Policies.For(row.MacAddress));
+            else row.QuotaPercent = snapshot.QuotaPercent;
+            row.QuotaText = overview ? FormatQuota(snapshot) : FormatQuotaForDevice(snapshot, row.MacAddress);
             row.DownloadLimitMbps = snapshot.DownloadLimitMbps;
             row.UploadLimitMbps = snapshot.UploadLimitMbps;
             row.QuotaExceeded = snapshot.QuotaExceeded;

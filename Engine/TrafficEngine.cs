@@ -16,7 +16,14 @@ public sealed class TrafficEngine
     private readonly object _gate = new();
     private readonly string _statePath;
     private readonly StateFile _file = new();
-    internal bool LoadFailed => _file.LoadFailed;
+    private readonly StateFile _accessFile = new();
+    private string AccessPath => _statePath + ".access.json";
+    internal bool LoadFailed => _file.LoadFailed || _accessFile.LoadFailed;
+    internal bool AccessSaveFailed { get; private set; }
+    private sealed class AccessList
+    {
+        public string[]? Allowed { get; init; }
+    }
     private long _sessionTotalBytes;
     private long _lifetimeTotalBytes;
     private long _totalSessionQuotaBytes;
@@ -31,6 +38,7 @@ public sealed class TrafficEngine
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "HotspotManager", "engine-traffic-state.json");
         LoadPersistentState();
+        LoadAccess();
     }
 
     public IReadOnlyCollection<DeviceTrafficSnapshot> Devices => _devices.Values.ToArray();
@@ -116,13 +124,62 @@ public sealed class TrafficEngine
         return device;
     }
 
+    // Discovery and usage must never turn a missing traffic row into a manual OFF.
+    internal DeviceTrafficSnapshot EnsureDevice(string key) =>
+        _devices.GetOrAdd(key, k => new DeviceTrafficSnapshot { DeviceKey = k });
+
+    private void LoadAccess()
+    {
+        var list = _accessFile.Read<AccessList>(AccessPath, data =>
+        {
+            if (data.Allowed == null || data.Allowed.Any(string.IsNullOrWhiteSpace))
+                throw new InvalidDataException("Invalid device access list.");
+        });
+        if (list.Allowed == null)
+        {
+            // Migrate pre-1.0.56 choices only from an intact traffic file.
+            if (!LoadFailed && _devices.Count > 0)
+            {
+                try { SaveAccess(); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
+            }
+            return;
+        }
+
+        var allowed = list.Allowed.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var device in _devices.Values)
+            device.InternetEnabled = allowed.Contains(device.DeviceKey);
+        foreach (var key in allowed) EnsureDevice(key).InternetEnabled = true;
+    }
+
+    // Only policy edits, imports and deletions change this file. The traffic
+    // snapshot remains a compatibility copy for upgrades and recovery.
+    private void SaveAccess()
+    {
+        AccessSaveFailed = true;
+        _accessFile.RequireWritable();
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(AccessPath))!);
+        var list = new AccessList { Allowed = _devices.Values.Where(d => d.InternetEnabled)
+            .Select(d => d.DeviceKey).ToArray() };
+        using (var stream = File.Create(AccessPath + ".tmp"))
+        {
+            System.Text.Json.JsonSerializer.Serialize(stream, list);
+            stream.Flush(true);
+        }
+        File.Move(AccessPath + ".tmp", AccessPath, true);
+        AccessSaveFailed = false;
+    }
+
     public void SetDeviceInternetEnabled(string deviceKey, bool enabled)
     {
         if (string.IsNullOrWhiteSpace(deviceKey)) throw new ArgumentException("A device key is required.", nameof(deviceKey));
-        var device = _devices.GetOrAdd(deviceKey, key => new DeviceTrafficSnapshot { DeviceKey = key });
         lock (_gate)
         {
+            var device = EnsureDevice(deviceKey);
+            var previous = device.InternetEnabled;
             device.InternetEnabled = enabled;
+            try { SaveAccess(); }
+            catch { device.InternetEnabled = previous; throw; }
             SavePersistentState();
         }
     }
@@ -246,9 +303,11 @@ public sealed class TrafficEngine
         if (string.IsNullOrWhiteSpace(deviceKey)) return false;
         lock (_gate)
         {
-            var removed = _devices.TryRemove(deviceKey, out _);
-            if (removed) SavePersistentState();
-            return removed;
+            if (!_devices.TryRemove(deviceKey, out var removed)) return false;
+            try { SaveAccess(); }
+            catch { _devices[deviceKey] = removed; throw; }
+            SavePersistentState();
+            return true;
         }
     }
 
@@ -257,7 +316,14 @@ public sealed class TrafficEngine
     {
         lock (_gate)
         {
+            var original = _devices.ToArray();
             _devices.Clear();
+            try { SaveAccess(); }
+            catch
+            {
+                foreach (var pair in original) _devices[pair.Key] = pair.Value;
+                throw;
+            }
             SavePersistentState();
         }
     }
@@ -319,7 +385,7 @@ public sealed class TrafficEngine
             {
                 foreach (var snapshot in changes) _devices[snapshot.DeviceKey] = snapshot;
                 _lifetimeTotalBytes = _devices.Values.Aggregate(0L, (sum, d) => SaturatingAdd(sum, d.LifetimeTotalBytes));
-                commit(() => SavePersistentState(true));
+                commit(() => { SavePersistentState(true); SaveAccess(); });
             }
             catch
             {
@@ -327,6 +393,7 @@ public sealed class TrafficEngine
                 foreach (var pair in original) _devices[pair.Key] = pair.Value;
                 _lifetimeTotalBytes = total;
                 SavePersistentState(true);
+                SaveAccess();
                 throw;
             }
         }
