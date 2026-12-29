@@ -1,4 +1,21 @@
-# RoutePilot 1.0.41
+# RoutePilot 1.0.42
+
+### التغييرات في 1.0.42
+
+- تستمر جلسة لوحة الويب بعد إعادة تحميل الصفحة أو فتح تبويب جديد. يتيح خيار «تذكرني» العودة بعد إغلاق المتصفح ضمن مهلة الجلسة. يمكن حفظ اسم المستخدم وحده.
+- من إعدادات جلسات الويب على الكمبيوتر اضبط مهلة الخمول (١٠ دقائق افتراضيًا) والعمر الأقصى (١٢ ساعة افتراضيًا). أعد تفعيل الويب لتطبيق التغيير. لا تجدّد طلبات التحديث التلقائي مهلة الخمول.
+- تعرض الجلسات النشطة توقيت الدخول وآخر تفاعل والانتهاء. يمكن إنهاء جلسة واحدة أو كل الجلسات الأخرى. ينتهي الدخول عند تغيير كلمة المرور أو توقف الخادم أو تغيّر عنوان جهاز الإدارة.
+
+### Web sessions
+
+- Dashboard login survives refresh and reopening a tab. Remember me keeps a secure cookie across browser restarts within the session limits. Remember username is independent.
+- Desktop session settings default to 10 idle minutes and 12 hours maximum. Enable web again to apply changes. Background refresh does not renew an idle session.
+- Review login, last activity and expiry times. End one session or all others. Changing the password, stopping the server or changing the client IP requires signing in again.
+
+The browser uses Secure, HttpOnly, SameSite=Strict host-only cookies. The server checks the origin, JSON content type, client subnet, session address and expiration. Only enable Remember me on a private device. Browser session restore can retain session cookies. Use Sign out to invalidate the session immediately. The dashboard does not put passwords or session tokens in Web Storage. Your browser password manager is independent.
+
+Use About → Web → Session settings. Choose a suggested timeout or type 1–1440 minutes, and a lifetime of 1–168 hours. Renewal requires interaction. Turning off idle logout keeps the absolute limit. Changing settings and enabling web again ends current sessions. A server restart revokes all sessions.
+
 
 ### التغييرات في 1.0.41
 
@@ -170,4 +187,4 @@ The monitor uses public DNS results, observed DNS, visible TLS names and support
 
 In About, choose a private IPv4 address on a trusted LAN, a port (8443 by default) and a password of 3–128 characters (digits alone are accepted). The initial password is `admin`. Choose a strong unique password before enabling access. Stopping the dashboard preserves your saved credential. Leave the password blank when updating an existing configuration to keep it. Enable the dashboard and compare the SHA-256 certificate fingerprint shown on the PC with the certificate presented in the browser before entering credentials. RoutePilot prefers a valid, locally trusted server certificate in Current User → Personal with its private key, Server Authentication EKU and the selected IP address in the SAN. Offline chain validation must succeed. Each client must trust the issuer. Otherwise the dashboard uses a self-signed certificate and browsers may warn. Export public certificate saves a .cer without the private key. Do not sign in if the fingerprint differs. Use the displayed HTTPS URL and username admin. Select Change password in the web header, enter the current password and confirm the new one. All sessions end. The Sites page separates global, scheduled and device rules. Stop web disables automatic startup. Exit stops the server. No port forwarding or public address is needed. Wait for the local HTTPS check and use **Copy HTTPS link**. If the PC connects but the phone cannot, check that both addresses belong to the displayed subnet. On a trusted network only, **Allow LAN in firewall** creates a temporary Windows rule for this executable, local IPv4, TCP port and client subnet on all profiles including Public. Stop web or Exit removes it. Existing explicit deny rules and wireless client isolation can still block access. When sharing, approve the phone in Devices first.
 
-The dashboard only accepts requests from the chosen IPv4 subnet and uses 30-minute sessions. It starts independently of sharing and waits if the saved address is missing. Anyone with the password has administrator control of the dashboard, including reports and device access. Prefer a stable management address. Starting or stopping the selected route can interrupt access, especially if ICS reconfigures the listening adapter. Select adapters on the PC first. Windows failures can still require attention on the desktop. Overview refreshes every 15 seconds while visible. Use Refresh for the full snapshot. Select English, Arabic or Follow desktop language at login or in Settings. The browser saves those choices locally. Changing the password invalidates all sessions. Review and revoke other sessions in Settings.
+The dashboard only accepts requests from the chosen IPv4 subnet and uses configurable sessions. It starts independently of sharing and waits if the saved address is missing. Anyone with the password has administrator control of the dashboard, including reports and device access. Prefer a stable management address. Starting or stopping the selected route can interrupt access, especially if ICS reconfigures the listening adapter. Select adapters on the PC first. Windows failures can still require attention on the desktop. Overview refreshes every 15 seconds while visible. Use Refresh for the full snapshot. Select English, Arabic or Follow desktop language at login or in Settings. The browser saves those choices locally. Changing the password invalidates all sessions. Review and revoke other sessions in Settings.

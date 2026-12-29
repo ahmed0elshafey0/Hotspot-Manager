@@ -1,38 +1,28 @@
-# Secure browser sessions — development checkpoint
+# RoutePilot advanced development
 
-Based on b33de2d, feature/advanced-sessions. Session options persisted in EngineSettings. LanDashboard secure browser cookies bound to client address, server expiration, explicit activity and revocation. Browser checks passed locally at six widths. Next: verify Windows HTTPS tests and dashboard session settings. Roles not yet implemented.
+Base c0921c5 (1.0.38). Work from the original 1708-line Arabic brief in /workspace/scratch/advanced.txt. Do not change real networks during tests. No standalone NAT or site speeds. Feature branches only until all relevant Windows checks pass. The main push publishes automatically. Check origin/main, latest release, tags and concurrent work before moving main. Commit author Ahmed Elshafey.
 
-Monitor check 52455002171 passed core tests but WPF temporary build required x:Name on local Sparkline controls. Corrected. Next verify branch Windows workflow, older groups candidate and main release.
+## Checkpoint on feature/advanced-sessions
 
-# Advanced monitor branch
+- 1.0.39 f739d25 published and verified. Core assembly and engine ownership guard, gateway recovery opt-in, quota accounting, timing and DNS. Windows run 52453521401. Simulation of four flows over 60 seconds admitted 6,003,750 bytes against 6,000,000 requested. This measures the policy algorithm only.
+- 1.0.40 a090855 published and verified. GroupsWindow, GroupPolicies, MainWindow.Groups, shared counter in L2 monitor, full backup and status in dashboard. Windows run 52454576567. Group movement, rollover, profiles, concurrency and editor tested.
+- 1.0.41 b33de2d on main, Windows branch check 52455189465 passed. MonitorWindow, NetworkHealth and InterfaceInventory, IP events and alarms. Passive by default. Explicit ICMP and DNS checks stop with the window. Outage history is scoped to observed sessions. Confirm main runs 52481947979 and 52481947871 and verify installer against manifest.
+- 1.0.42 5b05d25 session implementation in EngineSettings, LanDashboard, MainWindow.Web, XAML, dashboard.html and WebChecks. Windows 52455539464 passed HTTPS cookie and CSRF checks, activity and expiry, 96 WPF cases and upgrade preserving 5 fixture files. Local Chromium with simulated HTTPS verified reload, tab reopen, full browser restart, remember username, logout and password masking. Current revision adds docs. Next check branch CI and publish independently if no newer changes.
 
-Based on a090855. M2 interface inventory, IP change events, duplicate address alerts, monitor graphs and redacted diagnostics. Active probes default off and require an explicit click. No physical network tests. Verify Windows CI before integration.
+## Seven workstreams
 
-# Advanced development — 1.0.40 candidate
+Estimates are scope estimates, not hardware validation. No live network, service deployment or user device reboot tested.
 
-Base 1.0.39 f739d25. M1 stable subset passed 52453521401. M2 groups and speed profiles, monthly shared allowances, renewal, carry, temporary additions, user interface and profile import on feature/advanced-groups. Next verify CI and 1.0.39 publication before considering an independent groups release. Not the full M2.
+1. Stability & architecture ~30%. Continue safe hybrid service design, lifecycle, diagnostics and IPC. WinRT and ICS still use the interactive user. No service is installed. Further regression and benchmarking needed.
+2. Administration ~45%. Monthly groups, caps, carry, extra, IP inventory and monitoring implemented. Remaining custom cycles, expiry/throttle, schedules and filtering in profiles, history, diagnostics and web editing.
+3. Advanced networking 0%. DHCP coexistence, optional QoS and priority, WAN failover and topology. Do not compete with Windows DHCP.
+4. Access ~15%. Browser sessions tested. Next implement role checks and scoped accounts. Portal and vouchers pending.
+5. Integration ~5%. Backups now cover groups. Automation, Telegram, API, search, approvals and recovery pending.
+6. Reports 0%. Status, favicon cache and analytics pending.
+7. Final integration ~5%. Per-release Windows regression, localization, security, performance, documentation and final verification still required.
 
-# Advanced groups validation
+## Historical notes
 
-Based on 5aeee25. 52454058489 identified a dashboard variable collision. Renamed the binding, added browser group fixtures and reran local Chromium widths and login flows successfully. New shared packet counter prevents waiting for the two-second periodic UI sample before enforcing an exhausted allowance. Next gate is Windows CI for 1.0.40.
-
-# Advanced group work in progress
-
-feature/advanced-groups builds on f739d25. M2 started. Engine/GroupPolicies, GroupsWindow, MainWindow.Groups, metering, web group summary and tests. Test new groups and renewal before integration. Monitor active quota reconciliation and membership changes. Do not merge as 1.0.39.
-
-# Advanced Network Management — checkpoint 1
-
-Baseline v1.0.38 c0921c516fcbdfa0ba7f4de77ab692ec6b68aa9f. Branch feature/advanced-stability. Read the 1708-line brief in /workspace/scratch/advanced.txt before continuing. Last commit via git log -1. No changes to a live network. Keep new network controls opt-in, no separate NAT or site speeds. No main push until stable and tested. Estimate by completed scope, not time.
-
-1. Stability & architecture (in progress, 25%). Engine/RoutePilot.Core.csproj separates backend from WPF and is used by TrafficChecks. App and EngineLease prevent duplicate hosts across sessions. Session/MainWindow, EngineSettings, EthernetAddressService, UiLanguage implement optional gateway recovery on validated Windows-only address drift. TrafficEngine, NetworkPolicy and AppDnsTracker address duplicate quota baselines, measurement clock, rate budgets, out-of-order aliases and YouTube. Tests/Program.cs and Tests/Views/Program.cs cover these. Pending CI, service host and recovery lifecycle, further enforcement and performance work. Keep ICS/WinRT in the interactive host while service support is unproven. No installed service yet.
-2. Administration (0%). Groups, profiles, shared and advanced quota, IP management, monitor and diagnostics.
-3. Advanced networking (0%). Optional DHCP, QoS, priority, WAN failover and topology.
-4. Access (0%). Captive portal, vouchers, clients, user roles and persistent secure dashboard sessions.
-5. Integration (0%). Automation, Telegram, REST, search, approvals, diagnostics and backups.
-6. Reporting (0%). History status, local favicon cache, analytics, search.
-7. Integration (0%). Desktop/web, localization, performance, security, tests, documentation, release verification.
-
-97c86a1 passed core checks. Run 52453330797 hit a CS0136 test variable collision, renamed in this revision. Candidate 1.0.39 adds long-interval capture checks. Next: inspect Windows workflow for branch HEAD. Resolve failures, test upgrades from 1.0.38, and continue gradual separation. Local Linux cannot validate Windows services, UAC, NICs or WFP. No new release yet.
 # RoutePilot 1.0.38
 
 Base 750a85b, feature/routepilot-1038. Updated desktop branding and routing header, logon path handling, dashboard TLS, credential form and rule tabs. Chromium fixtures passed at six widths. First Windows build, layout and loopback tests passed. Added Windows runner probes for real task registration without execution, IP SAN matching and rejection of incorrect current credentials. Verify extended CI and installer upgrade. No physical network changes. Verify latest release and checksum after successful publication.
