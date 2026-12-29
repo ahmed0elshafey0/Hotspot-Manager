@@ -72,22 +72,98 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
         return domain;
     }
 
+    // Follow only the canonical www alias. Every hop is HTTPS and goes
+    // through the same public-address check and pinned TLS connection.
+    internal static bool AllowedHop(Uri uri,string domain) =>
+        uri.IsAbsoluteUri && uri.Scheme=="https" && uri.Port==443 && uri.UserInfo.Length==0 &&
+        (uri.Host==domain || uri.Host=="www."+domain || "www."+uri.Host==domain);
+
     private static async Task<byte[]> Download(string domain,CancellationToken token)
     {
-        using var response=await Client.GetAsync($"https://{domain}/favicon.ico",HttpCompletionOption.ResponseHeadersRead,token);
-        if(response.StatusCode!=HttpStatusCode.OK || response.Content.Headers.ContentLength>MaxBytes ||
-           response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() is not ("image/png" or "image/x-icon" or "image/vnd.microsoft.icon"))
-            throw new InvalidDataException();
-        await using var stream=await response.Content.ReadAsStreamAsync(token);
-        using var output=new MemoryStream();
-        var chunk=new byte[8192];
-        int read;
-        while((read=await stream.ReadAsync(chunk,token))>0)
+        var hosts=domain.Split('.').Length==2 ? new[]{domain,"www."+domain} : new[]{domain};
+        var tried=new HashSet<Uri>();
+        foreach(var host in hosts)
         {
-            if(output.Length+read>MaxBytes)throw new InvalidDataException();
-            output.Write(chunk,0,read);
+            var url=new Uri($"https://{host}/favicon.ico");
+            for(int hop=0;hop<3 && AllowedHop(url,domain) && tried.Add(url);hop++)
+            {
+                try
+                {
+                    using var response=await Client.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,token);
+                    if((int)response.StatusCode is 301 or 302 or 303 or 307 or 308 &&
+                        response.Headers.Location is { } next)
+                    {
+                        url=new Uri(url,next);
+                        continue;
+                    }
+                    if(response.StatusCode!=HttpStatusCode.OK || response.Content.Headers.ContentLength>MaxBytes ||
+                       response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() is not
+                       ("image/png" or "image/x-icon" or "image/vnd.microsoft.icon" or "image/ico" or "application/octet-stream"))
+                        break;
+                    await using var stream=await response.Content.ReadAsStreamAsync(token);
+                    using var output=new MemoryStream();
+                    var chunk=new byte[8192];
+                    int read;
+                    while((read=await stream.ReadAsync(chunk,token))>0)
+                    {
+                        if(output.Length+read>MaxBytes)throw new InvalidDataException();
+                        output.Write(chunk,0,read);
+                    }
+                    return Sanitize(output.ToArray());
+                }
+                catch(Exception ex) when(ex is HttpRequestException or IOException or InvalidDataException or NotSupportedException or UriFormatException)
+                { break; }
+            }
         }
-        return output.ToArray();
+        throw new InvalidDataException();
+    }
+
+    private static byte[]? Bundled(string host)
+    {
+        foreach(var name in new[]{"facebook.com","instagram.com","linkedin.com","tiktok.com","x.com"})
+        {
+            if(host!=name && !host.EndsWith("."+name,StringComparison.Ordinal))continue;
+            using var stream=typeof(SiteIcons).Assembly.GetManifestResourceStream("RoutePilot.Icons."+name);
+            if(stream==null)return null;
+            using var data=new MemoryStream();
+            stream.CopyTo(data);
+            return Sanitize(data.ToArray());
+        }
+        return null;
+    }
+
+    // Decode only bounded, uncompressed 24/32-bit ICO DIBs. Never pass the
+    // remote container to an OS-selected codec.
+    private static BitmapSource DecodeBitmap(ReadOnlySpan<byte> frame)
+    {
+        if(frame.Length<40 || BinaryPrimitives.ReadInt32LittleEndian(frame)!=40 ||
+           BinaryPrimitives.ReadUInt16LittleEndian(frame[12..])!=1 ||
+           BinaryPrimitives.ReadInt32LittleEndian(frame[16..])!=0 ||
+           BinaryPrimitives.ReadInt32LittleEndian(frame[32..])!=0)throw new InvalidDataException();
+        int width=BinaryPrimitives.ReadInt32LittleEndian(frame[4..]);
+        int both=BinaryPrimitives.ReadInt32LittleEndian(frame[8..]);
+        int bits=BinaryPrimitives.ReadUInt16LittleEndian(frame[14..]);
+        if(width is <1 or >256 || both is <2 or >512 || both%2!=0 || bits is not (24 or 32))throw new InvalidDataException();
+        int height=both/2,stride=((width*bits+31)/32)*4,maskStride=((width+31)/32)*4;
+        int mask=40+height*stride;
+        if(frame.Length<mask)throw new InvalidDataException();
+        var pixels=new byte[width*height*4];
+        bool alpha=false;
+        for(int y=0;y<height;y++)
+        for(int x=0;x<width;x++)
+        {
+            int src=40+(height-1-y)*stride+x*(bits/8),dst=(y*width+x)*4;
+            frame.Slice(src,bits/8).CopyTo(pixels.AsSpan(dst));
+            alpha|=pixels[dst+3]!=0;
+        }
+        if(!alpha)
+        {
+            if(frame.Length<mask+height*maskStride)throw new InvalidDataException();
+            for(int y=0;y<height;y++)
+            for(int x=0;x<width;x++)
+                pixels[(y*width+x)*4+3]=(frame[mask+(height-1-y)*maskStride+x/8] & (0x80>>(x%8)))==0?(byte)255:(byte)0;
+        }
+        return BitmapSource.Create(width,height,96,96,System.Windows.Media.PixelFormats.Bgra32,null,pixels,width*4);
     }
 
     internal static byte[] Sanitize(byte[] data)
@@ -98,14 +174,23 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
         {
             var count=BinaryPrimitives.ReadUInt16LittleEndian(png[4..]);
             if(count is 0 or >64 || png.Length<6+16*count)throw new InvalidDataException();
+            var frames=new List<(int Score,int Offset,int Size)>();
             for(int i=0;i<count;i++)
             {
                 var entry=png[(6+16*i)..];
                 var offset=BinaryPrimitives.ReadInt32LittleEndian(entry[12..]);
                 var size=BinaryPrimitives.ReadInt32LittleEndian(entry[8..]);
-                if(offset<6+16*count||size<33||size>png.Length||offset>png.Length-size||png[offset]!=137)continue;
-                png=png.Slice(offset,size);break;
+                if(offset<6+16*count||size<33||size>png.Length||offset>png.Length-size)continue;
+                int width=entry[0]==0?256:entry[0];
+                frames.Add((width>=32?width-32:512-width,offset,size));
             }
+            foreach(var candidate in frames.OrderBy(f=>f.Score).Take(8))
+            {
+                var frame=png.Slice(candidate.Offset,candidate.Size);
+                try { return frame[0]==137 ? Sanitize(frame.ToArray()) : Encode(DecodeBitmap(frame)); }
+                catch(Exception ex) when(ex is InvalidDataException or FileFormatException or NotSupportedException) { }
+            }
+            throw new InvalidDataException();
         }
         if (!png[..8].SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}) ||
             !png[12..16].SequenceEqual("IHDR"u8) || BinaryPrimitives.ReadUInt32BigEndian(png[8..])!=13 ||
@@ -128,6 +213,11 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
         }
         clean.Position=0;
         var image=new PngBitmapDecoder(clean,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.OnLoad).Frames[0];
+        return Encode(image);
+    }
+
+    private static byte[] Encode(BitmapSource image)
+    {
         var encoder=new PngBitmapEncoder();
         double scale=Math.Min(1,32d/Math.Max(image.PixelWidth,image.PixelHeight));
         encoder.Frames.Add(BitmapFrame.Create(new TransformedBitmap(image,new System.Windows.Media.ScaleTransform(scale,scale))));
@@ -152,6 +242,11 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
                 await _parallel.WaitAsync();
                 try
                 {
+                    if(Bundled(host) is { } builtIn)
+                    {
+                        result=builtIn;fresh=true;
+                        return result;
+                    }
                     var key=Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(host)));
                     var path=Path.Combine(folder,key+".png");
                     try
@@ -168,7 +263,7 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
                     {
                         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(permit.Token);
                         timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                        var pixels=Sanitize(await (fetch??Download)(host,timeout.Token));
+                        var pixels=fetch==null?await Download(host,timeout.Token):Sanitize(await fetch(host,timeout.Token));
                         timeout.Token.ThrowIfCancellationRequested();
                         result=pixels;fresh=true;
                         Directory.CreateDirectory(folder);

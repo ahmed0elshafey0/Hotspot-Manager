@@ -10,6 +10,15 @@ public enum NotificationKind
 
 public sealed class EngineSettings
 {
+    // JSON from previous releases can omit these flags. Apply new defaults
+    // only to a genuinely new profile, never to an imported or saved one.
+    public static EngineSettings NewProfile() => new()
+    {
+        InterfaceLanguage="en", InterfaceTheme="redwood", StartOnLogon=true,
+        StartInTray=false, RestoreRouting=true, FetchSiteIcons=true,
+        RecoverIcsGateway=true, CloseToTray=true
+    };
+
     public List<SiteRule> SiteRules { get; set; } = [];
     // A device can remain in the editor even before its first rule is added.
     public Dictionary<string, bool> DeviceBlockGroups { get; set; } = [];

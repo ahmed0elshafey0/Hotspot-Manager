@@ -210,7 +210,17 @@ public partial class MainWindow : Window
         _quotaState.TotalUsedBytes = 0;
         SsidBox.Text = "XLR";
         PasswordBox.Password = "20012001";
-        LoadEngineSettings();
+        if (LoadEngineSettings())
+        {
+            // Register once. A rejected task must not leave a misleading enabled switch.
+            try { StartupTask.Configure(true); }
+            catch (Exception error)
+            {
+                _engineSettings.StartOnLogon=false;
+                Loaded+=(_,_)=>ThemedMessageDialog.Show(error.Message,"RoutePilot",MessageBoxButton.OK,MessageBoxImage.Warning);
+            }
+            SaveEngineSettings();
+        }
         ThemeSelector.SelectedIndex = _engineSettings.InterfaceTheme switch { "blue" => 1, "dark" => 2, "redwood" => 3, _ => 0 };
         ApplyTheme();
         ThemeSelector.SelectionChanged += (_, _) =>
@@ -671,18 +681,24 @@ public partial class MainWindow : Window
         _mirroredColumns = UiLanguage.Current.Arabic;
     }
 
-    private void LoadEngineSettings()
+    private bool LoadEngineSettings()
     {
+        bool firstRun=false;
         try
         {
-            if (File.Exists(_engineSettingsPath))
-                _engineSettings = JsonSerializer.Deserialize<EngineSettings>(File.ReadAllText(_engineSettingsPath)) ?? new EngineSettings();
+            _engineSettings=JsonSerializer.Deserialize<EngineSettings>(File.ReadAllText(_engineSettingsPath)) ?? new EngineSettings();
+        }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            firstRun=true;
+            _engineSettings=EngineSettings.NewProfile();
         }
         catch { _engineSettings = new EngineSettings(); }
 
         PrimaryDnsBox.Text = _engineSettings.PrimaryDns;
         SecondaryDnsBox.Text = _engineSettings.SecondaryDns;
         RefreshNotificationControls();
+        return firstRun;
     }
 
     private void RefreshNotificationControls()

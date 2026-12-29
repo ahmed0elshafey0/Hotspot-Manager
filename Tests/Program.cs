@@ -97,8 +97,15 @@ var fixedPlan = new EthernetAddressService.LanPlan(7, IPAddress.Parse("192.168.1
 EthernetAddressService.CheckFixedAddress(fixedPlan, fixedPlan);
 var defaultIp = IPAddress.Parse("192.168.137.1");
 var drift = EthernetAddressService.Inspect("test",7,fixedPlan.Address,false,[new(defaultIp,24)],[]);
-Check(!new EngineSettings().RecoverIcsGateway && !EthernetAddressService.CanRecover(false,fixedPlan,drift) &&
-    EthernetAddressService.CanRecover(true,fixedPlan,drift), "Gateway recovery is opt-in");
+Check(EngineSettings.NewProfile() is { InterfaceLanguage:"en", InterfaceTheme:"redwood",
+    StartOnLogon:true, StartInTray:false, RestoreRouting:true, FetchSiteIcons:true,
+    RecoverIcsGateway:true, CloseToTray:true, ResumeSharing:false }, "Screenshot startup defaults");
+Check(System.Text.Json.JsonSerializer.Deserialize<EngineSettings>("{}") is
+    { StartOnLogon:false, RecoverIcsGateway:false, FetchSiteIcons:false }, "Legacy missing flags remain disabled");
+Check(System.Text.Json.JsonSerializer.Deserialize<EngineSettings>("""{"StartInTray":true,"CloseToTray":false,"RestoreRouting":false,"InterfaceLanguage":"ar","InterfaceTheme":"blue"}""") is
+    { StartInTray:true, CloseToTray:false, RestoreRouting:false, InterfaceLanguage:"ar", InterfaceTheme:"blue" }, "Keep existing preferences");
+Check(!EthernetAddressService.CanRecover(false,fixedPlan,drift) &&
+    EthernetAddressService.CanRecover(true,fixedPlan,drift), "Gateway recovery respects its switch");
 foreach (var unsafePlan in new[] {
     drift with { Index = 8 }, drift with { Address = defaultIp },
     EthernetAddressService.Inspect("test",7,fixedPlan.Address,true,[new(defaultIp,24)],[]),

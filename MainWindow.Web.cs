@@ -226,8 +226,15 @@ public partial class MainWindow
                     .Where(requested.Contains).Distinct().ToArray());
                 var icons=known.ToDictionary(host=>host,host=>SiteIcons.Shared.Get(host));
                 await Task.WhenAny(Task.WhenAll(icons.Values),Task.Delay(1500));
-                return icons.Where(pair=>pair.Value.IsCompletedSuccessfully && pair.Value.Result!=null)
-                    .ToDictionary(pair=>pair.Key,pair=>Convert.ToBase64String(pair.Value.Result!));
+                var result=new Dictionary<string,object>();
+                var waiting=new List<string>();
+                foreach(var (host,job) in icons)
+                {
+                    if(!job.IsCompleted)waiting.Add(host);
+                    else if(job.IsCompletedSuccessfully && job.Result is { } pixels)result[host]=Convert.ToBase64String(pixels);
+                }
+                if(waiting.Count>0)result["_pending"]=waiting;
+                return result;
             }
             case "saveProfile":
             case "saveGroup":

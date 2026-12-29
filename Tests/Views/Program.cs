@@ -177,6 +177,18 @@ internal static class ViewChecks
         var window = app.MainWindow as MainWindow ?? throw new InvalidOperationException("Application startup did not create a main window");
         if (app.Windows.OfType<MainWindow>().Count() != 1)
             throw new InvalidOperationException("Application startup must create exactly one main window");
+        SiteIcons.Shared.Enable(false); // no external requests in UI fixtures
+        if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted")
+        {
+            try
+            {
+                foreach(var toggle in new[]{"StartOnLogonToggle","StartInTrayToggle","RestoreRoutingToggle","SiteIconsToggle","RecoverGatewayToggle","CloseToTrayToggle"})
+                    if(((ToggleButton)window.FindName(toggle)).IsChecked!=(toggle!="StartInTrayToggle"))
+                        throw new Exception("Unexpected first-run switch "+toggle);
+                Console.WriteLine("Fresh profile startup switches passed");
+            }
+            finally { StartupTask.Configure(false); }
+        }
         if (((CheckBox)window.FindName("AutoDownloadCheckBox")).IsChecked!=false ||
             ((Button)window.FindName("PendingUpdateNotice")).Visibility!=Visibility.Collapsed)
             throw new Exception("Auto download must be opt-in and no unverified pending notice may appear");

@@ -1072,9 +1072,14 @@ async function fetchIcons(){
  if(!signedIn){iconQueue.clear();return}
  loadingIcons=true;
  const clients=[...iconQueue.keys()].slice(0,24);
+ const pending=new Set();
  try{
   const images=await post('api',{action:'icons',clients});
   for(const host of clients){
+   const targets=iconQueue.get(host)||[];
+   if(images._pending?.includes(host)&&targets.some(m=>m.isConnected)&&(targets.retries||0)<12){
+    targets.retries=(targets.retries||0)+1;pending.add(host);continue;
+   }
    const data=Object.hasOwn(images,host)?images[host]:null;
    for(const mark of iconQueue.get(host)||[])paintIcon(mark,data);
    if(iconCache.size>=512)iconCache.delete(iconCache.keys().next().value);
@@ -1082,7 +1087,11 @@ async function fetchIcons(){
   }
  }catch{ /* Domain labels and offline globes remain usable. */ }
  finally{
-  for(const host of clients)iconQueue.delete(host);
+  for(const host of clients){
+   const marks=iconQueue.get(host);
+   iconQueue.delete(host);
+   if(pending.has(host))iconQueue.set(host,marks);
+  }
   loadingIcons=false;
   if(iconQueue.size)iconTimer=setTimeout(fetchIcons,100);
  }

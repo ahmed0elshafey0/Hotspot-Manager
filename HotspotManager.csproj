@@ -13,10 +13,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>HotspotManager</AssemblyName>
     <RootNamespace>HotspotManager</RootNamespace>
-    <Version>1.0.46</Version>
-    <AssemblyVersion>1.0.46.0</AssemblyVersion>
-    <FileVersion>1.0.46.0</FileVersion>
-    <InformationalVersion>1.0.46</InformationalVersion>
+    <Version>1.0.47</Version>
+    <AssemblyVersion>1.0.47.0</AssemblyVersion>
+    <FileVersion>1.0.47.0</FileVersion>
+    <InformationalVersion>1.0.47</InformationalVersion>
     <Product>RoutePilot</Product>
   </PropertyGroup>
   <ItemGroup>
@@ -24,6 +24,7 @@
       <_Parameter1>Views</_Parameter1>
     </AssemblyAttribute>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="Assets/SiteIcons/*.bin" LogicalName="RoutePilot.Icons.%(Filename)" />
     <EmbeddedResource Include="Web/dashboard.html" LogicalName="RoutePilot.Web" />
     <Compile Remove="Tests/**/*.cs" />
     <Resource Include="Assets\mobile-hotspot.ico" />
