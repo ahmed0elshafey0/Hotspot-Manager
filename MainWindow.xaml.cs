@@ -1194,6 +1194,7 @@ public partial class MainWindow : Window
             _quotaState.TotalUsedBytes = 0;
             _quotaStopRequested = false;
             _trafficEngine.ResetSession();
+            _trafficEngine.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb,"GB"),!_ethernetSharingActive);
             SaveQuotaState();
             UpdateQuotaStatus("Windows internet sharing started.");
             if (_databaseReady) _database.RecordEvent(null, "HOTSPOT_STARTED", $"Windows Mobile Hotspot started (SSID: {ssid}).");
@@ -1825,6 +1826,7 @@ public partial class MainWindow : Window
             _quotaState.TotalUsedBytes = 0;
             _quotaStopRequested = false;
             _trafficEngine.ResetSession();
+            _trafficEngine.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb,"GB"),!_ethernetSharingActive);
             SaveQuotaState();
 
             try
@@ -1915,9 +1917,9 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Windows disabled ICS after the address change. Check the Windows sharing settings.");
     }
 
-    // HNetCfg creates and releases its COM objects on the same STA. During an update
+    // HNetCfg creates and releases its COM objects on the same STA. During exit or update
     // keep the WPF dispatcher free while Windows disables the sharing pair.
-    private static Task<string> StopForInstallerAsync(Func<string> stop)
+    private static Task<string> StopOnStaThreadAsync(Func<string> stop)
     {
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new System.Threading.Thread(() =>
@@ -1930,17 +1932,18 @@ public partial class MainWindow : Window
         return completion.Task;
     }
 
-    private async Task<string> StopWiredRouteAsync(bool installing = false)
+    private async Task<string> StopWiredRouteAsync(bool background = false)
     {
         var source = FindAdapterById(_icsSourceAdapterId);
         var target = FindAdapterById(_icsTargetAdapterId);
         if (source == null || target == null)
             throw new InvalidOperationException("Refresh adapters and reconnect the original ICS pair.");
-        var result = installing
-            ? await StopForInstallerAsync(() => _icsSharingService.Stop(source, target))
+        var result = background
+            ? await StopOnStaThreadAsync(() => _icsSharingService.Stop(source, target))
             : _icsSharingService.Stop(source, target);
         if (_fixedIcsPlan is { } plan)
         {
+            if(background) await ShowInstallStageAsync(T("Checking the Ethernet address…","جارٍ مراجعة عنوان الإيثرنت…"));
             _fixedIcsPlan = null;
             await Task.Delay(1200);
             try
@@ -2622,8 +2625,12 @@ public partial class MainWindow : Window
         {
             var usedBytes = Math.Max(0, _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(snapshot.DeviceKey));
             var effective = _quotaState.Policies.Resolve(snapshot);
+            // The profile is charged once by the shared bucket. The device only
+            // needs its own independent cap when sharing is enabled.
+            var pooled=_quotaState.Policies.For(snapshot.DeviceKey)?.ShareSpeed==true;
             monitor.SetDevicePolicy(snapshot.DeviceKey, snapshot.InternetEnabled,
-                snapshot.QuotaBytes, snapshot.QuotaEnabled, effective.Down, effective.Up, usedBytes);
+                snapshot.QuotaBytes, snapshot.QuotaEnabled, pooled?snapshot.DownloadLimitMbps:effective.Down,
+                pooled?snapshot.UploadLimitMbps:effective.Up, usedBytes);
         }
         monitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), monitor.IsWifi);
     }
@@ -2740,8 +2747,8 @@ public partial class MainWindow : Window
         var unit = (TotalQuotaUnitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "GB";
         _quotaState.TotalQuotaGb = QuotaToBytes(value, unit) / (1024m * 1024m * 1024m);
         _quotaStopRequested = false;
-        _trafficEngine.SetTotalQuota((long)QuotaToBytes(value, unit), true);
-        _trafficMonitor?.SetTotalQuota((long)QuotaToBytes(value, unit), true);
+        _trafficEngine.SetTotalQuota((long)QuotaToBytes(value, unit), !_ethernetSharingActive);
+        _trafficMonitor?.SetTotalQuota((long)QuotaToBytes(value, unit), !_ethernetSharingActive);
         SaveQuotaState();
         if (_databaseReady) _database.RecordEvent(null, "GLOBAL_QUOTA_CHANGED", $"Global hotspot quota set to {value:0.###} {unit}.");
         UpdateQuotaStatus($"Total quota set to {value:0.###} {unit}.");
@@ -2815,7 +2822,8 @@ public partial class MainWindow : Window
             var start = period == "Daily" ? today : period == "Weekly"
                 ? DeviceCalendarUsage.Monday(today) : DeviceCalendarUsage.MonthStart(today);
             var totals = calendar.For(period);
-            foreach (var (mac, bytes) in _database.GetDeviceTotalsSince(start))
+            var end=period=="Daily"?start.AddDays(1):period=="Weekly"?start.AddDays(7):start.AddMonths(1);
+            foreach (var (mac, bytes) in _database.GetDeviceTotalsSince(start,end))
                 totals[mac] = Math.Max(bytes, totals.GetValueOrDefault(mac));
             foreach (var mac in _quotaState.DeviceQuotas.Keys.Where(mac => GetDeviceQuotaPeriod(mac) == period))
             {
@@ -2992,7 +3000,7 @@ public partial class MainWindow : Window
     {
         if (sender is not ToggleButton toggle || toggle.DataContext is not DeviceRow device) return;
         var snapshot = _trafficEngine.GetDevice(device.MacAddress);
-        if (toggle.IsChecked == true && (snapshot?.QuotaExceeded == true))
+        if (toggle.IsChecked == true && snapshot?.QuotaExceeded == true)
         {
             device.InternetEnabled = false;
             toggle.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateTarget();
@@ -3068,9 +3076,7 @@ public partial class MainWindow : Window
         else if (!string.Equals(_quotaState.UsageMonthKey, currentMonth, StringComparison.Ordinal))
         {
             var previousMonth = _quotaState.UsageMonthKey;
-            var totals=_quotaState.Calendar.MonthTotals;
-            totals[previousMonth]=_quotaState.MonthlyUsedBytes;
-            _quotaState.MonthlyUsedBytes=totals.Remove(currentMonth,out var saved) ? saved : 0;
+            _quotaState.MonthlyUsedBytes=_quotaState.Calendar.SwitchTotal(previousMonth,currentMonth,_quotaState.MonthlyUsedBytes);
             _quotaState.UsageMonthKey = currentMonth;
             changed = true;
             if (_databaseReady) _database.RecordEvent(null, "MONTHLY_USAGE_SWITCH", $"Monthly usage summary automatically rolled from {previousMonth} to {currentMonth}.");
@@ -3454,7 +3460,7 @@ public partial class MainWindow : Window
         _lastMeterTick = tick;
         long receivedAndSent = 0;
         var sampleNow = DateTime.Now;
-        _quotaState.Calendar.Advance(sampleNow);
+        if(_quotaState.Calendar.Day!=sampleNow.Date) EnsureDeviceQuotaPeriods(saveWhenChanged:true);
         var samples = monitor.DrainSamples(elapsed);
         foreach (var sample in samples)
             EnsureDeviceQuotaPeriodForMac(sample.DeviceKey, sampleNow);
@@ -3579,8 +3585,7 @@ public partial class MainWindow : Window
                 _database.RecordQuotaAlert(null, "Global", 100, used, limit, message);
                 _database.RecordEvent(null, "GLOBAL_QUOTA_EXCEEDED", message);
             }
-            // Stop the active output for the selected routing mode. Per-device quotas/manual
-            // toggles use WFP filters and leave the client association intact.
+            // Only a Wi-Fi session limit can stop sharing.
             _ = StopAtQuotaAsync(sender);
         }));
     }
@@ -3601,8 +3606,8 @@ public partial class MainWindow : Window
     {
         var usedBytes = _trafficEngine.SessionTotalBytes;
         var limitBytes = (long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB");
-        var outputLabel = _ethernetSharingActive ? "Ethernet sharing session" : "hotspot session";
-        var text = $"{FormatUsage(usedBytes)} / {FormatUsage(limitBytes)} used this {outputLabel}";
+        var text = _ethernetSharingActive ? $"Ethernet · WAN {FormatUsage(usedBytes)}" :
+            $"{FormatUsage(usedBytes)} / {FormatUsage(limitBytes)} used this hotspot session";
         if (!string.IsNullOrWhiteSpace(prefix)) text = prefix + "  •  " + text;
         QuotaStatusText.Message = text;
         UpdateMonthlyUsageFooter();

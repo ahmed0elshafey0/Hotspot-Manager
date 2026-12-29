@@ -37,14 +37,15 @@ internal static class WebChecks
         try { change.Apply(policies,true);throw new Exception("Accepted stale profile"); }
         catch(InvalidOperationException) { }
         var group=new DashboardPolicyEdit(DashboardPolicyEdit.Version(policies),"Group A",Members:[fixtureMac],
-            ProfileId:policies.Profiles.Single().Id,Shared:true,AllowanceMb:1.5m,RenewalDay:2,CarryOver:true);
+            ProfileId:policies.Profiles.Single().Id,ShareSpeed:true,AfterDown:0.4,AfterUp:0.2,Shared:true,AllowanceMb:1.5m,RenewalDay:2,CarryOver:true);
         group.Apply(policies,false);
         var move=group with { Name="Group B",Revision=DashboardPolicyEdit.Version(policies) };
         policies.Groups[0]=policies.Groups[0] with { Used=4321 };
         move.Apply(policies,false);
-        if(policies.Groups[0].Used!=4321 || policies.Groups[0].Members.Length!=0 ||
-            policies.For(fixtureMac) is not { Name:"Group B",Used:0,Allowance:1572864 })
-            throw new Exception("Shared usage moved with member");
+        policies.Reconcile(_=>new Dictionary<string,long>{{fixtureMac,4321}});
+        if(policies.Groups[0].Used!=0 || policies.Groups[0].Members.Length!=0 ||
+            policies.For(fixtureMac) is not { Name:"Group B",Used:4321,Allowance:1572864,ShareSpeed:true,AfterDown:0.4,AfterUp:0.2 })
+            throw new Exception("Expected WAN usage to follow the member");
         Console.WriteLine("Web profiles, concurrent changes and group movement passed");
         var accounts=new DashboardAccounts([],users=>Task.CompletedTask,m=>Task.FromResult(m==fixtureMac));
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),

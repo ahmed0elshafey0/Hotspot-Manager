@@ -1,3 +1,7 @@
+# RoutePilot · 1.0.49 · feature/wan-group-limits
+
+Base 6957077 (v1.0.48). Synthetic Windows checks on e3669f6 passed traffic, WFP on unused interface, desktop and browser tests in run 52533128761. Local browser checks at 320–1920 px passed. Final changes include exit overlay and async ICS shutdown, per-period summary recovery, member picker tests, separate WAN caps and LAN monitoring. See ReleaseNotes/1.0.49.md. Verify exact head with windows-check.yml before promotion. No physical ICS changes. Verify the published setup and checksum against the latest release endpoint.
+
 # RoutePilot · main · 1.0.48
 
 - Reports now use a single tab strip. Open Filter to search or choose a date range. The button shows how many filters remain active when collapsed.

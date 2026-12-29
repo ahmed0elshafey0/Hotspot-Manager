@@ -29,8 +29,8 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         ProfileTab.Header=L("Speed profiles","باقات السرعة");
         Heading.Text=L("Find a group","بحث عن مجموعة");
         NewProfile.Content=L("+ New profile","باقة جديدة +");
-        ProfileHint.Text=L("Set the speed for each device. Choose this profile in Groups and save the group. Enter 0 for unlimited.",
-            "حدد سرعة كل جهاز، ثم اختر الباقة في تبويب المجموعات واحفظ المجموعة. اكتب صفرًا لسرعة غير محدودة.");
+        ProfileHint.Text=L("Set a per-device or shared group speed. Choose the sharing mode in Groups. Enter 0 for unlimited.",
+            "حدّد سرعة الباقة واختر طريقة مشاركتها في المجموعات. اكتب صفرًا لسرعة غير محدودة.");
         NameLabel.Text=L("Profile name","اسم الباقة");
         DownLabel.Text=L("↓ Download (Mbps)","↓ تنزيل (Mbps)");
         UpLabel.Text=L("↑ Upload (Mbps)","↑ رفع (Mbps)");
@@ -76,7 +76,12 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         var allowance=g.Shared ? $" / {g.AvailableBytes/(double)Mb:N1}" : "";
         var cycle=g.Shared ? $"{L("Renews","التجديد")} {g.Renewal(DateTime.Today):d}" : L("No shared limit","بدون حد مشترك");
         Summary.Text=$"{online}/{g.Members.Length} {L("online","متصل")}  ·  {g.Used/(double)Mb:N1}{allowance} MB  ·  {cycle}";
-        if(g.Spent) Summary.Text+=$"  ·  {L("Reduced speed","سرعة مخفضة")} ↓ {g.AfterDown} ↑ {g.AfterUp} Mbps";
+        if(g.Spent)
+        {
+            var profile=_read().Profiles.Find(p=>p.Id==g.ProfileId);
+            double Cap(double? normal,double after)=>normal is >0 ? Math.Min(normal.Value,after) : after;
+            Summary.Text+=$"  ·  {L("Reduced speed","سرعة مخفضة")} ↓ {Cap(profile?.Down,g.AfterDown)} ↑ {Cap(profile?.Up,g.AfterUp)} Mbps";
+        }
     }
 
     internal void SelectSearchResult(Guid? group,Guid? profile)

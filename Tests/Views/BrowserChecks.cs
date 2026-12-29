@@ -37,6 +37,14 @@ internal static class BrowserChecks
                       policies:[{domain:'timed.test',clients:[],days:127,start:480,end:960,enabled:true},
                         {domain:'device.test',clients:['02:01:02:03:04:05'],days:0,enabled:true}],visits:[],usage:[]};
                     render();
+                    editPolicy(false,state.groups[0]);
+                    const form=$('policyForm'),picker=form.querySelectorAll('select')[1],query=form.querySelector('input[type=search]');
+                    form.querySelector('table button').click();
+                    query.value='missing';query.oninput();
+                    if(picker.options.length!==1)throw Error('Member filter');
+                    query.value='1.161';query.oninput();picker.selectedIndex=1;picker.onchange();
+                    if(picker.options.length!==1||!form.querySelector('table').textContent.includes('192.168.1.161'))throw Error('Member picker');
+                    form.hidden=true;
                     if(!$('groupStats').textContent.includes('Family')||!$('devices').textContent.includes('Family'))throw Error('Group summary');
                     if (!$('online').querySelector('.high') || !$('devices').querySelector('.high'))
                       throw Error('Missing progress bars');

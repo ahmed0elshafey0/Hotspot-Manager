@@ -11,6 +11,12 @@ public sealed class DeviceCalendarUsage
     public Dictionary<string,Dictionary<string,long>> History { get; set; } = new();
     public Dictionary<string,long> MonthTotals { get; set; } = new();
 
+    internal long SwitchTotal(string previous,string current,long bytes)
+    {
+        MonthTotals[previous]=bytes;
+        return MonthTotals.Remove(current,out var saved) ? saved : 0;
+    }
+
     private Dictionary<string,long> Switch(string period,DateTime oldStart,DateTime newStart,Dictionary<string,long> current)
     {
         if (oldStart==newStart) return current;

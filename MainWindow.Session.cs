@@ -327,16 +327,20 @@ public partial class MainWindow
         if (_exiting) return;
         _exiting = true;
         _transfer?.Cancel();
-        if (installerPath == null) IsEnabled = false;
-        else
-        {
-            AppContent.IsHitTestVisible = false;
-            InstallHeading.Text = T($"Preparing RoutePilot {_pendingUpdate?.Version}", $"تجهيز RoutePilot {_pendingUpdate?.Version}");
-            InstallOverlay.Visibility = Visibility.Visible;
-            InstallOverlay.Focus();
-        }
+        // Keep the active theme intact. A disabled Window applies Windows'
+        // disabled brushes to the navigation rail and the routing indicator.
+        AppContent.IsHitTestVisible = false;
+        InstallHeading.Text = installerPath==null ? T("Closing RoutePilot","جارٍ إغلاق RoutePilot") :
+            T($"Preparing RoutePilot {_pendingUpdate?.Version}", $"تجهيز RoutePilot {_pendingUpdate?.Version}");
+        InstallOverlay.Visibility = Visibility.Visible;
+        InstallOverlay.Focus();
         try
         {
+            if(installerPath==null)
+            {
+                RoutingIndicatorText.Message=T("Closing…","جارٍ الإغلاق…");
+                await ShowInstallStageAsync(T("Saving settings and usage…","جارٍ حفظ الإعدادات والاستهلاك…"));
+            }
             // Keep the verified file locked against writes and replacement through process creation.
             using var stream = installerPath == null ? null : File.OpenRead(installerPath);
             if (stream != null)
@@ -362,8 +366,8 @@ public partial class MainWindow
             {
                 InstallOverlay.Visibility = Visibility.Collapsed;
                 AppContent.IsHitTestVisible = true;
-                IsEnabled = true;
                 _exiting = false;
+                RefreshRouteState(true);
             }
         }
     }
@@ -384,14 +388,16 @@ public partial class MainWindow
                 ThemedMessageDialog.Show("Could not protect the hotspot password. Session settings were not saved.\n" + ex.Message,
                     "Settings", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            if (installerPath != null)
+            if (_ethernetSharingActive || _managedHotspot != null)
                 await ShowInstallStageAsync(T("Stopping Internet sharing…","جارٍ إيقاف مشاركة الإنترنت…"));
             if (_ethernetSharingActive)
             {
-                await StopWiredRouteAsync(installing: installerPath != null);
+                await StopWiredRouteAsync(background: true);
                 _ethernetSharingActive = false;
             }
             if (_managedHotspot != null) await StopWifiAsync(_managedHotspot);
+            if(installerPath==null)
+                await ShowInstallStageAsync(T("Finishing and closing…","جارٍ إنهاء الحفظ والإغلاق…"));
         }
         catch (Exception ex)
         {

@@ -908,6 +908,10 @@ internal static class ViewChecks
         window.Closed += (_, _) => closed = true;
         app.Exit += (_, _) => exited = true;
         ((Button)window.FindName("ExitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(!window.IsEnabled || ((FrameworkElement)window.FindName("AppContent")).IsHitTestVisible ||
+            ((FrameworkElement)window.FindName("InstallOverlay")).Visibility!=Visibility.Visible ||
+            string.IsNullOrWhiteSpace(((TextBlock)window.FindName("InstallStage")).Text))
+            throw new InvalidOperationException("Exit must show progress without disabling the window theme");
         // Exit is an async command; let the dispatcher finish any pending shutdown and window messages.
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while ((!closed || !exited) && DateTime.UtcNow < deadline && !window.Dispatcher.HasShutdownFinished)

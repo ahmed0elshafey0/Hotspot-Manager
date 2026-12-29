@@ -27,9 +27,12 @@ internal static class GroupChecks
         }
         var calendar=new DeviceCalendarUsage();
         var dec=new DateTime(2026,12,29);
+        Check(calendar.SwitchTotal("2026-12","2027-01",700)==0);
         calendar.Advance(dec); calendar.Add("A",700);
         calendar.Advance(dec.AddMonths(1)); calendar.Add("A",40);
         calendar=JsonSerializer.Deserialize<DeviceCalendarUsage>(JsonSerializer.Serialize(calendar))!;
+        Check(calendar.SwitchTotal("2027-01","2026-12",40)==700);
+        Check(calendar.SwitchTotal("2026-12","2027-01",701)==40);
         calendar.Advance(dec);
         Check(calendar.Monthly["A"]==700 && calendar.Daily["A"]==700 && calendar.Weekly["A"]==700);
         calendar.Advance(dec.AddMonths(1));
@@ -69,6 +72,8 @@ internal static class GroupChecks
         policies.Groups[0]=policies.Groups[0] with { Members=["a","A"] };
         try { policies.Validate(_=>true,now.AddMonths(4));throw new Exception("Accepted duplicate membership"); }
         catch (InvalidDataException) { }
+        var legacy=JsonSerializer.Deserialize<DeviceGroup>("{}")!;
+        Check(legacy.AfterDown==1 && legacy.AfterUp==0.5 && !legacy.ShareSpeed);
         var test=new GroupPolicies();
         var totals=new Dictionary<string,long>{{"A",2680},{"B",1860}};
         test.SaveGroup(family,"Home",["A","B"],null,true,4000,1,false,dec,true,0.8,0.2);

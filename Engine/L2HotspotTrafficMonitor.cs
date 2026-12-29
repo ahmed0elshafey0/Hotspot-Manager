@@ -481,7 +481,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public void SetTotalQuota(long quotaBytes, bool enabled)
     {
         Interlocked.Exchange(ref _totalQuotaBytes, Math.Max(0, quotaBytes));
-        Volatile.Write(ref _totalQuotaEnabled, enabled && quotaBytes > 0 ? 1 : 0);
+        Volatile.Write(ref _totalQuotaEnabled, _wifi && enabled && quotaBytes > 0 ? 1 : 0);
         if (IsTotalQuotaExceeded())
             EnforceTotalQuota();
         else
@@ -519,6 +519,9 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     public void ResetSession()
     {
+        Interlocked.Exchange(ref _lanBytes,0);
+        _lastLanBytes=0;
+        LanMbps=0;
         Interlocked.Exchange(ref _sessionTotalBytes, 0);
         Interlocked.Exchange(ref _downloadBytes, 0);
         Interlocked.Exchange(ref _uploadBytes, 0);
@@ -789,7 +792,11 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             {
                 blocker.SetClientFilters(runtime.MacAddress, policy);
                 var active=Volatile.Read(ref _activeByMac).ContainsKey(runtime.MacAddress) && !shouldBlock;
-                blocker.SetRateFilters(runtime.MacAddress,runtime.ClientIps,
+                var ips=runtime.ClientIps;
+                if(active && ips.Length==0 && (runtime.UploadRateBlocked==1 || runtime.DownloadRateBlocked==1 ||
+                    runtime.Rate?.UpBlocked==true || runtime.Rate?.DownBlocked==true))
+                    throw new InvalidOperationException($"Waiting for a client IP to enforce WAN speed for {runtime.MacAddress}.");
+                blocker.SetRateFilters(runtime.MacAddress,ips,
                     active && (runtime.UploadRateBlocked==1 || runtime.Rate?.UpBlocked==true),
                     active && (runtime.DownloadRateBlocked==1 || runtime.Rate?.DownBlocked==true));
                 if (!shouldBlock && associated) runtime.WasAllowed = true;
@@ -817,6 +824,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private bool IsRateBlocked(ClientRuntime runtime, bool isUpload, int packetBytes)
     {
         var group=runtime.Rate;
+        if(runtime.ClientIps.Length==0) return false;
         if(group!=null && (isUpload ? group.UpBlocked : group.DownBlocked) && runtime.PolicyAttemptFailed==0) return true;
         if (IndividualRateBlocked(runtime,isUpload,packetBytes)) return true;
         if(group==null) return false;

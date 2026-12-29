@@ -1,4 +1,21 @@
-# RoutePilot 1.0.48
+# RoutePilot 1.0.49
+
+## العربية
+
+- من «الأجهزة ← الباقات والمجموعات» اختر باقة وفعّل مشاركة السرعة لو عايز حدًا واحدًا لكل الأجهزة. يظل حد الجهاز الأقل ساريًا. ابحث بالاسم أو IP أو MAC وأزل أي عضو من الجدول.
+- يتجمع استهلاك الأعضاء للدورة الحالية عند الحفظ. بعد نفاد حصة المجموعة تستمر الخدمة بسرعة قابلة للضبط، افتراضيًا 1 ميجابت للتنزيل و0.5 للرفع. نفاد حصة الجهاز يقطع الإنترنت.
+- كوتة الجلسة العامة تخص نقطة اتصال Wi-Fi فقط. يعرض المراقب نقل LAN المرصود منفصلًا عن سرعة الإنترنت واستهلاكه.
+- يَستعيد البرنامج العدادات المحفوظة عند العودة إلى شهر سابق. لاسترداد أرقام فقدتها نسخة قديمة استخدم «الأجهزة ← الكوتة ← استعادة الشهر». تعتمد النتيجة على التقارير المتبقية وقد تشمل نقلًا محليًا قديمًا.
+- يعرض زر الخروج تقدم الحفظ وإيقاف المشاركة مع الاحتفاظ بألوان الواجهة.
+
+## English
+
+- Find devices by name, IP or MAC and remove members in the group table. Enable shared WAN speed to pool a profile across members. Individual caps still apply.
+- Saving a group includes members’ current-cycle usage. Set reduced download and upload speeds after the allowance runs out (defaults 1 and 0.5 Mbps). Individual quotas still disconnect.
+- The global session limit applies only to Wi-Fi hotspot output. Monitor shows observed LAN traffic separately. Transfers that bypass the sharing adapter cannot be measured.
+- Returning to a saved calendar period restores counters. Devices → Quota → Recover month can recover legacy losses from retained reports. Older records may include LAN bytes and manual resets may be reversed.
+- Exit shows progress while preserving the theme and keeping Ethernet shutdown off the UI thread.
+
 
 ### 1.0.48
 
@@ -56,7 +73,7 @@ Desktop tables have dedicated icon columns. Reports also show an icon for today'
 
 - Administrators can add, edit and disable accounts in dashboard settings. New accounts require at least eight characters. No extra accounts are created automatically. Editing an account ends its sessions.
 - Operators manage devices, speed profiles and groups, with optional website rule access. Viewers have read-only network and report access. Clients see only their assigned device summary. The server enforces permissions.
-- Use Devices to manage profiles, group membership and optional shared monthly limits and rollover. Previous usage stays in the original group. Close the desktop group editor and refresh before retrying conflicting edits.
+- Use Devices to manage profiles, group membership and optional shared monthly limits and rollover. Usage follows current members. Close the desktop group editor and refresh before retrying conflicting edits.
 
 ### التغييرات في 1.0.42
 
@@ -98,15 +115,19 @@ Active probes are off each time the window opens. Enabling checks sends ICMP to 
 - الحصة الشهرية المشتركة اختيارية. اختر يوم التجديد، وأضف رصيدًا للدورة الحالية أو رحّل المتبقي من الحصة الأساسية مرة واحدة. يتقاسم الأعضاء عدادًا واحدًا. الانتقال بين المجموعات لا ينقل استهلاكًا سابقًا.
 - تعرض لوحة الويب الاستهلاك والتجديد وحدود السرعة الفعلية. تتضمن النسخة الاحتياطية الكاملة المجموعات والباقات. لا تغيّر استعادة نسخة قديمة مجموعاتك الحالية.
 
+### WAN and LAN
+
+The LAN meter counts observed client IP frames once, including client-to-client frames, local adapter addresses, downstream prefixes, private, link-local and multicast endpoints. Private routed services are treated as local. Only WAN contributes to usage, bandwidth policing and allowances. The live LAN graph and total cover the current session. IP forwarding rate windows require a discovered client IP. A device access block still uses MAC filters. Old usage records cannot be split retroactively. Moving the clock selects a period without changing timestamps of traffic already observed.
+
 ### Profiles and shared monthly allowances
 
 - Open Devices → Profiles & groups to create groups and assign members. Devices stay ungrouped until assigned. Reuse a speed profile across groups. The lower nonzero device or profile cap wins.
-- Optional monthly shared allowances support a renewal day, current-cycle top-ups and one cycle of base allowance rollover. Members share a packet counter. Moving devices never transfers previous charges.
+- Optional monthly shared allowances support a renewal day, current-cycle top-ups and one cycle of base allowance rollover. New members bring calendar usage for day 1 or retained reports for other renewal days. Removing a device removes its contribution.
 - The dashboard shows membership, consumption, renewal and effective caps. Full profile backups include groups and profiles. Importing an older backup preserves existing groups.
 
-A speed of zero is unrestricted in that direction. The profile editor saves reusable bandwidth limits. Save the group to assign the selected profile. All members retain their individual settings, manual blocks, quotas and website restrictions. This version supports monthly group cycles. Use the device controls for individual session, daily and weekly limits. Group usage is recorded from assignment, including when shared enforcement is off. Re-enabling the cap checks that same cycle's usage. Reset only if you want to forgive it. Values marked MB use 1,048,576 bytes. Day 31 falls on the last day of shorter months.
+A speed of zero is unrestricted in that direction. The profile editor saves reusable bandwidth limits. Save the group to assign the selected profile. All members retain their individual settings, manual blocks, quotas and website restrictions. This version supports monthly group cycles. Use the device controls for individual session, daily and weekly limits. Group usage includes prior consumption this cycle, including when shared enforcement is off. Re-enabling the cap checks that same cycle's usage. Reset only if you want to forgive it. Values marked MB use 1,048,576 bytes. Day 31 falls on the last day of shorter months.
 
-The last observed crossing frame is charged in full and triggers policy refresh for the group. This is packet policing. WFP activation delay, packet capture loss and process interruption can affect the observed total. The web summary is read-only. Editing groups requires the desktop. Full profile import replaces groups only when the file includes them. Device-only exports do not include group membership.
+Group speed changes on the next policy sync. Sharing sets one aggregate cap per direction and does not guarantee equal shares. This is packet policing. WFP activation delay, packet capture loss and process interruption can affect the observed total. Desktop and web share the same group policy. Full profile import replaces groups only when the file includes them. Device-only exports do not include group membership.
 
 
 ### التغييرات في 1.0.39
