@@ -97,7 +97,10 @@ var fixedPlan = new EthernetAddressService.LanPlan(7, IPAddress.Parse("192.168.1
 EthernetAddressService.CheckFixedAddress(fixedPlan, fixedPlan);
 var defaultIp = IPAddress.Parse("192.168.137.1");
 var drift = EthernetAddressService.Inspect("test",7,fixedPlan.Address,false,[new(defaultIp,24)],[]);
-Check(!new EngineSettings().RecoverIcsGateway && !EthernetAddressService.CanRecover(false,fixedPlan,drift) &&
+Check(new EngineSettings() is { InterfaceLanguage: "en", InterfaceTheme: "redwood", StartOnLogon: true,
+    StartInTray: false, FetchSiteIcons: true, RestoreRouting: true, CloseToTray: true, RecoverIcsGateway: true },
+    "First-run preferences");
+Check(new EngineSettings().RecoverIcsGateway && !EthernetAddressService.CanRecover(false,fixedPlan,drift) &&
     EthernetAddressService.CanRecover(true,fixedPlan,drift), "Gateway recovery is opt-in");
 foreach (var unsafePlan in new[] {
     drift with { Index = 8 }, drift with { Address = defaultIp },

@@ -215,16 +215,15 @@ internal static class ViewChecks
         topology.Close();
         Console.WriteLine("Logical map, search, device details, online filter and zoom passed");
         var groupFixture = new GroupPolicies();
-        var groupEditor = new GroupsWindow(()=>groupFixture,()=>new[] { new DeviceRow { DeviceType="Fixture", MacAddress="02:00:00:00:11:22" } },
-            edit=>edit(groupFixture)) { Owner=window };
-        groupEditor.Show();
+        var groupEditor = new GroupsEditor(()=>groupFixture,()=>new[] { new DeviceRow { DeviceType="Fixture", MacAddress="02:00:00:00:11:22" } },
+            edit=>edit(groupFixture));
         ((TextBox)groupEditor.FindName("GroupName")).Text="Family";
         ((TextBox)groupEditor.FindName("Quota")).Text="200";
         ((CheckBox)groupEditor.FindName("Shared")).IsChecked=true;
         ((CheckBox)((StackPanel)groupEditor.FindName("Members")).Children[0]).IsChecked=true;
         ((Button)groupEditor.FindName("Save")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (groupFixture.For("02:00:00:00:11:22")?.Allowance!=200*1024*1024) throw new Exception("Group editor");
-        groupEditor.Close();
+
         Console.WriteLine("Group editor saved shared allowance");
         var nav = (ListBox)window.FindName("MainTabControl");
         var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking", "About" };
@@ -343,7 +342,7 @@ internal static class ViewChecks
             CallRoute("LoadEngineSettings");
         }
         activeField.SetValue(window, true);
-        CallRoute("RememberSession", false);
+        CallRoute("SaveRunningRoute");
         activeField.SetValue(window, false);
         ReloadRoute();
         lan.IPv4 = "192.168.137.1";
@@ -367,6 +366,9 @@ internal static class ViewChecks
         if ((bool)Setting("EthernetMode") || !(bool)Setting("WifiCompatibility") ||
             !(bool)CallRoute("RestoreRouteSelection", wan, lan) || targets.SelectedItem == lan || outputMode.SelectedIndex != 0)
             throw new InvalidOperationException("A stale Ethernet target must not hijack restored Wi-Fi");
+        CallRoute("ClearResume");
+        ReloadRoute();
+        if ((bool)Setting("ResumeSharing")) throw new Exception("A stopped route must stay off after a restart");
         choices.Remove(wan);
         Console.WriteLine("Ethernet to Wi-Fi switch and compatibility mode checks passed");
         inputs.SelectedItem = originalSource;
@@ -394,7 +396,7 @@ internal static class ViewChecks
                 ((ComboBoxItem)quotaPeriod.Items[0]).Tag?.ToString() != "Session" ||
                 quotaPeriod.SelectedIndex != savedPeriod || outputMode.SelectedIndex != selectedOutput ||
                 editor.Text != beforeIp || editor.FlowDirection != FlowDirection.LeftToRight ||
-                ((DataGrid)window.FindName("WebsiteBlockRulesGrid")).Columns[0].Header?.ToString() != (rtl ? "النطاق" : "Domain"))
+                ((DataGrid)window.FindName("WebsiteBlockRulesGrid")).Columns[1].Header?.ToString() != (rtl ? "النطاق" : "Domain"))
                 throw new InvalidOperationException("Language, layout or preserved values failed: " + lang);
             foreach (var name in TableNames)
             {
@@ -412,7 +414,20 @@ internal static class ViewChecks
                     throw new InvalidOperationException("Filter explanation missing: " + key);
             }
         }
-        Console.WriteLine("Language persistence, Arabic layout, menu keys and filter explanations passed");
+        foreach (var key in new[]{"WebsiteBlockRulesGrid","SiteVisitsReportGrid","TopDomainsReportGrid","PolicyList"})
+        {
+            var domainGrid=(DataGrid)window.FindName(key);
+            if (domainGrid.Columns.OfType<DataGridTemplateColumn>().Count(c=>c.CellTemplate.LoadContent() is HotspotManager.Controls.SiteIcon)!=1 ||
+                !domainGrid.Columns.Any(c=>c.SortMemberPath=="Domain")) throw new Exception("Expected a separate site icon column in "+key);
+        }
+        var timeoutBox=(ComboBox)window.FindName("IdleMinutes");
+        timeoutBox.ApplyTemplate();
+        if (timeoutBox.Template.FindName("PART_EditableTextBox",timeoutBox) is not TextBox timeoutEditor ||
+            timeoutEditor.Text!="10") throw new Exception("Idle minutes not displayed: "+timeoutBox.Text);
+        timeoutEditor.Text="37";
+        if (timeoutBox.Text!="37") throw new Exception("Custom idle minutes not editable");
+        timeoutBox.Text="10";
+        Console.WriteLine("Language persistence, site icon columns, editable timeout, Arabic layout, menu keys and filter explanations passed");
         var master = (ToggleButton)window.FindName("WebsiteFiltersToggle");
         if (master is CheckBox) throw new InvalidOperationException("Website filter master must be a switch");
         foreach (var option in new[] { "QuicToggle", "SecureDnsToggle", "LocalDnsToggle", "AdultSitesToggle", "NdpiToggle" })
@@ -569,6 +584,19 @@ internal static class ViewChecks
                     if (!badge.IsVisible || badge.ActualWidth < 40) throw new InvalidOperationException("Missing routing indicator");
                     if (!view.IsVisible || view.ActualWidth < 600 || view.ActualHeight < 350)
                         throw new InvalidOperationException(pages[i] + " has no usable layout");
+                    if (pages[i] == "Reports")
+                    {
+                        if (Math.Abs(((Button)window.FindName("DeleteHistoryButton")).ActualHeight -
+                            ((Button)window.FindName("LastMonthButton")).ActualHeight) > 0.5)
+                            throw new Exception("Report action heights differ");
+                        foreach (var key in new[]{"ReportFromDatePicker","ReportToDatePicker"})
+                        {
+                            var reportDateControl=(DatePicker)window.FindName(key);
+                            reportDateControl.ApplyTemplate();
+                            if (reportDateControl.Template.FindName("PART_Button",reportDateControl) is not Button { Content: System.Windows.Shapes.Path })
+                                throw new Exception("Missing calendar glyph " + key);
+                        }
+                    }
                     if (pages[i] == "WebsiteBlocking")
                     {
                         var policyTabs = (TabControl)window.FindName("PolicyTabs");
@@ -587,10 +615,13 @@ internal static class ViewChecks
                     if (pages[i] == "Devices")
                     {
                         var deviceTabs = (TabControl)window.FindName("DeviceTabs");
-                        foreach (int tab in new[] { 0, 2, 1 })
+                        foreach (int tab in new[] { 0, 3, 2, 1 })
                         {
                             deviceTabs.SelectedIndex = tab;
                             window.UpdateLayout();
+                            if (((ContentControl)window.FindName("GroupHost")).IsVisible != (tab == 3) ||
+                                ((DataGrid)window.FindName("AllDevicesGrid")).IsVisible == (tab == 3))
+                                throw new Exception("Group editor must occupy its own tab");
                             foreach (string action in new[] { "ResetDeviceTotalsButton", "ResetMonthlyUsageButton" })
                                 if (((Button)window.FindName(action)).IsVisible != (tab == 1))
                                     throw new Exception("Reset action outside quota: " + action);

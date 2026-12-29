@@ -59,10 +59,10 @@ public sealed class EngineSettings
     public string? TargetAdapterId { get; set; }
     public string? GatewayAddress { get; set; }
     public bool EthernetMode { get; set; }
-    public bool StartOnLogon { get; set; } = false;
+    public bool StartOnLogon { get; set; } = true;
     public bool StartInTray { get; set; } = false;
-    public bool FetchSiteIcons { get; set; }
-    public bool RecoverIcsGateway { get; set; }
+    public bool FetchSiteIcons { get; set; } = true;
+    public bool RecoverIcsGateway { get; set; } = true;
     public bool RestoreRouting { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
     public bool ResumeSharing { get; set; }

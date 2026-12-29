@@ -29,9 +29,9 @@ public partial class MainWindow
             }
             void Groups(Guid? group,Guid? profile)
             {
-                var editor=new GroupsWindow(()=>_quotaState.Policies,()=>_allDevices,CommitGroupPolicy) { Owner=this };
-                editor.SelectSearchResult(group,profile);
-                editor.ShowDialog();
+                MainTabControl.SelectedIndex = 2;
+                DeviceTabs.SelectedIndex = 3;
+                if (GroupHost.Content is GroupsEditor editor) editor.SelectSearchResult(group, profile);
             }
             var settings=T("Settings","الإعدادات");
             var reports=T("Reports","التقارير");

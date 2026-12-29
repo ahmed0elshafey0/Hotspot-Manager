@@ -65,6 +65,7 @@ public partial class App : System.Windows.Application
         var main = new MainWindow();
         MainWindow = main;
         main.Show();
+        if (System.Reflection.Assembly.GetEntryAssembly() == typeof(App).Assembly) main.EnsureStartupRegistration();
         _readyWindow = main;
     }
 

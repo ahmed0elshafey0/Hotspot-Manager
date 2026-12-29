@@ -10,7 +10,7 @@ using ComboBox = System.Windows.Controls.ComboBox;
 
 namespace HotspotManager;
 
-public partial class GroupsWindow : Window
+public partial class GroupsEditor : System.Windows.Controls.UserControl
 {
     private static string L(string en,string ar) => UiLanguage.Current.Arabic ? ar : en;
     private const long Mb=1024*1024;
@@ -22,13 +22,13 @@ public partial class GroupsWindow : Window
     private DateTime _loadedCycle;
     private readonly System.Windows.Threading.DispatcherTimer _timer=new() { Interval=TimeSpan.FromSeconds(2) };
 
-    internal GroupsWindow(Func<GroupPolicies> read,Func<IEnumerable<DeviceRow>> devices,Action<Action<GroupPolicies>> write)
+    internal GroupsEditor(Func<GroupPolicies> read,Func<IEnumerable<DeviceRow>> devices,Action<Action<GroupPolicies>> write)
     {
         _read=read;_devices=devices;_write=write;
         InitializeComponent();
         FlowDirection=UiLanguage.Current.Direction;
-        SourceInitialized+=(_,_)=>WindowTitleBarTheme.Apply(this);
-        Title=Heading.Text=L("Profiles & groups","الباقات والمجموعات");
+
+        Heading.Text=L("Profiles & groups","الباقات والمجموعات");
         Search.ToolTip=L("Search groups","بحث في المجموعات");
         NewGroup.Content=L("+ New group","مجموعة جديدة +");
         GroupLabel.Text=L("Group name","اسم المجموعة");
@@ -48,7 +48,7 @@ public partial class GroupsWindow : Window
         Reload(_read().Groups.FirstOrDefault()?.Id);
         _timer.Tick+=(_,_)=>RefreshUsage();
         Loaded+=(_,_)=>_timer.Start();
-        Closed+=(_,_)=>_timer.Stop();
+        Unloaded+=(_,_)=>_timer.Stop();
     }
 
     private void RefreshUsage()
@@ -116,7 +116,7 @@ public partial class GroupsWindow : Window
         if (!_loading && Groups.SelectedItem is DeviceGroup g) LoadGroup(g);
     }
     private void New_Click(object sender,RoutedEventArgs e) { Search.Clear();Reload(null);GroupName.Focus(); }
-    private bool Confirm(string en,string ar) => ThemedMessageDialog.Show(L(en,ar),Title,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+    private bool Confirm(string en,string ar) => ThemedMessageDialog.Show(L(en,ar),Heading.Text,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
     private bool Commit(Action<GroupPolicies> edit)
     {
         try { _write(edit);return true; }
@@ -124,7 +124,7 @@ public partial class GroupsWindow : Window
         {
             var message=error is ArgumentException ? L("Use a unique name, a valid speed and a positive shared allowance. Renewal day must be 1–31.",
                 "اختر اسمًا فريدًا وسرعة صالحة وحصة مشتركة موجبة. يجب أن يكون يوم التجديد بين ١ و٣١.") : error.Message;
-            ThemedMessageDialog.Show(L("Cannot save changes. ","تعذّر حفظ التغييرات. ")+message,Title,MessageBoxButton.OK,MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(L("Cannot save changes. ","تعذّر حفظ التغييرات. ")+message,Heading.Text,MessageBoxButton.OK,MessageBoxImage.Warning);
             return false;
         }
     }
@@ -177,7 +177,7 @@ public partial class GroupsWindow : Window
         var name=Field(L("Profile name","اسم الباقة"));
         var down=Field(L("Download Mbps · 0 for unlimited","التنزيل بالميجابت · صفر بلا حد"));
         var up=Field(L("Upload Mbps · 0 for unlimited","الرفع بالميجابت · صفر بلا حد"));
-        var window=new Window { Owner=this,Title=EditProfiles.Content.ToString(),Background=Background,Foreground=Foreground,FlowDirection=FlowDirection,
+        var window=new Window { Owner=Window.GetWindow(this),Title=EditProfiles.Content.ToString(),Background=Background,Foreground=Foreground,FlowDirection=FlowDirection,
             Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel };
         var save=new Button { Content=L("Save profile","حفظ الباقة"),Padding=new Thickness(10),Margin=new Thickness(0,12,0,6) };
         var remove=new Button { Content=L("Delete unused profile","حذف باقة غير مستخدمة"),Padding=new Thickness(10) };

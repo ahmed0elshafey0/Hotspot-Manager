@@ -6,11 +6,7 @@ namespace HotspotManager;
 
 public partial class MainWindow
 {
-    private void OpenGroups(object sender,RoutedEventArgs e)
-    {
-        var editor=new GroupsWindow(()=>_quotaState.Policies,()=>_allDevices,CommitGroupPolicy) { Owner=this };
-        editor.ShowDialog();
-    }
+    private GroupsEditor CreateGroupEditor() => new(()=>_quotaState.Policies,()=>_allDevices,CommitGroupPolicy);
 
     private void CommitGroupPolicy(Action<GroupPolicies> edit)
     {

@@ -1,3 +1,10 @@
+# RoutePilot · main · 1.0.47
+
+- RoutePilot saves successful starts immediately and waits for the original adapters and Windows connection profile after a restart. Device policies load before monitoring starts.
+- Fresh installs use English, RedWood, visible Windows startup, route and gateway recovery, background operation and direct HTTPS site icons. Existing preferences are preserved. Displayed domains may receive favicon requests. Disable fetching in About if needed.
+- Devices now includes a Profiles & groups tab. Site icons have separate columns and appear on the top domain card. Reports have calendar buttons and aligned history actions. Web idle minutes are editable. About includes the developer and repository links.
+- حفظ المشاركة فور التشغيل لاستعادتها بعد إعادة التشغيل، وإضافة تبويب الباقات والمجموعات وتحسين الأيقونات والتقويم ومهلة خمول الويب وروابط المطور.
+
 # RoutePilot · feature/advanced-icons · 1.0.46 candidate
 
 1.0.43 published and verified. SHA-256 23cf3665bb0ec0b9b39e8108b120b48be88eee640fab86477d8fa2cefec5cf38. 1.0.44 passed Windows 52484728552 including offline transfer and WPF notice navigation. Verify main runs 52486037136 and 52486037088 and download. 1.0.45 4748c99 includes Ctrl+K. Check 52486562206 for this exact revision before promotion. Earlier map 5e3d7e1 passed 52485444313.

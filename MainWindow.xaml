@@ -7,12 +7,12 @@
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
-        <DataTemplate x:Key="DomainWithIcon">
-            <Grid HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" ToolTip="{Binding Domain}">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <controls:SiteIcon Domain="{Binding Domain}" Margin="0,0,5,0"/>
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Domain}" TextTrimming="CharacterEllipsis"/>
-            </Grid>
+        <DataTemplate x:Key="DomainIcon">
+            <controls:SiteIcon Domain="{Binding Domain}" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Domain}"/>
+        </DataTemplate>
+        <DataTemplate x:Key="DomainLabel">
+            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" TextAlignment="Center"
+                       Text="{Binding Domain}" ToolTip="{Binding Domain}" TextTrimming="CharacterEllipsis"/>
         </DataTemplate>
         <SolidColorBrush x:Key="RouteLive" Color="#176648"/>
         <SolidColorBrush x:Key="RouteInk" Color="#FFFFFF"/>
@@ -116,7 +116,7 @@
                         <Grid>
                             <Border x:Name="ComboBorder" Background="{DynamicResource SelectedBrush}" BorderBrush="{DynamicResource EdgeBrush}"
                                     BorderThickness="1" CornerRadius="{DynamicResource Radius8}"/>
-                            <ContentPresenter Margin="8,0,34,0" VerticalAlignment="Center"
+                            <ContentPresenter x:Name="SelectedContent" Margin="8,0,34,0" VerticalAlignment="Center"
                                               HorizontalAlignment="Left" IsHitTestVisible="False"
                                               TextElement.Foreground="{DynamicResource TextBrush}"
                                               Content="{TemplateBinding SelectionBoxItem}"
@@ -148,6 +148,9 @@
                                 <TextBlock Text="▼" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}" FontSize="10"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </ToggleButton>
+                            <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Style="{x:Null}"
+                                     Background="Transparent" Foreground="{TemplateBinding Foreground}" BorderThickness="0"
+                                     VerticalContentAlignment="Center" Margin="7,1,32,1" IsReadOnly="{TemplateBinding IsReadOnly}"/>
                             <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
                                    Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}"
                                    PopupAnimation="Fade">
@@ -160,6 +163,10 @@
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsEditable" Value="True">
+                                <Setter TargetName="SelectedContent" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
                             </Trigger>
@@ -285,7 +292,10 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <Border Grid.ColumnSpan="2" Background="{DynamicResource PageBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius8}"/>
                             <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0" Background="Transparent" Foreground="{DynamicResource TextBrush}" BorderBrush="Transparent" BorderThickness="0" Padding="5,0" VerticalContentAlignment="Center" FocusVisualStyle="{x:Null}"/>
-                            <Button x:Name="PART_Button" Grid.Column="1" Width="30" Focusable="False" IsTabStop="False" Padding="3" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource LinkBrush}" BorderBrush="{DynamicResource SelectedBrush}" BorderThickness="0" Content="▦">
+                            <Button x:Name="PART_Button" Grid.Column="1" Width="30" Focusable="False" IsTabStop="False" Padding="3" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource LinkBrush}" BorderBrush="{DynamicResource SelectedBrush}" BorderThickness="0" AutomationProperties.Name="{Binding [OpenCalendar], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}">
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="M1,4 L17,4 17,18 1,18 Z M5,1 L5,6 M13,1 L13,6 M1,8 L17,8 M4,11 L6,11 M8,11 L10,11 M12,11 L14,11 M4,14.5 L6,14.5 M8,14.5 L10,14.5"/>
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button"><Border x:Name="DateButtonBorder" Background="{TemplateBinding Background}" BorderThickness="0" CornerRadius="{DynamicResource ArrowRadius}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="DateButtonBorder" Property="Background" Value="{DynamicResource RaisedBrush}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="DateButtonBorder" Property="Background" Value="{DynamicResource AccentBrush}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="DateButtonBorder" Property="Background" Value="{DynamicResource PageBrush}"/><Setter Property="Foreground" Value="{DynamicResource DisabledBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
                                 </Button.Template>
@@ -1135,8 +1145,11 @@
                 <TabItem Header="{Binding [Overview], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource HeaderTabItemStyle}" Padding="13,7"/>
                 <TabItem Header="{Binding [Quota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource HeaderTabItemStyle}" Padding="13,7"/>
                 <TabItem Header="{Binding [RPBandwidth], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource HeaderTabItemStyle}" Padding="13,7"/>
+                <TabItem Header="{Binding [ProfilesGroups], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource HeaderTabItemStyle}" Padding="13,7"/>
             </TabControl>
-            <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius19}" Padding="16" Margin="0,0,0,12">
+            <ContentControl x:Name="GroupHost" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            <Border x:Name="DeviceToolbar" Grid.Row="1" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius19}" Padding="16" Margin="0,0,0,12">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -1145,7 +1158,6 @@
                         <ui:StatusLabel x:Name="ManagementDeviceCountText" Text="{Binding [0Devices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource WarningBrush}" Margin="10,0,10,0" ToolTip="{Binding [NewDevicesStartWithInternetOFF], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <WrapPanel x:Name="DeviceAdminActions" Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                        <Button Content="{Binding [ProfilesGroups], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="OpenGroups" Padding="10,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" Margin="0,0,6,0"/>
                         <Button Content="{Binding [Rename], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RenameManagementDevice_Click" Padding="9,6" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Margin="0,0,8,0"/>
                         <Button Content="{Binding [Export], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ExportDevices_Click" ToolTip="{Binding [SaveAllDevicesQuotasAndUsage], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
                         <Button Content="{Binding [Import], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ImportDevices_Click" ToolTip="{Binding [MergeDevicesAndQuotasFromA], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
@@ -1239,7 +1251,7 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
-            <Border Grid.Row="3" MaxHeight="230" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius14}" Padding="12" Margin="0,12,0,0">
+            <Border x:Name="DeviceDetailsPanel" Grid.Row="3" MaxHeight="230" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius14}" Padding="12" Margin="0,12,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Expander Grid.Row="0" Margin="0,0,0,8" Foreground="{DynamicResource BodyBrush}">
@@ -1324,7 +1336,7 @@
                 <Border Grid.Column="4" Padding="10,9" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius14}"><StackPanel><TextBlock Text="{Binding [DNSQueriesToday], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/><TextBlock x:Name="ReportSiteVisitsCountText" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0"/></StackPanel></Border>
                 <Border Grid.Column="6" Padding="10,9" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius14}"><StackPanel><TextBlock Text="{Binding [QuotaAlertsToday], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/><TextBlock x:Name="ReportQuotaAlertsCountText" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,4,0,0"/></StackPanel></Border>
                 <Border Grid.Column="8" Padding="10,9" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius14}"><StackPanel><TextBlock Text="{Binding [DailyUsage], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/><TextBlock x:Name="ReportDailyUsageText" Text="{Binding [0MB], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" Margin="0,3,0,0"/><TextBlock x:Name="ReportDailyUsageBreakdownText" Text="{Binding [0MB0MB], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
-                <Border Grid.Column="10" Padding="10,9" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius14}"><StackPanel><TextBlock Text="{Binding [TopDomainToday], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/><TextBlock x:Name="ReportTopDomainText" FlowDirection="LeftToRight" Text="{Binding [NoDataYet], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding [MostQueriedDomainSeenToday], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ui:StatusLabel x:Name="ReportTopDomainCountText" Text="{Binding [NoDNSObservationsToday], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
+                <Border Grid.Column="10" Padding="10,9" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius14}"><StackPanel><TextBlock Text="{Binding [TopDomainToday], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/><DockPanel FlowDirection="LeftToRight" Margin="0,5,0,0"><controls:SiteIcon x:Name="TopDomainIcon" Domain="{Binding Text, ElementName=ReportTopDomainText}" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed"/><TextBlock x:Name="ReportTopDomainText" VerticalAlignment="Center" FlowDirection="LeftToRight" Text="{Binding [NoDataYet], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding [MostQueriedDomainSeenToday], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/></DockPanel><ui:StatusLabel x:Name="ReportTopDomainCountText" Text="{Binding [NoDNSObservationsToday], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/></StackPanel></Border>
             </Grid>
             </Border>
             <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius10}" Padding="10" Margin="0,0,0,10">
@@ -1350,8 +1362,8 @@
                         <Button Tag="2" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick2], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
                         <Button Tag="3" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick3], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
                         <Button Tag="4" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick4], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
-                        <Button Tag="5" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick5], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
-                    <Button Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}" Click="DeleteRange_Click" Style="{StaticResource ThemedButtonStyle}" Padding="10,6" Margin="0,2,6,2" Content="{Binding [RPDeleteRange], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/></WrapPanel>
+                        <Button x:Name="LastMonthButton" Tag="5" Click="ReportPeriod_Click" Content="{Binding [PeriodQuick5], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ThemedButtonStyle}" Margin="0,0,5,0" Padding="9,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                    <Button Background="{DynamicResource NegativeBrush}" Foreground="{DynamicResource OnRedBrush}" x:Name="DeleteHistoryButton" Click="DeleteRange_Click" Style="{StaticResource ThemedButtonStyle}" Padding="9,4" Margin="0,0,5,0" Content="{Binding [RPDeleteRange], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/></WrapPanel>
                     <ui:StatusLabel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="6" x:Name="ReportFilterStatusText" Visibility="Collapsed" Foreground="{DynamicResource DangerBrush}" Margin="2,6,0,0" TextWrapping="Wrap"/>
                 </Grid>
             </Border>
@@ -1380,7 +1392,8 @@
                             <TextBlock Text="{Binding [SelectAVisitToClearThat], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </DockPanel>
                         <DataGrid Grid.Row="1" x:Name="SiteVisitsReportGrid" Style="{StaticResource ReportDataGridStyle}">
-                            <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Time], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Timestamp}" MinWidth="34" Width="1.55*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceName}" MinWidth="34" Width="1.7*"/><DataGridTextColumn ElementStyle="{StaticResource AddressCellStyle}" Header="MAC" Binding="{Binding MacAddress}" MinWidth="34" Width="1.65*"/><DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainWithIcon}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [DetectionMethod], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DetectionMethod, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*"/>
+                            <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Time], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Timestamp}" MinWidth="34" Width="1.55*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceName}" MinWidth="34" Width="1.7*"/><DataGridTextColumn ElementStyle="{StaticResource AddressCellStyle}" Header="MAC" Binding="{Binding MacAddress}" MinWidth="34" Width="1.65*"/><DataGridTemplateColumn Header="{Binding [SiteIconHeader], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" CanUserSort="False" CellTemplate="{StaticResource DomainIcon}" Width="0.5*" MinWidth="43" MaxWidth="60"/>
+                    <DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainLabel}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [DetectionMethod], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DetectionMethod, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*"/>
                                 <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}}" ElementStyle="{StaticResource VisitStatusStyle}" SortMemberPath="Outcome" Binding="{Binding Outcome, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="70" Width="1.25*"/><DataGridTextColumn Header="IP" Binding="{Binding IpAddress}" ElementStyle="{StaticResource AddressCellStyle}" MinWidth="48" Width="1.25*"/></DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -1394,7 +1407,8 @@
                     <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="0.95*"/></Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Background="{DynamicResource PageBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius10}" Padding="12"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><TextBlock Grid.Row="0" Text="{Binding [TrafficUsageByHourLast24], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/><Canvas Grid.Row="1" x:Name="UsageChartCanvas" Height="280" Background="{DynamicResource PageBrush}" SizeChanged="UsageChartCanvas_SizeChanged"/><TextBlock Grid.Row="1" x:Name="UsageChartEmptyText" Text="{Binding [UsageSamplesWillAppearAfterThe], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/></Grid></Border>
                         <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius10}" Padding="10"><DockPanel><TextBlock DockPanel.Dock="Top" Text="{Binding [UsageByDeviceLast30Days], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/><DataGrid x:Name="UsageByDeviceReportGrid" Style="{StaticResource ReportDataGridStyle}"><DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceName}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Download], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Download}" MinWidth="34" Width="0.9*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Upload], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Upload}" MinWidth="34" Width="0.9*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Total], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Total}" MinWidth="34" Width="0.9*"/></DataGrid.Columns></DataGrid></DockPanel></Border>
-                        <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius10}" Padding="10"><DockPanel><TextBlock DockPanel.Dock="Top" Text="{Binding [MostVisitedDomains], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock DockPanel.Dock="Bottom" Text="{Binding [BasedOnObservedDNSQueriesNot], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource WarningBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/><DataGrid x:Name="TopDomainsReportGrid" Style="{StaticResource ReportDataGridStyle}"><DataGrid.Columns><DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainWithIcon}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Queries], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding QueryCount}" MinWidth="34" Width="0.7*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Devices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceCount}" MinWidth="34" Width="0.65*"/></DataGrid.Columns></DataGrid></DockPanel></Border>
+                        <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius10}" Padding="10"><DockPanel><TextBlock DockPanel.Dock="Top" Text="{Binding [MostVisitedDomains], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock DockPanel.Dock="Bottom" Text="{Binding [BasedOnObservedDNSQueriesNot], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource WarningBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/><DataGrid x:Name="TopDomainsReportGrid" Style="{StaticResource ReportDataGridStyle}"><DataGrid.Columns><DataGridTemplateColumn Header="{Binding [SiteIconHeader], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" CanUserSort="False" CellTemplate="{StaticResource DomainIcon}" Width="0.5*" MinWidth="43" MaxWidth="60"/>
+                    <DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainLabel}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Queries], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding QueryCount}" MinWidth="34" Width="0.7*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Devices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceCount}" MinWidth="34" Width="0.65*"/></DataGrid.Columns></DataGrid></DockPanel></Border>
                     </Grid>
                 </TabItem>
             </TabControl>
@@ -1407,7 +1421,16 @@
                             <Border Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}" Padding="22">
                                 <StackPanel>
                                     <TextBlock x:Name="AboutTitle" FontSize="22" FontWeight="SemiBold" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                    <TextBlock Margin="0,6,0,12" Text="{Binding [DevelopedByAhmedElshafeyGithubcomahmed0elshafey0HotspotManager], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" TextWrapping="Wrap"/>
+                                    <Expander x:Name="DeveloperDetails" Header="{Binding [AboutDeveloper], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,9,0,12" Foreground="{DynamicResource TextBrush}" Cursor="Hand">
+                                        <StackPanel Margin="22,8,0,5" Cursor="Arrow">
+                                            <TextBlock Text="Ahmed Elshafey" FontWeight="SemiBold" FontSize="16"/>
+                                            <TextBlock Text="Oracle Apps Developer" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,6"/>
+                                            <WrapPanel>
+                                                <TextBlock Margin="0,0,18,0"><Hyperlink NavigateUri="https://www.linkedin.com/in/ahmed0elshafey0/" RequestNavigate="OpenDeveloperLink" Foreground="{DynamicResource LinkBrush}">LinkedIn ↗</Hyperlink></TextBlock>
+                                                <TextBlock><Hyperlink NavigateUri="https://github.com/ahmed0elshafey0/Hotspot-Manager" RequestNavigate="OpenDeveloperLink" Foreground="{DynamicResource LinkBrush}"><Run Text="{Binding [ProjectRepository], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/></Hyperlink></TextBlock>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Expander>
                                     <TextBlock TextWrapping="Wrap" Text="{Binding [ShareAWindowsConnectionOverA], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                                 </StackPanel>
                             </Border>
@@ -1571,7 +1594,7 @@
                                             <WrapPanel>
                                                 <StackPanel Margin="0,0,16,8">
                                                     <TextBlock Text="{Binding [SessionIdle], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,0,0,4"/>
-                                                    <ComboBox x:Name="IdleMinutes" IsEditable="True" Width="166" Height="34" FlowDirection="LeftToRight"/>
+                                                    <ComboBox x:Name="IdleMinutes" Style="{StaticResource ThemedComboBoxStyle}" IsEditable="True" IsTextSearchEnabled="False" VerticalContentAlignment="Center" Padding="8,4" Width="166" Height="34" FlowDirection="LeftToRight"/>
                                                 </StackPanel>
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding [SessionMax], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,0,0,4"/>
@@ -1724,7 +1747,8 @@
             </DockPanel>
             <DataGrid x:Name="WebsiteBlockRulesGrid" Grid.Row="3" Style="{StaticResource ManagementTable}" Margin="0,0,0,0">
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainWithIcon}" MinWidth="34" Width="1.65*"/>
+                    <DataGridTemplateColumn Header="{Binding [SiteIconHeader], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" CanUserSort="False" CellTemplate="{StaticResource DomainIcon}" Width="0.5*" MinWidth="43" MaxWidth="60"/>
+                    <DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainLabel}" MinWidth="34" Width="1.65*"/>
                     <DataGridTemplateColumn Header="IPv4 / IPv6" Width="2*" MinWidth="130">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate>
                             <TextBlock TextAlignment="Center" FlowDirection="LeftToRight" Text="{Binding ResolvedAddresses}" ToolTip="{Binding ResolvedAddresses}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
@@ -1824,7 +1848,8 @@
                     </StackPanel></Border>
                     <DataGrid x:Name="PolicyList" MinHeight="88" Margin="0,8" Style="{StaticResource ManagementTable}">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainWithIcon}" Width="1.2*"/>
+                            <DataGridTemplateColumn Header="{Binding [SiteIconHeader], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" CanUserSort="False" CellTemplate="{StaticResource DomainIcon}" Width="0.5*" MinWidth="43" MaxWidth="60"/>
+                    <DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainLabel}" Width="1.2*"/>
                             <DataGridTextColumn Header="{Binding [RPGlobal], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding FullBlock}" Width="*" ElementStyle="{StaticResource FullMembership}"/>
                             <DataGridTextColumn x:Name="RuleDetailsColumn" Header="{Binding [Details], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Details}" Width="1.6*" ElementStyle="{StaticResource RuleCell}"/>
                             <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Status}" Width="*" ElementStyle="{StaticResource PolicyText}"/>

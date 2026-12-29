@@ -42,8 +42,20 @@ public partial class MainWindow
             foreach (var grid in ManagedGrids())
             {
                 if (!saved.TryGetValue(grid.Name, out var columns) || columns == null) continue;
-                if (grid == SiteVisitsReportGrid && columns.Length == 6 && grid.Columns.Count == 7)
+                if (grid == SiteVisitsReportGrid && columns.Length == 6 && grid.Columns.Count == 8)
                     columns = [..columns, new ColumnPreference(6,null)];
+                if (columns.Length+1 == grid.Columns.Count && columns.All(c=>c!=null))
+                {
+                    var domain = grid.Columns.ToList().FindIndex(c => c.SortMemberPath=="Domain");
+                    if (domain > 0)
+                    {
+                        var index = domain-1;
+                        var order = columns[index].Order;
+                        var migrated = columns.Select(c => c.Order < order ? c : c with { Order=c.Order+1 }).ToList();
+                        migrated.Insert(index,new ColumnPreference(order,null));
+                        columns=migrated.ToArray();
+                    }
+                }
                 if (columns.Length != grid.Columns.Count ||
                     columns.Any(c => c == null) || !columns.Select(c=>c.Order).Order().SequenceEqual(Enumerable.Range(0,columns.Length))) continue;
                 var ordered = grid.Columns.Zip(columns).OrderBy(pair=>_mirroredColumns ? -pair.Second.Order : pair.Second.Order).ToArray();

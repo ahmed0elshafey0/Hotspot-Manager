@@ -768,7 +768,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private void ApplyPolicy(ClientRuntime runtime)
     {
         var blocker = _blocker;
-        if (blocker == null) return;
+        // Policy priming must not open access before capture is ready.
+        if (blocker == null || !IsRunning) return;
         lock (_policyGate)
         {
             var shouldBlock = ShouldBlock(runtime);

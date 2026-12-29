@@ -84,6 +84,7 @@ public partial class MainWindow : Window
             ReportDailyUsageText.Text = FormatUsage(dailyUsage.DownloadBytes + dailyUsage.UploadBytes);
             ReportDailyUsageBreakdownText.Text = $"↓ {FormatUsage(dailyUsage.DownloadBytes)}  •  ↑ {FormatUsage(dailyUsage.UploadBytes)}";
             var topDomain = _database.GetTopDomains(days: 1, limit: 1).FirstOrDefault();
+            TopDomainIcon.Visibility = VisibleIf(topDomain != null);
             ReportTopDomainText.Text = topDomain?.Domain ?? UiLanguage.Display("No data yet");
             ReportTopDomainText.ToolTip = topDomain?.Domain ?? UiLanguage.Display("No DNS observations today");
             ReportTopDomainCountText.Message = topDomain is null ? "No DNS observations today" : $"{topDomain.QueryCount:N0} site events today";

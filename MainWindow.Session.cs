@@ -107,6 +107,21 @@ public partial class MainWindow
         }
     }
 
+    internal async void EnsureStartupRegistration()
+    {
+        if (!_engineSettings.StartOnLogon) return;
+        StartOnLogonToggle.IsEnabled = false;
+        try { await Task.Run(() => StartupTask.Configure(true)); }
+        catch (Exception ex)
+        {
+            StartOnLogonToggle.IsChecked = _engineSettings.StartOnLogon = false;
+            SaveEngineSettings();
+            ThemedMessageDialog.Show(T("Windows startup registration failed. ", "تعذّر إعداد التشغيل مع ويندوز. ") + ex.Message,
+                "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { StartOnLogonToggle.IsEnabled = true; }
+    }
+
     private async void StartupSetting_Click(object sender, RoutedEventArgs e)
     {
         if (sender == StartOnLogonToggle)
@@ -127,7 +142,9 @@ public partial class MainWindow
         _engineSettings.RecoverIcsGateway = RecoverGatewayToggle.IsChecked == true;
         _engineSettings.RestoreRouting = RestoreRoutingToggle.IsChecked == true;
         _engineSettings.CloseToTray = CloseToTrayToggle.IsChecked == true;
-        SaveEngineSettings();
+        if (!_engineSettings.RestoreRouting) _engineSettings.ResumeSharing = false;
+        if (_trafficMonitor?.IsRunning == true) SaveRunningRoute();
+        else SaveEngineSettings();
     }
 
     private void WriteSettings()
@@ -149,6 +166,23 @@ public partial class MainWindow
             ThemedMessageDialog.Show("Could not save settings. Changes may be lost on restart.\n" + ex.Message,
                 "Settings", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    // Persist on transitions, since Windows can terminate us without raising Exit.
+    private void SaveRunningRoute()
+    {
+        try { RememberSession(_managedHotspot != null && !_ethernetSharingActive); }
+        catch (CryptographicException ex)
+        {
+            RoutingStatusText.Message = T("Cannot save routing credentials. ", "تعذر حفظ بيانات المشاركة. ") + ex.Message;
+        }
+    }
+
+    private void ClearResume()
+    {
+        if (_exiting || !_engineSettings.ResumeSharing) return;
+        _engineSettings.ResumeSharing = false;
+        SaveEngineSettings();
     }
 
     private void RememberSession(bool wifiActive)
@@ -189,18 +223,35 @@ public partial class MainWindow
             }
         }
         if (settings.InternetAdapterId == null) return;
-        if (settings.RestoreRouting && settings.ResumeSharing && settings.TargetAdapterId != null)
+        if (settings.RestoreRouting && settings.ResumeSharing)
         {
             var revision = _routeRevision;
-            for (int attempt = 0; attempt < 12; attempt++)
+            int stable = 0;
+            for (int attempt = 0; attempt < 36; attempt++)
             {
                 var upstream = FindAdapterById(settings.InternetAdapterId);
-                if (upstream != null && IsUsableInternetSource(upstream) &&
-                    _targetAdapters.Any(a => SameAdapterId(a.Id, settings.TargetAdapterId ?? ""))) break;
+                var output = _targetAdapters.FirstOrDefault(a => SameAdapterId(a.Id, settings.TargetAdapterId ?? ""));
+                bool ready = IsUsableInternetSource(upstream) && (settings.EthernetMode
+                    ? IsEthernetAdapter(output) && output?.Status == "Up"
+                    : settings.TargetAdapterId == null || IsWirelessAdapter(output));
+                if (ready)
+                {
+                    // Windows can report an address and gateway before the connection profile exists.
+                    try { _ = CreateManagerForAdapter(upstream!); }
+                    catch { ready = false; }
+                }
+                stable = ready ? stable + 1 : 0;
+                if (stable >= 2) break;
                 await Task.Delay(2500);
                 if (_exiting || revision != _routeRevision || !settings.RestoreRouting ||
                     !ReferenceEquals(settings,_engineSettings) || HotspotContentGrid.IsKeyboardFocusWithin) return;
                 RefreshAdapters();
+            }
+            if (stable < 2)
+            {
+                RoutingStatusText.Message = T("Saved route unavailable. Connect the original adapters and start sharing.",
+                    "المسار المحفوظ غير متاح. وصّل كروت الشبكة الأصلية وابدأ المشاركة.");
+                return;
             }
         }
         var source = FindAdapterById(settings.InternetAdapterId);
@@ -211,12 +262,8 @@ public partial class MainWindow
             _sourceSelectionExplicit = true;
         }
         var resume = settings.ResumeSharing && settings.RestoreRouting;
-        if (resume)
-        {
-            settings.ResumeSharing = false;
-            SaveEngineSettings();
-        }
-        var exactPair = source != null && target != null && (settings.EthernetMode || IsWirelessAdapter(target));
+        var exactPair = source != null && (settings.EthernetMode ? target != null :
+            settings.TargetAdapterId == null || IsWirelessAdapter(target));
         var canResume = RestoreRouteSelection(source, target);
         if (!resume) return;
         if (settings.EthernetMode && source != null && target != null && IsUsableInternetSource(source) &&
@@ -284,7 +331,11 @@ public partial class MainWindow
         try
         {
             var wifiActive = _managedHotspot?.TetheringOperationalState == TetheringOperationalState.On;
-            try { RememberSession(wifiActive); }
+            try
+            {
+                if (wifiActive || _ethernetSharingActive || !_engineSettings.ResumeSharing)
+                    RememberSession(wifiActive);
+            }
             catch (CryptographicException ex)
             {
                 ThemedMessageDialog.Show("Could not protect the hotspot password. Session settings were not saved.\n" + ex.Message,

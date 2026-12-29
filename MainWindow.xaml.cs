@@ -268,6 +268,14 @@ public partial class MainWindow : Window
             ? new Version(version.Major, version.Minor, Math.Max(0, version.Build))
             : new Version(0, 0, 0);
 
+    private void OpenDeveloperLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Uri.Scheme != Uri.UriSchemeHttps || e.Uri.Host is not ("github.com" or "www.linkedin.com")) return;
+        try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception ex) { ThemedMessageDialog.Show(ex.Message, "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
     private void SiteIcons_Click(object sender,RoutedEventArgs e)
     {
         bool enabled=SiteIconsToggle.IsChecked==true;
@@ -1148,24 +1156,35 @@ public partial class MainWindow : Window
                 return;
             }
             var config = _tetheringManager.GetCurrentAccessPointConfiguration();
-            config.Ssid = ssid;
-            config.Passphrase = password;
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+            if (_tetheringManager.TetheringOperationalState == TetheringOperationalState.On)
             {
-                var band = WifiCompatibility.IsChecked == true ? TetheringWiFiBand.TwoPointFourGigahertz : TetheringWiFiBand.Auto;
-                if (band == TetheringWiFiBand.Auto || await config.IsBandSupportedAsync(band)) config.Band = band;
-                else if (WifiCompatibility.IsChecked == true)
-                    throw new InvalidOperationException(T("2.4 GHz is unavailable. Turn off compatibility mode and retry.",
-                        "تردد 2.4 جيجاهرتز غير متاح. أوقف وضع التوافق وحاول مجددًا."));
+                // A crash may leave Windows sharing the saved network. Reattach
+                // monitoring without trying to reconfigure an active access point.
+                if (config.Ssid != ssid || config.Passphrase != password)
+                    throw new InvalidOperationException(T("Another hotspot is active. Stop it in Windows before restoring this route.",
+                        "هناك نقطة اتصال مختلفة نشطة. أوقفها في ويندوز قبل استعادة المسار."));
             }
-            await _tetheringManager.ConfigureAccessPointAsync(config);
-            var result = await _tetheringManager.StartTetheringAsync();
-
-            if (result.Status != TetheringOperationStatus.Success && result.Status != TetheringOperationStatus.AlreadyOn)
+            else
             {
-                HotspotStatusText.Message = $"Failed: {result.Status}";
-                ThemedMessageDialog.Show($"Windows could not start the hotspot.\nStatus: {result.Status}\n{result.AdditionalErrorMessage}", "Hotspot could not start", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                config.Ssid = ssid;
+                config.Passphrase = password;
+                if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+                {
+                    var band = WifiCompatibility.IsChecked == true ? TetheringWiFiBand.TwoPointFourGigahertz : TetheringWiFiBand.Auto;
+                    if (band == TetheringWiFiBand.Auto || await config.IsBandSupportedAsync(band)) config.Band = band;
+                    else if (WifiCompatibility.IsChecked == true)
+                        throw new InvalidOperationException(T("2.4 GHz is unavailable. Turn off compatibility mode and retry.",
+                            "تردد 2.4 جيجاهرتز غير متاح. أوقف وضع التوافق وحاول مجددًا."));
+                }
+                await _tetheringManager.ConfigureAccessPointAsync(config);
+                var result = await _tetheringManager.StartTetheringAsync();
+
+                if (result.Status != TetheringOperationStatus.Success && result.Status != TetheringOperationStatus.AlreadyOn)
+                {
+                    HotspotStatusText.Message = $"Failed: {result.Status}";
+                    ThemedMessageDialog.Show($"Windows could not start the hotspot.\nStatus: {result.Status}\n{result.AdditionalErrorMessage}", "Hotspot could not start", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
             }
 
             _managedHotspot = _tetheringManager;
@@ -1190,7 +1209,9 @@ public partial class MainWindow : Window
                 AttachAppDns(_trafficMonitor);
                 _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
                 _trafficMonitor.ResetSession();
+                PrimeMonitorPolicies(_trafficMonitor);
                 await _trafficMonitor.StartWifiAsync();
+                SaveRunningRoute();
                 RoutingStatusText.Message = $"Wi-Fi Direct • {_trafficMonitor.Status}";
                 WifiDhcpStatus.Visibility = Visibility.Visible;
                 _ = RefreshWebsiteBlockRulesAsync();
@@ -1265,6 +1286,7 @@ public partial class MainWindow : Window
             if ((_managedHotspot ?? _tetheringManager) is { } manager)
                 await StopWifiAsync(manager);
             _managedHotspot = null;
+            ClearResume();
 
             _trafficMonitor?.Stop();
             CollectTrafficSamples();
@@ -1444,6 +1466,8 @@ public partial class MainWindow : Window
         HomeContentGrid.Visibility = selected == 0 ? Visibility.Visible : Visibility.Collapsed;
         HotspotContentGrid.Visibility = selected == 1 ? Visibility.Visible : Visibility.Collapsed;
         DevicesContentGrid.Visibility = selected == 2 ? Visibility.Visible : Visibility.Collapsed;
+        if (DeviceTabs.SelectedIndex == 3)
+            GroupHost.Content = selected == 2 ? CreateGroupEditor() : null;
         ReportsContentGrid.Visibility = selected == 3 ? Visibility.Visible : Visibility.Collapsed;
         WebsiteBlockingContentGrid.Visibility = selected == 4 ? Visibility.Visible : Visibility.Collapsed;
         AboutContentGrid.Visibility = selected == 5 ? Visibility.Visible : Visibility.Collapsed;
@@ -1812,8 +1836,12 @@ public partial class MainWindow : Window
                 _trafficMonitor.ResetSession();
                 // Give a newly enabled ICS route time to drop its previous IPv4 lease.
                 if (plan == null && !result.WasAlreadyActive) await Task.Delay(1000);
+                PrimeMonitorPolicies(_trafficMonitor);
                 await _trafficMonitor.StartEthernetAsync();
                 if (plan != null) CheckFixedIcs(source, target, plan!);
+                else if (!_icsSharingService.IsPairEnabled(source, target))
+                    throw new InvalidOperationException("Windows did not activate the selected ICS pair.");
+                SaveRunningRoute();
                 RefreshAdapters();
                 _ = RefreshWebsiteBlockRulesAsync();
                 _lastMeterTick = Stopwatch.GetTimestamp();
@@ -1928,6 +1956,7 @@ public partial class MainWindow : Window
         {
             var result = await StopWiredRouteAsync();
             _ethernetSharingActive = false;
+            ClearResume();
             _icsSourceAdapterId = null;
             _icsTargetAdapterId = null;
             _trafficMonitor?.Stop();
@@ -2183,8 +2212,11 @@ public partial class MainWindow : Window
     private string? _editingMac;
     private void DeviceTabChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (AccessColumn == null || e.Source != DeviceTabs) return;
+        if (AccessColumn == null || DeviceDetailsPanel == null || e.Source != DeviceTabs) return;
         var tab = DeviceTabs.SelectedIndex;
+        DeviceToolbar.Visibility = AllDevicesGrid.Visibility = DeviceDetailsPanel.Visibility = VisibleIf(tab != 3);
+        GroupHost.Visibility = VisibleIf(tab == 3);
+        GroupHost.Content = tab == 3 ? CreateGroupEditor() : null;
         DeviceAdminActions.Visibility = AccessColumn.Visibility = VisibleIf(tab == 0);
         QuotaUsageColumn.Visibility = VisibleIf(tab != 2);
         BandwidthControls.Visibility = SpeedColumn.Visibility = LimitColumn.Visibility = VisibleIf(tab == 2);
@@ -2557,18 +2589,23 @@ public partial class MainWindow : Window
     private void SyncMonitorClientsAndPolicies()
     {
         if (_trafficMonitor?.IsRunning != true) return;
-        _trafficMonitor.SyncSharedAllowances(_quotaState.Policies.Groups);
+        PrimeMonitorPolicies(_trafficMonitor);
+        _trafficMonitor.SetClients(_lastDiscoveredClients);
+    }
+
+    private void PrimeMonitorPolicies(L2HotspotTrafficMonitor monitor)
+    {
+        monitor.SyncSharedAllowances(_quotaState.Policies.Groups);
         // Install saved policies before activating new runtimes so approved clients
         // never get a temporary default-off MAC filter during discovery.
         foreach (var snapshot in _trafficEngine.Devices)
         {
             var usedBytes = Math.Max(0, _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(snapshot.DeviceKey));
             var effective = _quotaState.Policies.Resolve(snapshot);
-            _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, snapshot.InternetEnabled,
+            monitor.SetDevicePolicy(snapshot.DeviceKey, snapshot.InternetEnabled,
                 snapshot.QuotaBytes, snapshot.QuotaEnabled, effective.Down, effective.Up, usedBytes);
         }
-        _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
-        _trafficMonitor.SetClients(_lastDiscoveredClients);
+        monitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
     }
 
     private void AdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2624,6 +2661,7 @@ public partial class MainWindow : Window
             "Reset routing", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (result != MessageBoxResult.Yes) return;
 
+        ClearResume();
         if (_ethernetSharingActive)
         {
             await StopEthernetSharingInternalAsync("Ethernet sharing stopped by routing reset.");

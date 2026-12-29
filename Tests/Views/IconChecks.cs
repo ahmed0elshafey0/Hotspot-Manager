@@ -13,6 +13,16 @@ internal static class IconChecks
         foreach(var ip in new[]{"0.0.0.0","127.0.0.1","169.254.169.254","192.168.0.1","172.31.3.1","100.64.2.2","::1","::ffff:127.0.0.1","224.1.1.1","168.63.129.16"})
             if(SiteIcons.Public(IPAddress.Parse(ip)))throw new Exception("Unexpected icon address");
         if(!SiteIcons.Public(IPAddress.Parse("8.8.8.8")))throw new Exception("Public IPv4");
+        foreach (var domain in new[]{"facebook.com","www.instagram.com","linkedin.com","tiktok.com","x.com","dns.google"})
+        {
+            var offlineIcon = await SiteIcons.Shared.Get(domain);
+            if (offlineIcon == null || SiteIcons.Sanitize(offlineIcon).Length == 0) throw new Exception("Missing offline icon: " + domain);
+        }
+        var dib = new byte[70];
+        dib[2]=dib[4]=dib[6]=dib[7]=dib[10]=1;
+        dib[12]=32; dib[14]=48; dib[18]=22; dib[22]=40; dib[26]=1; dib[30]=2;
+        dib[34]=1; dib[36]=32; dib[65]=255;
+        if (SiteIcons.Sanitize(dib)[0]!=137) throw new Exception("32-bit ICO conversion");
         using var bytes=new MemoryStream();
         var png=new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(BitmapSource.Create(32,32,96,96,PixelFormats.Bgra32,null,new byte[4096],128)));

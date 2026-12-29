@@ -1,16 +1,16 @@
-# RoutePilot 1.0.46
+# RoutePilot 1.0.47
 
-### التغييرات في 1.0.46
+### 1.0.47
 
-- أيقونات بحجم ٢٠ بكسل بجانب النطاقات في جداول المواقع والقواعد والتقارير في ويندوز والويب. تظهر كرة أرضية عند غياب الأيقونة، وتظل الأيقونات المحفوظة متاحة دون اتصال.
-- جلب الأيقونات الخارجية من إعدادات التطبيق معطّل افتراضيًا. عند تفعيله يطلب RoutePilot ملف favicon.ico من النطاق نفسه عبر HTTPS. قد يرى الموقع ومحلل DNS هذه الطلبات. لا تُستخدم خدمة أيقونات خارجية.
-- يقتصر الجلب على عناوين IPv4 العامة دون إعادة توجيه. يقبل البرنامج صور PNG محدودة الحجم، بما فيها صور PNG المضمّنة في ICO. يتجاهل الصيغ الأخرى. يمكن تحديث الأيقونة بعد ١٤ يومًا.
+- الإعدادات الافتراضية للتثبيت الجديد هي الإنجليزية وثيم RedWood، والتشغيل مع ويندوز في نافذة ظاهرة، واستعادة المشاركة والبوابة والعمل في الخلفية وجلب أيقونات المواقع. تحتفظ الترقية باختياراتك المحفوظة.
+- تُحفظ جلسة المشاركة عند نجاح التشغيل. اختر Profiles & groups من تبويبات Devices. تجد رابطَي LinkedIn وGitHub تحت «عن المطور».
+- تعرض الجداول الأيقونة في عمود منفصل. قد يرى الموقع ومحلل DNS طلبات الأيقونات. يمكن تعطيل الجلب من إعدادات التطبيق.
+
+New installations use English and RedWood, start visibly at logon, restore the previous route, recover the Ethernet gateway, close to the tray and fetch icons. Existing saved preferences take precedence. A successful start saves the route immediately for crash recovery. Stop or reset cancels automatic restoration.
 
 ### Site icons
 
-- Windows and web display 20 px domain icons alongside site requests, rules and reports. Cached icons remain available offline. Missing icons use a globe.
-- External fetching is off by default. If enabled in application settings, RoutePilot requests favicon.ico over HTTPS directly from the domain. The site and DNS resolver may see these requests. No third-party icon service is used.
-- Only public IPv4 destinations without redirects are eligible. Limited-size PNG images and PNG frames embedded in ICO are supported. Other formats fall back to the globe. Refresh is eligible after 14 days.
+Desktop tables have dedicated icon columns. Reports also show an icon for today's top domain. Common brands are [bundled locally](Assets/Sites/README.md). Other icons use the local cache or a globe. Direct HTTPS fetching is on by default for new installations. Displayed sites and DNS resolvers may see these requests. Turn it off in About → Startup & Background. Only public IPv4 destinations without redirects are eligible. RoutePilot accepts size-limited PNG files and PNG or uncompressed 32-bit frames in ICO files.
 
 ### التغييرات في 1.0.45
 
@@ -115,7 +115,7 @@ The last observed crossing frame is charged in full and triggers policy refresh 
 
 Build RoutePilot.Core with .NET 8 using `dotnet build Engine/RoutePilot.Core.csproj`. The desktop and traffic tests now reference the same assembly. Windows capture, WinRT tethering and ICS remain Windows-only. DPAPI credentials, desktop notifications and the stored session belong to the interactive user. No account, service or new firewall exception is created by this change.
 
-In About → Startup, enable gateway recovery only for a dedicated downstream adapter. It requires the original adapter index, active monitoring, verified ICS pairing, a static Windows default address with no competing route or other configured IPv4, and the existing subnet checks. A second drift within a minute follows the existing stop path. It never enables a separate NAT. Packet policing still drops traffic, so application throughput depends on retransmissions. DNS correlation cannot guarantee blocking through encrypted tunnels.
+Use automatic gateway recovery only for a dedicated downstream adapter. Disable it in About → Startup if needed. It requires the original adapter index, active monitoring, verified ICS pairing, a static Windows default address with no competing route or other configured IPv4, and the existing subnet checks. A second drift within a minute follows the existing stop path. It never enables a separate NAT. Packet policing still drops traffic, so application throughput depends on retransmissions. DNS correlation cannot guarantee blocking through encrypted tunnels.
 
 
 ### التغييرات في 1.0.38
@@ -160,7 +160,7 @@ In About → Notifications, turn all optional pop-up notifications off or contro
 
 ## Startup and updates
 
-Open **About → Startup & Background**. The default protected installation supports elevated startup. Other paths use Windows PowerShell to request UAC approval at logon. Re-enable startup after moving the executable. One Task Scheduler entry named RoutePilot.Logon launches for the interactive user after a short delay. UAC remains enabled. Turning off startup or uninstalling removes the task. When restoring an active session the app waits up to 30 seconds for the saved adapters. Check the selected pair, gateway and device policies before using automatic restoration.
+Open **About → Startup & Background**. The default protected installation supports elevated startup. Other paths use Windows PowerShell to request UAC approval at logon. Re-enable startup after moving the executable. One Task Scheduler entry named RoutePilot.Logon launches for the interactive user after a short delay. UAC remains enabled. Turning off startup or uninstalling removes the task. When restoring an active session the app waits up to 90 seconds for the saved adapters and Windows profile. Check the selected pair, gateway and device policies before using automatic restoration.
 
 The updater uses the latest stable release of this repository. A partial download lives under Program Files in RoutePilot/Updates and is tied to the version and SHA-256 digest. Pause retains it across restarts. Check for updates and choose Resume. Cancel removes that partial file. A server without byte ranges restarts the download. A changed digest selects a separate download. A verified installer is rechecked before launch. The digest and manifest come from the same release and cannot replace Authenticode publisher verification.
 
@@ -213,7 +213,7 @@ While Windows changes interfaces, RoutePilot retries transient address conflicts
 
 If Windows already shares the exact source and target, confirm to manage that pair. An already correct fixed address is verified without restarting ICS or rewriting the IP. Stop, Exit and monitoring failures request shutdown of the managed pair. Unrelated shares are left alone.
 
-Windows ICS may still offer DHCP leases on its own subnet. Avoid competing DHCP servers. For a custom address, manually configure each client's IP, mask, gateway and DNS. Approve the device in Devices and test Internet access. Ethernet sharing requires a manual start after reopening.
+Windows ICS may still offer DHCP leases on its own subnet. Avoid competing DHCP servers. For a custom address, manually configure each client's IP, mask, gateway and DNS. Approve the device in Devices and test Internet access. Ethernet resumes only with the matching saved adapters and gateway.
 
 ## Ethernet startup
 

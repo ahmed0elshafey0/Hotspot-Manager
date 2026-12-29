@@ -65,7 +65,9 @@ public partial class MainWindow
         UpdatePasswordHint();
         WebPort.Text = _engineSettings.WebPort.ToString();
         IdleMinutes.ItemsSource = new[]{"5","10","15","30","60","120"};
-        IdleMinutes.Text = _engineSettings.IdleMinutes.ToString();
+        var minutes = _engineSettings.IdleMinutes is >= 1 and <= 1440 ? _engineSettings.IdleMinutes : 10;
+        IdleMinutes.SelectedItem = minutes.ToString();
+        IdleMinutes.Text = minutes.ToString();
         MaxHours.Text = _engineSettings.MaxSessionHours.ToString();
         RememberAllowed.IsChecked = _engineSettings.AllowRememberMe;
         RenewOnInput.IsChecked = _engineSettings.RenewSession;
@@ -231,7 +233,7 @@ public partial class MainWindow
             }
             case "saveProfile":
             case "saveGroup":
-                if (c.Policy==null || System.Windows.Application.Current.Windows.OfType<GroupsWindow>().Any())
+                if (c.Policy==null || GroupHost.Content is GroupsEditor)
                     throw new InvalidOperationException();
                 CommitGroupPolicy(p=>c.Policy.Apply(p,c.Action=="saveProfile"));
                 break;
