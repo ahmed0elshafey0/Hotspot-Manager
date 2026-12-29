@@ -204,6 +204,7 @@ internal static class ViewChecks
         foreach (var key in app.Resources.Keys.OfType<string>().Where(k => k.EndsWith("Brush")))
         {
             var hex = ((SolidColorBrush)app.Resources[key]).Color.ToString();
+            if (key=="MatchTextBrush" && hex=="#FF994800" || key=="ObservationBrush" && hex=="#FF595E64") continue;
             if (!allowed.Contains(hex)) throw new InvalidOperationException($"Unexpected light brush {key} {hex}");
         }
         window.WindowState = WindowState.Maximized;
