@@ -62,6 +62,12 @@ public partial class GroupsWindow : Window
         Summary.Text=$"{online}/{g.Members.Length} {L("online","متصل")}  ·  {g.Used/(double)Mb:N1}{allowance} MB  ·  {L("Renews","التجديد")} {g.Renewal(DateTime.Today):d}";
     }
 
+    internal void SelectSearchResult(Guid? group,Guid? profile)
+    {
+        Reload(group);
+        if(profile.HasValue) LoadProfiles(profile);
+    }
+
     private void Reload(Guid? selected)
     {
         _loading=true;

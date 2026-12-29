@@ -183,6 +183,17 @@ internal static class ViewChecks
         monitorCheck.Show();
         if (((CheckBox)monitorCheck.FindName("Probes")).IsChecked!=false) throw new Exception("Probes must start disabled");
         monitorCheck.Close();
+        var searchCheck=new SearchWindow([new SearchEntry("Phone","192.0.2.8",()=>{},"هاتف"),
+            new SearchEntry("Updates","Settings",()=>{},"تنزيل")]) { Owner=window };
+        searchCheck.Show();
+        var lookup=(TextBox)searchCheck.FindName("Query");
+        var matches=(ListBox)searchCheck.FindName("Hits");
+        lookup.Text="هاتف 192.0";
+        if(matches.Items.Count!=1 || ((SearchEntry)matches.Items[0]).Title!="Phone")throw new Exception("Multilingual lookup");
+        lookup.Text="SETTINGS";
+        if(matches.Items.Count!=1 || ((SearchEntry)matches.Items[0]).Title!="Updates")throw new Exception("Settings lookup");
+        searchCheck.Close();
+        Console.WriteLine("Global search across Arabic, IP and settings passed");
         var topology=new TopologyWindow(()=>new LogicalNetwork("WAN","192.0.2.1","LAN",true,
             [new MapClient("Phone","02:00:00:00:00:01","192.0.2.3",true,"2 Mbps","2 MB","10 MB","Family","Day",true),
              new MapClient("Desktop","02:00:00:00:00:02","192.0.2.4",false,"—","0 MB","10 MB","Lab","Guest",false)])) { Owner=window };

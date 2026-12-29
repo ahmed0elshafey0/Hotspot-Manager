@@ -24,7 +24,7 @@ Estimates are scope estimates, not hardware validation. No live network, service
 2. Administration ~50%. Monthly groups, caps, carry, extra, IP inventory and monitoring implemented. Remaining custom cycles, expiry/throttle, schedules and filtering in profiles, history and diagnostics.
 3. Advanced networking ~15%. Passive logical map. DHCP coexistence, optional QoS and priority, WAN failover and optional discovery pending. Do not compete with Windows DHCP.
 4. Access ~35%. Sessions and scoped accounts implemented. Portal and vouchers pending.
-5. Integration ~5%. Backups now cover groups. Automation, Telegram, API, search, approvals and recovery pending.
+5. Integration ~15%. Backups include groups. Ctrl+K in MainWindow.Search and SearchWindow indexes devices, rules, settings and the latest 1,000 request domains. Automation, Telegram, API, approvals and recovery pending.
 6. Reports ~15%. Status and IP history implemented. Favicon cache and analytics pending.
 7. Final integration ~5%. Per-release Windows regression, localization, security, performance, documentation and final verification still required.
 

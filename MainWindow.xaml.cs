@@ -169,6 +169,7 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_, key) =>
         {
             if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+            if (key.Key==System.Windows.Input.Key.K) { key.Handled=true; _=OpenSearchAsync(); return; }
             var index = (int)key.Key - (int)System.Windows.Input.Key.D1;
             if (index is <0 or >5) return;
             MainTabControl.SelectedIndex = index;
