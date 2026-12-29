@@ -29,7 +29,7 @@ internal sealed class LanDashboard : IAsyncDisposable
     private readonly WebApplication _server;
     private readonly X509Certificate2 _certificate;
     private sealed record Session(Guid Id, string Address, long Started, long Activity, long Until, long Maximum, bool Weak, DashboardAccount User);
-    private sealed record PasswordChange(string Current, string Next);
+    private sealed record SecurityChange(string Current, string? Next = null, SessionOptions? Options = null);
     private sealed record Revoke(Guid Id);
     private readonly SemaphoreSlim _credentialGate = new(1,1);
     private readonly Dictionary<string,Session> _sessions = new();
@@ -146,7 +146,8 @@ internal sealed class LanDashboard : IAsyncDisposable
     private sealed record Login(string Username,string Password,bool Browser=false,bool Remember=false);
 
     public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Action,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null,
-        DashboardAccounts? accounts=null, Func<string,Action,Task<object>>? clientSummary=null,Action<string,string>? audit=null)
+        DashboardAccounts? accounts=null, Func<string,Action,Task<object>>? clientSummary=null,Action<string,string>? audit=null,
+        Func<SessionOptions,Action,Task>? persistOptions=null)
     {
         void Log(string name,string action)
         {
@@ -293,6 +294,18 @@ internal sealed class LanDashboard : IAsyncDisposable
                         res.StatusCode=204;return;
                     }
                 }
+                // A request can wait in the desktop dispatcher after authentication.
+                // Recheck immediately before reading or changing desktop state.
+                void RequireLiveSession()
+                {
+                    lock (_sessions)
+                    {
+                        if (_closed || context.RequestAborted.IsCancellationRequested ||
+                            !_sessions.TryGetValue(auth,out var session) || session.Id != current.Id ||
+                            session.Until <= (clock?.Invoke() ?? Environment.TickCount64))
+                            throw new SessionEndedException();
+                    }
+                }
                 if(req.Path=="/resume" || req.Path=="/activity")
                 {
                     await res.WriteAsJsonAsync(new { current.Weak,sessionId=current.Id,current.User.Username,current.User.Role,current.User.ManageRules, remainingMs=current.Until-now });
@@ -337,16 +350,26 @@ internal sealed class LanDashboard : IAsyncDisposable
                     var revoke = await req.ReadFromJsonAsync<Revoke>();
                     lock (_sessions)
                     {
+                        RequireLiveSession();
                         var key = _sessions.FirstOrDefault(p=>p.Value.Id == revoke?.Id).Key;
                         if (key != null) _sessions.Remove(key);
                     }
                     res.StatusCode=204;
                     return;
                 }
-                if (req.Path == "/password" && persist != null)
+                if (req.Path == "/session-options")
                 {
-                    var update = await req.ReadFromJsonAsync<PasswordChange>();
-                    if (update == null || !ValidPassword(update.Current) || !ValidNewPassword(update.Next))
+                    SessionOptions snapshot;
+                    lock (_sessions) snapshot = options;
+                    await res.WriteAsJsonAsync(snapshot);
+                    return;
+                }
+                var changeOptions = req.Path == "/save-session-options" && persistOptions != null;
+                if (req.Path == "/password" && persist != null || changeOptions)
+                {
+                    var update = await req.ReadFromJsonAsync<SecurityChange>();
+                    if (update == null || !ValidPassword(update.Current) ||
+                        (changeOptions ? update.Options is not { Valid: true } : !ValidNewPassword(update.Next)))
                     { res.StatusCode=400; return; }
                     lock (_attempts)
                     {
@@ -361,10 +384,27 @@ internal sealed class LanDashboard : IAsyncDisposable
                         { res.StatusCode=401; return; }
                         if (!CryptographicOperations.FixedTimeEquals(Hash(update.Current,secret[..16]),secret[16..]))
                         { res.StatusCode=400; return; }
-                        var credential = CreateCredential(update.Next);
-                        await persist(credential);
-                        secret = Convert.FromBase64String(credential);
-                        lock (_sessions) _sessions.Clear();
+                        RequireLiveSession();
+                        if (changeOptions)
+                        {
+                            var next = update.Options!;
+                            await persistOptions!(next, RequireLiveSession);
+                            lock (_sessions)
+                            {
+                                options = next;
+                                _sessions.Clear();
+                            }
+                            Log(current.User.Username, "session settings changed");
+                        }
+                        else
+                        {
+                            var credential = CreateCredential(update.Next!);
+                            RequireLiveSession();
+                            await persist!(credential);
+                            secret = Convert.FromBase64String(credential);
+                            lock (_sessions) _sessions.Clear();
+                            Log(current.User.Username, "password changed");
+                        }
                         res.Cookies.Delete(cookieName,Cookie());
                         res.StatusCode=204;
                     }
@@ -374,18 +414,6 @@ internal sealed class LanDashboard : IAsyncDisposable
                 if (req.Path != "/api") { res.StatusCode=404; return; }
                 var command = await req.ReadFromJsonAsync<WebCommand>();
                 if (_closed || command == null) { res.StatusCode=400; return; }
-                // A request can wait in the desktop dispatcher after authentication.
-                // Recheck immediately before reading or changing desktop state.
-                void RequireLiveSession()
-                {
-                    lock (_sessions)
-                    {
-                        if (_closed || context.RequestAborted.IsCancellationRequested ||
-                            !_sessions.TryGetValue(auth,out var session) || session.Id != current.Id ||
-                            session.Until <= (clock?.Invoke() ?? Environment.TickCount64))
-                            throw new SessionEndedException();
-                    }
-                }
                 RequireLiveSession();
                 if (!current.User.CanExecute(command.Action)) { res.StatusCode=403;return; }
                 if (current.User.Role=="Client")

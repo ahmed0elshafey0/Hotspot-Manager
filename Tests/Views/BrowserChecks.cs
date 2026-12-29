@@ -65,6 +65,11 @@ internal static class BrowserChecks
                         if(document.documentElement.scrollWidth>innerWidth+1)throw Error('Map overflow '+innerWidth);
                         $('mapToggle').click();
                       }
+                      if (tab.dataset.panel==='settings'){
+                        showSessionOptions({idleMinutes:10,maxHours:12,allowRemember:true,renew:true,logoutOnIdle:true});
+                        if($('idleMinutes').value!=='10'||!$('logoutOnIdle').checked||$('sessionForm').hidden)
+                          throw Error('Session form did not load');
+                      }
                       if (tab.dataset.panel==='clients') document.querySelector('details').open=true;
                       if (tab.dataset.panel==='sites') {
                         for(const [kind,domain] of [['device','device.test'],['global','example.org'],['schedule','timed.test']]){

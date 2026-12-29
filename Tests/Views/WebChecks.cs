@@ -32,6 +32,7 @@ internal static class WebChecks
         var password = "123";
         int actions = 0;
         string saved = null;
+        SessionOptions savedOptions = null;
         long tick = 0;
         const string fixtureMac="02:00:00:00:00:11";
         var policies=new HotspotManager.Engine.GroupPolicies();
@@ -58,6 +59,7 @@ internal static class WebChecks
                 requireSession();
                 return Task.FromResult<object>(new { count = ++actions });
             }, () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
+            persistOptions:(options,validate)=>{ validate(); savedOptions=options; return Task.CompletedTask; },
             accounts:accounts,clientSummary:(mac,requireSession)=>{requireSession();return Task.FromResult<object>(new { own=mac });});
         await dash.StartAsync();
         using var key = ECDsa.Create();
@@ -187,7 +189,7 @@ internal static class WebChecks
                 throw new Exception("Duplicate username accepted");
             var userToken=await SignIn(username,"test-pass");
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
-            foreach (var endpoint in new[]{"users","password","revoke-others","sessions"})
+            foreach (var endpoint in new[]{"users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
             foreach (var action in new[]{"start","stop","master","global"})
@@ -210,6 +212,24 @@ internal static class WebChecks
                 throw new Exception("Disabled account retained a session");
         }
         client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
+        var initialOptions=await (await client.PostAsJsonAsync("/session-options",query)).Content.ReadFromJsonAsync<SessionOptions>();
+        if(initialOptions!=new SessionOptions())throw new Exception("Default session policy");
+        var replacement=new SessionOptions(3,1,false,true,true);
+        Interlocked.Add(ref tick,61000);
+        if ((await client.PostAsJsonAsync("/save-session-options",new {current="wrong",options=replacement})).StatusCode!=HttpStatusCode.BadRequest ||
+            (await client.PostAsJsonAsync("/save-session-options",new {current="new-password",options=new SessionOptions(99,1)})).StatusCode!=HttpStatusCode.BadRequest ||
+            savedOptions!=null)throw new Exception("Invalid session policy saved");
+        (await client.PostAsJsonAsync("/save-session-options",new {current="new-password",options=replacement})).EnsureSuccessStatusCode();
+        if(savedOptions!=replacement || (await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized)
+            throw new Exception("Policy change must persist and revoke sessions");
+        client.DefaultRequestHeaders.Authorization=new("Bearer",await SignIn("admin","new-password"));
+        var updated=await (await client.PostAsJsonAsync("/session-options",query)).Content.ReadFromJsonAsync<SessionOptions>();
+        if(updated!=replacement)throw new Exception("Wrong session settings after login");
+        Interlocked.Add(ref tick,180000);
+        if((await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized)
+            throw new Exception("Updated idle timeout ignored");
+        client.DefaultRequestHeaders.Authorization=new("Bearer",await SignIn("admin","new-password"));
+        Console.WriteLine("Session policy update, reauthentication, invalidation and new idle timeout passed");
         var beforeDelay=actions;
         if ((await client.PostAsJsonAsync("/api",new { action="delayed" })).StatusCode!=HttpStatusCode.Unauthorized || actions!=beforeDelay)
             throw new Exception("Queued command ran after idle expiry");

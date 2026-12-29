@@ -64,13 +64,7 @@ public partial class MainWindow
         UpdatePasswordHint();
         WebPort.Text = _engineSettings.WebPort.ToString();
         IdleMinutes.ItemsSource = new[]{"5","10","15","30","60","120"};
-        var minutes = _engineSettings.IdleMinutes is >= 1 and <= 1440 ? _engineSettings.IdleMinutes : 10;
-        IdleMinutes.SelectedItem = minutes.ToString();
-        IdleMinutes.Text = minutes.ToString();
-        MaxHours.Text = _engineSettings.MaxSessionHours.ToString();
-        RememberAllowed.IsChecked = _engineSettings.AllowRememberMe;
-        RenewOnInput.IsChecked = _engineSettings.RenewSession;
-        ExpireIdle.IsChecked = _engineSettings.LogoutOnIdle;
+        ShowSessionOptions(SavedSessionOptions());
         RefreshWebAddresses();
         WebAddress.DropDownOpened += (_,_) => RefreshWebAddresses();
         RetryWeb();
@@ -82,6 +76,34 @@ public partial class MainWindow
         var addresses = LanDashboard.Addresses().Select(a => a.Address.ToString()).Distinct().ToList();
         WebAddress.ItemsSource = addresses;
         WebAddress.SelectedItem = selected == null ? addresses.FirstOrDefault() : addresses.FirstOrDefault(a => a == selected);
+    }
+
+    private SessionOptions SavedSessionOptions() => new(_engineSettings.IdleMinutes, _engineSettings.MaxSessionHours,
+        _engineSettings.AllowRememberMe, _engineSettings.RenewSession, _engineSettings.LogoutOnIdle);
+
+    private SessionOptions? EditedSessionOptions() =>
+        int.TryParse(IdleMinutes.Text, out var idle) && int.TryParse(MaxHours.Text, out var hours)
+            ? new(idle, hours, RememberAllowed.IsChecked == true, RenewOnInput.IsChecked == true, ExpireIdle.IsChecked == true)
+            : null;
+
+    private void ShowSessionOptions(SessionOptions value)
+    {
+        var minutes = value.IdleMinutes is >= 1 and <= 1440 ? value.IdleMinutes : 10;
+        IdleMinutes.SelectedItem = minutes.ToString();
+        IdleMinutes.Text = minutes.ToString();
+        MaxHours.Text = value.MaxHours.ToString();
+        RememberAllowed.IsChecked = value.AllowRemember;
+        RenewOnInput.IsChecked = value.Renew;
+        ExpireIdle.IsChecked = value.LogoutOnIdle;
+    }
+
+    private void SetSessionOptions(SessionOptions value)
+    {
+        _engineSettings.IdleMinutes = value.IdleMinutes;
+        _engineSettings.MaxSessionHours = value.MaxHours;
+        _engineSettings.AllowRememberMe = value.AllowRemember;
+        _engineSettings.RenewSession = value.Renew;
+        _engineSettings.LogoutOnIdle = value.LogoutOnIdle;
     }
 
     private void RetryWeb()
@@ -108,25 +130,29 @@ public partial class MainWindow
                 "اختر عنوانًا محليًا ومنفذًا بين 1024 و65535 وكلمة مرور جديدة من 8 إلى 128 حرفًا.");
             return;
         }
-        if (!int.TryParse(IdleMinutes.Text,out var idle) || !int.TryParse(MaxHours.Text,out var hours) ||
-            !new SessionOptions(idle,hours,LogoutOnIdle:ExpireIdle.IsChecked==true).Valid)
+        if (EditedSessionOptions() is not { Valid: true } options)
         {
             WebStatus.Text=T("Choose 1–1440 idle minutes and 1–168 maximum hours. The idle period must fit inside the lifetime.",
                 "اختر من ١ إلى ١٤٤٠ دقيقة للخمول ومن ساعة إلى ١٦٨ ساعة للعمر الأقصى. يجب ألا يتجاوز الخمول العمر الأقصى.");
             return;
         }
-        _engineSettings.IdleMinutes=idle;
-        _engineSettings.MaxSessionHours=hours;
-        _engineSettings.AllowRememberMe=RememberAllowed.IsChecked==true;
-        _engineSettings.RenewSession=RenewOnInput.IsChecked==true;
-        _engineSettings.LogoutOnIdle=ExpireIdle.IsChecked==true;
+        var oldOptions = SavedSessionOptions();
+        var old = (_engineSettings.WebAddress, _engineSettings.WebPort, _engineSettings.WebCredential);
+        SetSessionOptions(options);
         _engineSettings.WebAddress = address;
         _engineSettings.WebPort = port;
         if (WebPassword.Password.Length > 0)
             _engineSettings.WebCredential = LanDashboard.CreateCredential(WebPassword.Password);
+        try { WriteSettings(); }
+        catch (Exception ex)
+        {
+            SetSessionOptions(oldOptions);
+            (_engineSettings.WebAddress, _engineSettings.WebPort, _engineSettings.WebCredential) = old;
+            WebStatus.Text = T("Web settings were not saved. ", "تعذر حفظ إعدادات الويب. ") + ex.Message;
+            return;
+        }
         UpdatePasswordHint();
         WebPassword.Clear();
-        SaveEngineSettings();
         await StartWebAsync();
     }
 
@@ -193,8 +219,18 @@ public partial class MainWindow
                     try { WriteSettings(); }
                     catch { _engineSettings.WebCredential = previous; throw; }
                     UpdatePasswordHint();
-                }).Task, sessionOptions:new SessionOptions(_engineSettings.IdleMinutes,_engineSettings.MaxSessionHours,
-                    _engineSettings.AllowRememberMe,_engineSettings.RenewSession,_engineSettings.LogoutOnIdle),
+                }).Task, sessionOptions:SavedSessionOptions(),
+                persistOptions:(next, requireSession) => Dispatcher.InvokeAsync(() =>
+                {
+                    requireSession();
+                    var previousOptions = SavedSessionOptions();
+                    if (_exiting || _web != candidate || _webBusy || EditedSessionOptions() != previousOptions)
+                        throw new InvalidOperationException();
+                    SetSessionOptions(next);
+                    try { WriteSettings(); }
+                    catch { SetSessionOptions(previousOptions); throw; }
+                    ShowSessionOptions(next);
+                }).Task,
                 accounts:new DashboardAccounts(_engineSettings.WebAccounts,users=>Dispatcher.InvokeAsync(()=>
                 {
                     if (_exiting || _web!=candidate || _webBusy) throw new InvalidOperationException();

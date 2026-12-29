@@ -220,7 +220,20 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <label>كلمة المرور الجديدة<input type="password" id="next" autocomplete="new-password" minlength="8" maxlength="128" required></label>
 <label>تأكيد كلمة المرور الجديدة<input type="password" id="confirmPass" autocomplete="new-password" minlength="8" maxlength="128" required></label>
 <button>تغيير كلمة المرور وإنهاء الجلسات</button></form>
-<article id="sessionAdmin" class="stack"><button id="listSessions">الجلسات النشطة</button><button id="endOthers" class="soft">إنهاء الجلسات الأخرى</button><div id="sessions"></div></article></section>
+<article id="sessionAdmin" class="stack">
+<button id="editSession" class="soft" aria-controls="sessionForm" aria-expanded="false">إعدادات الجلسة</button>
+<form id="sessionForm" class="stack" hidden>
+<div class="settings">
+<label>مهلة الخمول بالدقائق<input id="idleMinutes" type="number" min="1" max="1440" required></label>
+<label>الحد الأقصى بالساعات<input id="maxHours" type="number" min="1" max="168" required></label>
+</div>
+<label class="row"><input type="checkbox" id="allowRemember">السماح بتذكر تسجيل الدخول</label>
+<label class="row"><input type="checkbox" id="renewSession">تجديد الجلسة عند التفاعل</label>
+<label class="row"><input type="checkbox" id="logoutOnIdle">تسجيل الخروج عند الخمول</label>
+<label>كلمة المرور الحالية<input id="sessionPassword" type="password" autocomplete="current-password" required maxlength="128"></label>
+<button id="saveSession">حفظ الإعدادات وإنهاء كل الجلسات</button>
+</form>
+<button id="listSessions">الجلسات النشطة</button><button id="endOthers" class="soft">إنهاء الجلسات الأخرى</button><div id="sessions"></div></article></section>
 <section id="overview" class="stack">
 <article id="hero" class="row between"><div><h2>مشاركة الإنترنت</h2><bdi id="route"></bdi></div><button id="sharing"></button></article>
 <div class="metrics">
@@ -278,6 +291,9 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "إعدادات الجلسة":"Session settings","مهلة الخمول بالدقائق":"Idle timeout in minutes","الحد الأقصى بالساعات":"Maximum lifetime in hours",
+ "السماح بتذكر تسجيل الدخول":"Allow Remember me","تجديد الجلسة عند التفاعل":"Renew on interaction",
+ "تسجيل الخروج عند الخمول":"Sign out idle sessions","حفظ الإعدادات وإنهاء كل الجلسات":"Save settings and end all sessions",
  "مسموح سابقًا · مغلق الآن":"Previously allowed · now OFF",
  "خريطة الشبكة":"Network map","المتصلون فقط":"Online only","احتواء الشاشة":"Fit to screen",
  "عرض منطقي حسب البيانات المتاحة. لا يحدد التوصيلات المادية. الأيقونات تقديرية من الأسماء.":"Logical view only. No physical wiring is inferred. Icons are name-based hints.",
@@ -452,6 +468,7 @@ async function post(path,data){
  if(response.status===403)throw Error(tr('Not permitted for this account.','هذه العملية غير مسموحة لهذا الحساب.'));
  if(response.status===401){if(serial===sessionSerial)loginView(false);throw Error(tr("Incorrect credentials or expired session.",'بيانات الدخول غير صحيحة أو انتهت الجلسة.'))}
  if(response.status===429)throw Error(tr("Wait a minute before retrying.",'انتظر دقيقة قبل إعادة المحاولة.'));
+ if(path==='save-session-options'&&response.status===400)throw Error(tr('Check your password, limits and any unsaved desktop edits.','راجع كلمة المرور والحدود وأي تغييرات غير محفوظة على الكمبيوتر.'));
  if(path==='password'&&response.status===400)throw Error(tr('Check your current and new passwords.','راجع كلمة المرور الحالية والجديدة.'));
  if(!response.ok)throw Error(tr("Request failed. Check the values and desktop status.",'لم يكتمل الطلب. راجع القيم وحالة البرنامج على الكمبيوتر.'));
  return response.status===204?null:response.json()
@@ -1079,6 +1096,39 @@ $('accountForm').onsubmit=async e=>{
   setupAccount(null);listAccounts(items);toast(tr('Account saved','تم حفظ الحساب'));
  }catch(e){failure(e)}
 };
+function showSessionOptions(options){
+ $('sessionForm').reset();
+ $('sessionForm').hidden=!options;
+ $('editSession').setAttribute('aria-expanded',String(!!options));
+ if(!options)return;
+ for(const id of ['idleMinutes','maxHours'])$(id).value=options[id];
+ $('allowRemember').checked=options.allowRemember;
+ $('renewSession').checked=options.renew;
+ $('logoutOnIdle').checked=options.logoutOnIdle;
+}
+$('editSession').onclick=async()=>{
+ if(!$('sessionForm').hidden){showSessionOptions(null);return}
+ $('editSession').disabled=true;
+ try{showSessionOptions(await post('session-options',{}))}
+ catch(err){failure(err)}
+ finally{$('editSession').disabled=false}
+};
+$('sessionForm').onsubmit=async e=>{
+ e.preventDefault();
+ const options={idleMinutes:$('idleMinutes').valueAsNumber,maxHours:$('maxHours').valueAsNumber,
+  allowRemember:$('allowRemember').checked,renew:$('renewSession').checked,logoutOnIdle:$('logoutOnIdle').checked};
+ if(options.logoutOnIdle&&options.idleMinutes>options.maxHours*60){
+  $('alert').textContent=tr('Idle timeout must fit within the maximum lifetime.','مهلة الخمول يجب ألا تتجاوز الحد الأقصى للجلسة.');return;
+ }
+ if(!confirm(tr('Save on this PC and sign out all sessions, including yours?','حفظ الإعدادات على الكمبيوتر وإنهاء كل الجلسات بما فيها جلستك؟')))return;
+ $('saveSession').disabled=$('editSession').disabled=true;
+ try{
+  await post('save-session-options',{current:$('sessionPassword').value,options});
+  if(location.protocol==='https:')sessionStorage.setItem('sessionsChanged','1');
+  loginView(false);
+ }catch(err){failure(err)}
+ finally{$('sessionPassword').value='';$('saveSession').disabled=$('editSession').disabled=false}
+};
 $('listSessions').onclick=async()=>{
  try{
   const items=await post('sessions',{});
@@ -1314,6 +1364,10 @@ async function resume(){
  }catch{ /* Leave the form available while the connection is offline. */ }
 }
 if(location.protocol==='https:'){
+ if(sessionStorage.getItem('sessionsChanged')){
+  sessionStorage.removeItem('sessionsChanged');
+  $('alert').textContent=tr('Session settings saved. Sign in again.','تم حفظ إعدادات الجلسة. سجّل الدخول مجددًا.');
+ }
  if(sessionStorage.getItem('passwordChanged')){
   sessionStorage.removeItem('passwordChanged');
   $('alert').textContent=tr('Password changed. Sign in again.','تم تغيير كلمة المرور. سجّل الدخول مجددًا.');
