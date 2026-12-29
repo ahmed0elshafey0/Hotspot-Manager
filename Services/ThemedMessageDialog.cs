@@ -149,14 +149,19 @@ public sealed class ThemedMessageDialog : Window
             CornerRadius = new CornerRadius(ThemeService.Redwood ? 4 : 8),
             Padding = new Thickness(15, 13, 15, 13),
             Margin = new Thickness(0, 0, 0, 20),
-            Child = new TextBlock
+            Child = new ScrollViewer
             {
-                Text = message,
-                Foreground = Brush("BodyBrush"),
-                FontSize = 13,
-                TextWrapping = TextWrapping.Wrap,
-                LineHeight = 20,
-                MaxWidth = 610
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                MaxHeight = 250,
+                Content = new TextBlock
+                {
+                    Text = message,
+                    Foreground = Brush("BodyBrush"),
+                    FontSize = 13,
+                    TextWrapping = TextWrapping.Wrap,
+                    LineHeight = 20,
+                    MaxWidth = 610
+                }
             }
         };
         Grid.SetRow(messageBorder, 1);

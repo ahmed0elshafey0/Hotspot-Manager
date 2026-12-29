@@ -923,6 +923,32 @@ public sealed class DatabaseService
         return buckets.Values.OrderBy(r => r.HourLocal).ToList();
     }
 
+    internal Dictionary<string, (decimal Value, string Unit)> RecordedMonthlyLimits()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        // The latest change wins even if it is a different cycle or unreadable.
+        // Use event IDs so moving the system clock cannot select an older policy.
+        command.CommandText = """
+            SELECT UPPER(e.DeviceMac), e.Details FROM AppEvents e
+            JOIN (SELECT MAX(Id) AS LastId FROM AppEvents WHERE EventType='QUOTA_CHANGED'
+                  AND DeviceMac IS NOT NULL GROUP BY UPPER(DeviceMac)) last ON e.Id=last.LastId
+            JOIN Devices d ON UPPER(d.MacAddress)=UPPER(e.DeviceMac);
+            """;
+        using var reader = command.ExecuteReader();
+        var result = new Dictionary<string, (decimal, string)>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+        {
+            var parts = reader.GetString(1).Split(' ');
+            if (parts is not ["Quota", "set", "to", var number, "MB," or "GB,", "cycle", "Monthly."]) continue;
+            var value = number.Replace(',', '.').Replace('٫', '.');
+            if (decimal.TryParse(value, System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out var limit) && limit is > 0 and <= 100000000)
+                result[reader.GetString(0)] = (limit, parts[4][..2]);
+        }
+        return result;
+    }
+
     internal bool HasMonthlyReset(DateTime start)
     {
         using var connection = Open();

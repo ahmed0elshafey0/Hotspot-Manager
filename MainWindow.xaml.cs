@@ -3128,6 +3128,7 @@ public partial class MainWindow : Window
             FlushReportUsageBuffer();
             var start=DeviceCalendarUsage.MonthStart(DateTime.Today);
             ReconcileMonthlyUsage(explicitRecovery: true);
+            OfferMissingLimits();
             var groups=_quotaState.Policies.Groups;
             for(int i=0;i<groups.Count;i++)
                 if(groups[i].Cycle==start) groups[i]=groups[i] with { Contributions=null };

@@ -46,6 +46,10 @@ internal static class StorageChecks
             queue.Close(true);
             if (!queueResults.SequenceEqual(Enumerable.Range(0,65)) || queue.Skipped != 9935)
                 throw new Exception("Queue overflow or shutdown");
+            db.RecordEvent(mac,"QUOTA_CHANGED","Quota set to 20,5 GB, cycle Monthly.");
+            if (db.RecordedMonthlyLimits()[mac] != (20.5m, "GB")) throw new Exception("Missing quota evidence");
+            db.RecordEvent(mac,"QUOTA_CHANGED","Quota set to 30 MB, cycle Daily.");
+            if (db.RecordedMonthlyLimits().Count != 0) throw new Exception("Obsolete quota evidence");
             var stamp = DateTime.UtcNow;
             db.RecordSiteVisits([new(mac,"","a.example",stamp), new(mac,"","a.example",stamp,"DNS","Blocked"),
                 new(mac,"","a.example",stamp), new(mac,"","b.example",stamp)]);

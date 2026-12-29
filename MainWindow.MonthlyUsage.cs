@@ -1,4 +1,6 @@
 using HotspotManager.Engine;
+using HotspotManager.Services;
+using System.Windows;
 
 namespace HotspotManager;
 
@@ -35,6 +37,38 @@ public partial class MainWindow
             _trafficEngine.SetDeviceQuotaUsedBytes(mac, used);
         }
         state.MonthlyUsedBytes = Math.Max(state.MonthlyUsedBytes, MonthlySum(state.Calendar));
+    }
+
+    // Historical limits can cut off a device. Only restore after an explicit preview,
+    // never on startup, and never overwrite an existing quota or imported policy.
+    private void OfferMissingLimits()
+    {
+        bool Missing(string mac, decimal value, string unit) =>
+            !_quotaState.DeviceQuotas.ContainsKey(mac) && !_quotaState.DeviceQuotaPeriods.ContainsKey(mac) &&
+            _trafficEngine.GetDevice(mac) is { } device &&
+            (!device.QuotaEnabled || device.QuotaBytes == (long)QuotaToBytes(value, unit));
+        var limits = _database.RecordedMonthlyLimits()
+            .Where(pair => Missing(pair.Key, pair.Value.Value, pair.Value.Unit)).ToArray();
+        if (limits.Length == 0) return;
+        var preview = string.Join("\n", limits.Select(pair =>
+            $"{pair.Key}  ·  {pair.Value.Value:0.###} {pair.Value.Unit}"));
+        var prompt = T("Restore these missing monthly limits from history? Devices over quota may lose access.",
+            "استعادة حدود الشهر المفقودة من السجل؟ قد ينقطع الإنترنت عن الأجهزة التي تجاوزت حصتها.");
+        if (ThemedMessageDialog.Show(prompt + "\n\n" + preview, T("Monthly limits","حدود الشهر"),
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        foreach (var (mac, limit) in limits)
+        {
+            if (!Missing(mac, limit.Value, limit.Unit)) continue;
+            var used = _quotaState.Calendar.Monthly.GetValueOrDefault(mac);
+            _quotaState.DeviceQuotas[mac] = limit.Value;
+            _quotaState.DeviceQuotaUnits[mac] = limit.Unit;
+            _quotaState.DeviceQuotaPeriods[mac] = "Monthly";
+            _quotaState.DeviceQuotaPeriodKeys[mac] = _quotaState.UsageMonthKey;
+            _quotaState.DeviceQuotaPeriodUsedBytes[mac] = used;
+            _quotaState.DeviceQuotaWarningsShown.Remove(mac);
+            _trafficEngine.SetDeviceQuotaUsedBytes(mac, used);
+            _trafficEngine.SetDeviceQuota(mac, (long)QuotaToBytes(limit.Value, limit.Unit), true);
+        }
     }
 
     private static long MonthlySum(DeviceCalendarUsage calendar) =>
