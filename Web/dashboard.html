@@ -91,7 +91,7 @@ summary{color:var(--ink)}
 @media(max-width:620px){
  body{font-size:14px}article,form,.panel{padding:14px}.stack,.metrics,.row{gap:9px}
  header>.row:first-child{width:100%;justify-content:space-between}
- header>.row:last-child,.tabs{width:100%}header button,.tabs button{flex:1}
+ header>.row:last-child,.tabs{width:100%}header>.row:last-child{align-items:stretch}header button,.tabs button{flex:1}
  #login{margin:7vh 12px;padding:22px}.metrics button{padding:12px}.metrics strong{font-size:19px}
  .metrics small{display:none}td,th{padding:9px 3px;font-size:13px}
  .device-head,.data-row{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -320,7 +320,7 @@ $('deviceSearch').oninput=filterChoices;
 function loginView(on){
  (on?$('langSlot'):$('login')).append(language);
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
-$('login').hidden=on;$('app').hidden=!on;if(!on){drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
+$('login').hidden=on;$('app').hidden=!on;if(!on){$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
  $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];token='';state=null;$('pass').value=''}}
 async function post(path,data){
  const response=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)});

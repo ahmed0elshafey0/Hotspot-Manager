@@ -33,14 +33,14 @@ internal static class StartupTask
         return new(shell, $"-NoProfile -NonInteractive -Command \"Start-Process -FilePath {path} -ArgumentList '--logon' -Verb RunAs\"", 0);
     }
 
-    public static void Configure(bool enabled)
+    public static void Configure(bool enabled, string taskName = Name)
     {
         dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
         scheduler.Connect();
         dynamic root = scheduler.GetFolder("\\");
         if (!enabled)
         {
-            try { root.DeleteTask(Name, 0); }
+            try { root.DeleteTask(taskName, 0); }
             catch (Exception e) when ((uint)e.HResult == 0x80070002) { }
             return;
         }
@@ -62,6 +62,6 @@ internal static class StartupTask
         action.Path = launch.Program;
         action.WorkingDirectory = Path.GetDirectoryName(launch.Program);
         action.Arguments = launch.Arguments;
-        root.RegisterTaskDefinition(Name, task, 6, sid, null, 3);
+        root.RegisterTaskDefinition(taskName, task, 6, sid, null, 3);
     }
 }

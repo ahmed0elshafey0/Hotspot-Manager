@@ -5,6 +5,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Security.Cryptography.X509Certificates;
 using HotspotManager.Services;
 
 internal static class WebChecks
@@ -32,7 +33,16 @@ internal static class WebChecks
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
             command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick));
         await dash.StartAsync();
-        using var exported = new System.Security.Cryptography.X509Certificates.X509Certificate2(dash.ExportPublicCertificate());
+        using var key = ECDsa.Create();
+        var request = new CertificateRequest("CN=Dashboard test",key,HashAlgorithmName.SHA256);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(san.Build());
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") },false));
+        using var server = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1),DateTimeOffset.UtcNow.AddDays(7));
+        if (!LanDashboard.MatchesServer(server,IPAddress.Loopback) || LanDashboard.MatchesServer(server,IPAddress.Parse("192.168.1.1")))
+            throw new Exception("Dashboard certificate must match the selected IP");
+        using var exported = new X509Certificate2(dash.ExportPublicCertificate());
         if (exported.HasPrivateKey || !dash.Info.EndsWith(exported.GetCertHashString(HashAlgorithmName.SHA256)))
             throw new Exception("Public certificate export must match the live fingerprint without a private key");
         if (dash.Url.AbsoluteUri != origin + "/" || !dash.Subnet.Contains(IPAddress.Loopback) ||
@@ -75,6 +85,8 @@ internal static class WebChecks
         client.DefaultRequestHeaders.Authorization = new("Bearer",body.GetProperty("token").GetString());
         var sessions = await (await client.PostAsJsonAsync("/sessions",query)).Content.ReadFromJsonAsync<JsonElement>();
         if (sessions.GetArrayLength()!=1 || sessions[0].TryGetProperty("token",out _)) throw new Exception("Session list");
+        if ((await client.PostAsJsonAsync("/password",new { current="wrong",next="abc" })).StatusCode!=HttpStatusCode.BadRequest || saved!=null)
+            throw new Exception("Invalid current password must not change credentials");
         (await client.PostAsJsonAsync("/password",new { current=password,next="abc" })).EnsureSuccessStatusCode();
         if (saved == null || saved=="abc" || (await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized ||
             (await client.PostAsJsonAsync("/login",login)).StatusCode!=HttpStatusCode.Unauthorized)

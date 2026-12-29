@@ -142,6 +142,25 @@ internal static class ViewChecks
         var portable=StartupTask.Resolve(Environment.ProcessPath!);
         if (portable.RunLevel!=0 || !portable.Arguments.Contains("-Verb RunAs"))
             throw new Exception("Custom path must request UAC");
+        if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted")
+        {
+            // Check the real scheduler on a disposable Windows runner without launching any action.
+            var probe = "RoutePilot.Test."+Guid.NewGuid().ToString("N");
+            dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true)!)!;
+            scheduler.Connect();
+            dynamic folder = scheduler.GetFolder(@"\");
+            try
+            {
+                StartupTask.Configure(true,probe);
+                StartupTask.Configure(true,probe);
+                dynamic task = folder.GetTask(probe).Definition;
+                if (task.Principal.RunLevel!=0 || task.Actions.Count!=1 || task.Triggers.Count!=1 ||
+                    task.Actions[1].Arguments!=portable.Arguments)
+                    throw new Exception("Unexpected logon task");
+            }
+            finally { StartupTask.Configure(false,probe); }
+            Console.WriteLine("Custom startup task registration, update and removal passed");
+        }
         StorageChecks.Run();
         Task.Run(WebChecks.Run).GetAwaiter().GetResult();
         var app = new App();

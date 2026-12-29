@@ -22,6 +22,8 @@ jobs:
       - run: dotnet build HotspotManager.csproj -c Release
       - name: Verify light layout and adaptive tables at two window sizes
         run: dotnet run --project Tests/Views/Views.csproj -c Release
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
       - name: Publish standalone Windows application
         run: .\Scripts\Publish-Standalone.cmd
       - name: Compile installer
