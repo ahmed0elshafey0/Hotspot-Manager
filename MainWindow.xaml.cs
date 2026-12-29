@@ -1231,7 +1231,7 @@ public partial class MainWindow : Window
                 _trafficMonitor = null;
                 TrafficEngineStatusText.Message = "Packet meter: OFF";
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
-                await StopHotspotInternalAsync("Stopped because device approval could not be enforced.");
+                await StopHotspotInternalAsync("Stopped because device approval could not be enforced.",preserveRoute:true);
                 RouteNotice(
                     "The device approval engine could not start. RoutePilot requested that the hotspot stop to prevent unmanaged access. Verify that Windows shows the hotspot is off.\n\n" +
                     meterError.Message + "\n\nRun Scripts\\Diagnose-Npcap.cmd to check DLLs and driver services. " +
@@ -1284,7 +1284,7 @@ public partial class MainWindow : Window
         await StopHotspotInternalAsync("Hotspot stopped.");
     }
 
-    private async Task StopHotspotInternalAsync(string reason)
+    private async Task StopHotspotInternalAsync(string reason,bool preserveRoute=false)
     {
         try
         {
@@ -1292,7 +1292,7 @@ public partial class MainWindow : Window
             if ((_managedHotspot ?? _tetheringManager) is { } manager)
                 await StopWifiAsync(manager);
             _managedHotspot = null;
-            ClearResume();
+            if(!preserveRoute) ClearResume();
 
             _trafficMonitor?.Stop();
             CollectTrafficSamples();
@@ -1864,7 +1864,7 @@ public partial class MainWindow : Window
             }
             catch (Exception meterError)
             {
-                await StopEthernetSharingInternalAsync("Stopped because device approval could not be enforced.");
+                await StopEthernetSharingInternalAsync("Stopped because device approval could not be enforced.",preserveRoute:true);
                 var status = _ethernetSharingActive
                     ? "Could not confirm shutdown. Check sharing in Windows."
                     : "Ethernet sharing stopped.";
@@ -1883,7 +1883,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (_ethernetSharingActive)
-                await StopEthernetSharingInternalAsync("Ethernet startup failed.");
+                await StopEthernetSharingInternalAsync("Ethernet startup failed.",preserveRoute:true);
             else
             {
                 _trafficMonitor?.Dispose();
@@ -1975,7 +1975,7 @@ public partial class MainWindow : Window
         return result;
     }
 
-    private async Task StopEthernetSharingInternalAsync(string reason)
+    private async Task StopEthernetSharingInternalAsync(string reason,bool preserveRoute=false)
     {
         if (!_ethernetSharingActive) return;
         StopEthernetSharingButton.IsEnabled = false;
@@ -1983,7 +1983,7 @@ public partial class MainWindow : Window
         {
             var result = await StopWiredRouteAsync();
             _ethernetSharingActive = false;
-            ClearResume();
+            if(!preserveRoute) ClearResume();
             _icsSourceAdapterId = null;
             _icsTargetAdapterId = null;
             _trafficMonitor?.Stop();
@@ -2036,7 +2036,7 @@ public partial class MainWindow : Window
     }
 
     private AdapterRow? FindAdapterById(string? id) =>
-        string.IsNullOrWhiteSpace(id) ? null : _adapters.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        string.IsNullOrWhiteSpace(id) ? null : _adapters.FirstOrDefault(a => SameAdapterId(a.Id,id));
 
     private void ApplyRoutingSelection_Click(object sender, RoutedEventArgs e)
     {
@@ -3401,7 +3401,7 @@ public partial class MainWindow : Window
             {
                 _ = RunRouteChangeAsync(async () =>
                 {
-                    await StopEthernetSharingInternalAsync(ex.Message);
+                    await StopEthernetSharingInternalAsync(ex.Message,preserveRoute:true);
                     if (!_ethernetSharingActive) RoutingStatusText.Message = "ICS stopped. " + ex.Message;
                 });
                 return;

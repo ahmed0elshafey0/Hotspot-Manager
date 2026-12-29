@@ -118,7 +118,7 @@ public partial class MainWindow
         }
         catch (Exception error)
         {
-            if (!_exiting && _ethernetSharingActive) await StopEthernetSharingInternalAsync(error.Message);
+            if (!_exiting && _ethernetSharingActive) await StopEthernetSharingInternalAsync(error.Message,preserveRoute:true);
             RoutingStatusText.Message = T("Gateway recovery failed. ", "تعذرت استعادة البوابة. ") + error.Message;
         }
     }
@@ -217,8 +217,13 @@ public partial class MainWindow
         settings.ResumeSharing = settings.RestoreRouting && !_quotaStopRequested && (wifiActive || _ethernetSharingActive);
         settings.WifiCompatibility = WifiCompatibility.IsChecked == true;
         settings.Ssid = SsidBox.Text.Trim();
-        settings.ProtectedPassword = Convert.ToBase64String(ProtectedData.Protect(
-            Encoding.UTF8.GetBytes(PasswordBox.Password), null, DataProtectionScope.CurrentUser));
+        // A Wi-Fi credential failure must not prevent saving an Ethernet route.
+        try
+        {
+            settings.ProtectedPassword = Convert.ToBase64String(ProtectedData.Protect(
+                Encoding.UTF8.GetBytes(PasswordBox.Password), null, DataProtectionScope.CurrentUser));
+        }
+        catch(CryptographicException) when(settings.EthernetMode) { settings.ProtectedPassword=null; }
         SaveEngineSettings();
     }
 
@@ -413,8 +418,9 @@ public partial class MainWindow
             var wifiActive = _managedHotspot?.TetheringOperationalState == TetheringOperationalState.On;
             try
             {
-                if (!_engineSettings.ResumeSharing || (_trafficMonitor?.IsRunning==true && (wifiActive || _ethernetSharingActive)))
-                    RememberSession(wifiActive);
+                // Success already persisted the exact pair. The selectors may now
+                // point at a fallback adapter if Windows is shutting down.
+                if (!_engineSettings.ResumeSharing) RememberSession(wifiActive);
             }
             catch (CryptographicException ex)
             {

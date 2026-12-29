@@ -374,6 +374,12 @@ internal static class ViewChecks
             (bool)CallRoute("RestoreRouteSelection", wan, lan) || outputMode.SelectedIndex != 1 ||
             editor.Text != "192.168.1.160" || ((TextBlock)window.FindName("RoutingTargetAddress")).Text != lan.IPv4)
             throw new InvalidOperationException("Restore the saved ICS gateway separately from the live address");
+        if(CallRoute("FindAdapterById","{"+wan.Id+"}")!=wan) throw new Exception("Adapter GUID formatting changed");
+        var restoring=typeof(MainWindow).GetField("_restoringRoute",hidden);
+        restoring.SetValue(window,true);
+        CallRoute("ClearResume");
+        if(!(bool)Setting("ResumeSharing")) throw new Exception("A transient startup failure erased resume intent");
+        restoring.SetValue(window,false);
         Console.WriteLine("ICS gateway exit/reload checks passed");
         choices.Add(wan);
         outputMode.SelectedIndex = 0;
