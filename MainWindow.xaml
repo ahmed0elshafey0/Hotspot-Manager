@@ -584,7 +584,8 @@
                 CornerRadius="{DynamicResource RailRadius}" Padding="{DynamicResource RailPadding}">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <StackPanel Orientation="Horizontal" Margin="{DynamicResource BrandMargin}">
+                <StackPanel Margin="{DynamicResource BrandMargin}">
+                <StackPanel Orientation="Horizontal">
                     <Border x:Name="BrandIcon" Width="42" Height="42" CornerRadius="{DynamicResource Radius16}" Background="{DynamicResource IconSurfaceBrush}">
                         <Viewbox Margin="6" AutomationProperties.Name="RoutePilot">
                             <Canvas Width="32" Height="32">
@@ -609,6 +610,13 @@
                             </TextBlock.Style>
                         </TextBlock>
                     </StackPanel>
+                </StackPanel>
+                <Button x:Name="PendingUpdateNotice" Click="ShowPendingUpdate" Margin="0,10,0,0" Padding="5,6"
+                        Visibility="Collapsed" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"
+                        BorderThickness="0" HorizontalContentAlignment="Center">
+                    <TextBlock Text="{Binding [UpdateReadyNotice], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="12"
+                               FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Button>
                 </StackPanel>
                 <Viewbox Grid.Row="1" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="{DynamicResource WoodDetail}">
                     <Canvas Width="202" Height="98" ClipToBounds="True">
@@ -1464,8 +1472,14 @@
                                     <ui:StatusLabel x:Name="UpdateCurrentVersionText" Text="{Binding [CurrentVersion], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8"/>
                                     <ui:StatusLabel x:Name="UpdateStatusText" Text="{Binding [CheckGitHubForTheLatestVersion], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource BodyBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                     <ScrollViewer MaxHeight="128" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="ReleaseDetails" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/></ScrollViewer>
+                                    <TextBlock x:Name="TransferReadout" FlowDirection="LeftToRight" TextWrapping="Wrap" FontFamily="Consolas"
+                                               FontSize="14" Foreground="{DynamicResource TextBrush}" Visibility="Collapsed" Margin="0,8,0,0"/>
                                     <ProgressBar x:Name="TransferBar" Height="5" Maximum="100" Visibility="Collapsed" Margin="0,8" Foreground="{DynamicResource DownloadBrush}"/>
                                     <CheckBox x:Name="AutoUpdateCheckBox" Content="{Binding [CheckForUpdatesWhenTheApp], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" Click="AutoUpdateCheckBox_Changed" Margin="0,0,0,10"/>
+                                    <CheckBox x:Name="AutoDownloadCheckBox" Click="AutoUpdateCheckBox_Changed"
+                                              Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10">
+                                        <TextBlock TextWrapping="Wrap" Text="{Binding [AutoDownloadUpdates], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                                    </CheckBox>
                                     <WrapPanel>
                                         <Button x:Name="CheckForUpdatesButton" Content="{Binding [CheckForUpdates], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="CheckForUpdates_Click" Padding="12,7" Margin="0,0,8,0" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                         <Button x:Name="DownloadUpdateButton" Content="{Binding [DownloadUpdate], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="DownloadUpdate_Click" Padding="12,7" Margin="0,0,8,0" Background="{DynamicResource PositiveBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource PositiveBrush}" Style="{StaticResource ThemedButtonStyle}" Visibility="Collapsed"/>

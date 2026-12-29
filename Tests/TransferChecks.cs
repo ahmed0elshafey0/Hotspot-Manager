@@ -43,6 +43,33 @@ internal sealed class TransferChecks(bool range) : HttpMessageHandler
         if (!GitHubUpdateService.MatchesManifest($"SHA256: {release.Sha256}  Setup_1.0.37.exe\r\n",release) ||
             GitHubUpdateService.MatchesManifest($"SHA256: {release.Sha256}  Setup_1.0.36.exe",release))
             throw new Exception("Wrong manifest selection");
+        if (GitHubUpdateService.Amount(524288)!="512 KB" || GitHubUpdateService.Amount(1572864)!="1.5 MB" ||
+            GitHubUpdateService.Remaining(new(0,36611,10))!="01:01:02" ||
+            GitHubUpdateService.Remaining(new(0,90000,1))!="25:00:00" ||
+            GitHubUpdateService.Remaining(new(0,50,0))!="—") throw new Exception("Transfer units or duration");
+        var folder=Directory.CreateTempSubdirectory("RoutePilot-pending-");
+        try
+        {
+            var fixture=Path.Combine(folder.FullName,"Setup_1.0.37.exe");
+            byte[] data=[1,2,3,4];
+            await File.WriteAllBytesAsync(fixture,data);
+            var trusted=release with {
+                AssetUri=new Uri("https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/download/v1.0.37/Setup_1.0.37.exe"),
+                Sha256=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)) };
+            GitHubUpdateService.SaveReceipt(folder.FullName,trusted);
+            var prior=new Version(1,0,36);
+            if ((await GitHubUpdateService.RestorePendingAsync(folder.FullName,prior))?.Path!=fixture ||
+                await GitHubUpdateService.RestorePendingAsync(folder.FullName,trusted.Version)!=null)
+                throw new Exception("Offline restore or installed version");
+            await File.WriteAllBytesAsync(fixture,[1,2,3,5]);
+            if(await GitHubUpdateService.RestorePendingAsync(folder.FullName,prior)!=null)
+                throw new Exception("Changed installer accepted");
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName,"pending.json"),"{");
+            if(await GitHubUpdateService.RestorePendingAsync(folder.FullName,prior)!=null)
+                throw new Exception("Invalid receipt accepted");
+            Console.WriteLine("Transfer units, whole seconds, offline restore and changed installer rejection passed");
+        }
+        finally { folder.Delete(true); }
         var path = Path.GetTempFileName();
         try
         {

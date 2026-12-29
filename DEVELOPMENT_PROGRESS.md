@@ -1,3 +1,9 @@
+# Updater and site history for 1.0.44 on feature/advanced-updates
+
+1.0.42 published. Verified 63,780,323 bytes and SHA-256 3c178f52fec08794d6c671d67220cf163ab1336eed6816cbc795f74566e86ef1. Main checks 52483351552 and 52483351610 passed.
+1.0.43 candidate f070356, Windows 52483724173. Confirm before promotion.
+1.0.44 includes history 65b7584 plus optional startup download, protected pending receipt, offline hash verification, clickable notice under brand, adaptive size and speed, whole-second ETA. Manual install only. Validate combined branch before publishing. No real network or installer launch tests on user devices.
+
 # Site request history on feature/advanced-history
 
 Based on f070356, which resolves the WPF Application ambiguity in 43. Status colors, filters, event IP migration and CSV. Preserve legacy grid order. Browser test covers 1,000 rows and combined filters. Verify Windows before release.

@@ -8,6 +8,38 @@ public partial class MainWindow
 {
     private CancellationTokenSource? _transfer;
     private bool _discard;
+    private GitHubUpdateService.ReleaseInfo? _pendingUpdate;
+
+    private void ShowPendingUpdate(object sender,RoutedEventArgs e)
+    {
+        MainTabControl.SelectedIndex=5;
+        Dispatcher.InvokeAsync(()=>AutoDownloadCheckBox.BringIntoView(),
+            System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void ClearPending()
+    {
+        _pendingUpdate=null;
+        _downloadedUpdatePath=null;
+        PendingUpdateNotice.Visibility=InstallUpdateButton.Visibility=Visibility.Collapsed;
+        TransferBadge.Text="";
+    }
+
+    private void ShowVerifiedUpdate(GitHubUpdateService.ReleaseInfo release,string path)
+    {
+        _pendingUpdate=_availableUpdate=release;
+        _downloadedUpdatePath=path;
+        ReleaseDetails.Text=release.Name+"\n"+release.Notes;
+        TransferBar.Value=100;
+        TransferBadge.Text=$"✓ {release.Version}";
+        TransferReadout.Text=GitHubUpdateService.Amount(release.Size)+"  ·  100%";
+        TransferReadout.Visibility=Visibility.Visible;
+        PendingUpdateNotice.Visibility=InstallUpdateButton.Visibility=Visibility.Visible;
+        PendingUpdateNotice.ToolTip=InstallUpdateButton.ToolTip=$"RoutePilot {release.Version}";
+        DownloadUpdateButton.Visibility=CancelUpdateButton.Visibility=Visibility.Collapsed;
+        UpdateStatusText.Message=$"Download verified successfully (SHA-256). Ready to install version {release.Version}.";
+        UpdateStatusText.Foreground=ThemeService.Brush("SuccessBrush");
+    }
 
     private void PauseUpdate_Click(object sender, RoutedEventArgs e) => _transfer?.Cancel();
 
@@ -28,22 +60,25 @@ public partial class MainWindow
         try
         {
             GitHubUpdateService.Discard(release);
-            TransferBar.Visibility = CancelUpdateButton.Visibility = Visibility.Collapsed;
-            TransferBadge.Text = "";
+            TransferReadout.Visibility = TransferBar.Visibility = CancelUpdateButton.Visibility = Visibility.Collapsed;
+            TransferBadge.Text = _pendingUpdate==null?"":$"✓ {_pendingUpdate.Version}";
             UpdateStatusText.Message = UiLanguage.Current["CancelledTransfer"];
             DownloadUpdateButton.Content = UiLanguage.Current["DownloadUpdate"];
         }
         catch (Exception ex) { UpdateStatusText.Message = ex.Message; }
     }
 
-    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e)
+    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e) => await DownloadUpdateAsync();
+
+    private async Task DownloadUpdateAsync()
     {
         if (_availableUpdate is not { } release || _transfer != null || _updateCheckInProgress) return;
         using var cancellation = new CancellationTokenSource();
         _transfer = cancellation;
         _discard = false;
         DownloadUpdateButton.Visibility = Visibility.Collapsed;
-        CheckForUpdatesButton.IsEnabled = false;
+        CheckForUpdatesButton.IsEnabled = InstallUpdateButton.IsEnabled = false;
+        TransferReadout.Visibility=Visibility.Collapsed;
         TransferBar.Visibility = CancelUpdateButton.Visibility = PauseUpdateButton.Visibility = Visibility.Visible;
         TransferBar.Value = 0;
         TransferBadge.Text = $"↓ {release.Version}";
@@ -54,19 +89,16 @@ public partial class MainWindow
             if (_transfer != cancellation || cancellation.IsCancellationRequested) return;
             TransferBar.Value = p.Percent;
             TransferBadge.Text = $"↓ {p.Percent}%";
-            var eta = TimeSpan.FromSeconds(Math.Min(86400*99, (p.Total-p.Received)/p.Speed));
-            UpdateStatusText.Message = p.Received == p.Total ? UiLanguage.Current["VerifyingTransfer"] :
-                $"{release.Version} · {p.Percent}%   {p.Received/1048576d:F1} / {p.Total/1048576d:F1} MiB   {p.Speed/1024:F0} KiB/s   ◷ {eta:g}";
+            var size = GitHubUpdateService.Amount(p.Received)+" / "+GitHubUpdateService.Amount(p.Total);
+            TransferReadout.Visibility=Visibility.Visible;
+            TransferReadout.Text=$"{p.Percent}%   {size}   ↓ {GitHubUpdateService.Amount(p.Speed)}/s   ◷ {GitHubUpdateService.Remaining(p)}";
+            if (p.Received==p.Total) UpdateStatusText.Message=UiLanguage.Current["VerifyingTransfer"];
         });
         try
         {
-            _downloadedUpdatePath = await _updateService.DownloadAndVerifyAsync(release, progress, cancellation.Token);
-            TransferBar.Value = 100;
-            TransferBadge.Text = $"✓ {release.Version}";
-            InstallUpdateButton.Visibility = Visibility.Visible;
-            CancelUpdateButton.Visibility = Visibility.Collapsed;
-            UpdateStatusText.Message = $"Download verified successfully (SHA-256). Ready to install version {release.Version}.";
-            UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
+            var path = await _updateService.DownloadAndVerifyAsync(release,progress,cancellation.Token);
+            ShowVerifiedUpdate(release,path);
+            if (!_exiting) ShowNotification(NotificationKind.SoftwareUpdate,UiLanguage.Current["UpdateReadyNotice"],$"RoutePilot {release.Version}");
         }
         catch (Exception ex)
         {
@@ -80,7 +112,7 @@ public partial class MainWindow
         finally
         {
             PauseUpdateButton.Visibility = Visibility.Collapsed;
-            CheckForUpdatesButton.IsEnabled = true;
+            CheckForUpdatesButton.IsEnabled = InstallUpdateButton.IsEnabled = true;
             _transfer = null;
         }
     }

@@ -93,7 +93,7 @@ public partial class MainWindow : Window
     private readonly string _updatePreferencesPath = IOPath.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HotspotManager", "update-preferences.json");
-    private bool _autoCheckUpdates = true;
+    private bool _autoCheckUpdates = true, _autoDownloadUpdates;
     private GitHubUpdateService.ReleaseInfo? _availableUpdate;
     private string? _downloadedUpdatePath;
     private bool _updateCheckInProgress;
@@ -275,10 +275,13 @@ public partial class MainWindow : Window
                 if (document.RootElement.TryGetProperty("autoCheck", out var value) &&
                     value.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     _autoCheckUpdates = value.GetBoolean();
+                _autoDownloadUpdates = _autoCheckUpdates && document.RootElement.TryGetProperty("autoDownload",out var download)
+                    && download.ValueKind==JsonValueKind.True;
             }
         }
         catch { _autoCheckUpdates = true; }
-        if (AutoUpdateCheckBox != null) AutoUpdateCheckBox.IsChecked = _autoCheckUpdates;
+        AutoUpdateCheckBox.IsChecked = _autoCheckUpdates;
+        AutoDownloadCheckBox.IsChecked = _autoDownloadUpdates;
     }
 
     private void SaveUpdatePreferences()
@@ -287,7 +290,7 @@ public partial class MainWindow : Window
         {
             Directory.CreateDirectory(IOPath.GetDirectoryName(_updatePreferencesPath)!);
             var temp = _updatePreferencesPath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(new { autoCheck = _autoCheckUpdates }));
+            File.WriteAllText(temp, JsonSerializer.Serialize(new { autoCheck = _autoCheckUpdates, autoDownload = _autoDownloadUpdates }));
             File.Move(temp, _updatePreferencesPath, true);
         }
         catch (Exception ex) { Trace.TraceWarning("Could not save update preferences: " + ex.Message); }
@@ -295,7 +298,9 @@ public partial class MainWindow : Window
 
     private void AutoUpdateCheckBox_Changed(object sender, RoutedEventArgs e)
     {
-        if (AutoUpdateCheckBox == null) return;
+        if (sender==AutoDownloadCheckBox && AutoDownloadCheckBox.IsChecked==true) AutoUpdateCheckBox.IsChecked=true;
+        if (AutoUpdateCheckBox.IsChecked!=true) AutoDownloadCheckBox.IsChecked=false;
+        _autoDownloadUpdates=AutoDownloadCheckBox.IsChecked==true;
         _autoCheckUpdates = AutoUpdateCheckBox.IsChecked == true;
         SaveUpdatePreferences();
     }
@@ -303,7 +308,18 @@ public partial class MainWindow : Window
     private async void MainWindow_UpdateLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= MainWindow_UpdateLoaded;
-        if (_autoCheckUpdates) await CheckForUpdatesAsync(silent: true);
+        _updateCheckInProgress=true;
+        CheckForUpdatesButton.IsEnabled=false;
+        try
+        {
+            if (await GitHubUpdateService.RestorePendingAsync(CurrentAppVersion()) is { } ready)
+            {
+                ShowVerifiedUpdate(ready.Release,ready.Path);
+            }
+        }
+        catch(Exception ex) { Trace.TraceWarning("Pending installer: "+ex.Message); }
+        finally { _updateCheckInProgress=false;CheckForUpdatesButton.IsEnabled=true; }
+        if (_autoCheckUpdates && !_exiting) await CheckForUpdatesAsync(silent: true);
     }
 
     private async void CheckForUpdates_Click(object sender, RoutedEventArgs e) =>
@@ -313,17 +329,27 @@ public partial class MainWindow : Window
     {
         if (_transfer != null || _updateCheckInProgress) return;
         _updateCheckInProgress = true;
+        var automatic=false;
+        TransferReadout.Visibility=Visibility.Collapsed;
         TransferBadge.Text = ReleaseDetails.Text = "";
         CancelUpdateButton.Visibility = TransferBar.Visibility = Visibility.Collapsed;
         DownloadUpdateButton.Visibility = InstallUpdateButton.Visibility = Visibility.Collapsed;
         _availableUpdate = null;
-        _downloadedUpdatePath = null;
+        InstallUpdateButton.IsEnabled=false;
         CheckForUpdatesButton.IsEnabled = false;
         UpdateStatusText.Message = "Checking GitHub Releases…";
         UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
         try
         {
             var release = await _updateService.GetLatestReleaseAsync();
+            if (_pendingUpdate is { } pending && _downloadedUpdatePath is { } path &&
+                (release==null || pending.Version>release.Version ||
+                 pending.Version==release.Version && pending.Sha256==release.Sha256))
+            {
+                ShowVerifiedUpdate(pending,path);
+                return;
+            }
+            if (_pendingUpdate?.Version==release?.Version && release!=null) ClearPending();
             if (release == null || release.Version <= CurrentAppVersion())
             {
                 _availableUpdate = null;
@@ -335,7 +361,8 @@ public partial class MainWindow : Window
             else
             {
                 _availableUpdate = release;
-                if (silent) ShowNotification(NotificationKind.SoftwareUpdate, "Update available", $"Open About to download RoutePilot {release.Version}.");
+                automatic=silent && _autoDownloadUpdates && _autoCheckUpdates && !_exiting;
+                if (silent && !automatic) ShowNotification(NotificationKind.SoftwareUpdate, "Update available", $"Open About to download RoutePilot {release.Version}.");
                 DownloadUpdateButton.Visibility = Visibility.Visible;
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
                 UpdateStatusText.Message = $"RoutePilot {CurrentAppVersion()} → {release.Version}";
@@ -348,6 +375,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (_pendingUpdate is { } cached && _downloadedUpdatePath is { } savedPath)
+                ShowVerifiedUpdate(cached,savedPath);
             UpdateStatusText.Message = "Could not check GitHub Releases: " + ex.Message;
             UpdateStatusText.Foreground = ThemeService.Brush("DangerBrush");
             if (!silent) ThemedMessageDialog.Show(UpdateStatusText.Message, "Update check failed", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -356,31 +385,38 @@ public partial class MainWindow : Window
         {
             _updateCheckInProgress = false;
             CheckForUpdatesButton.IsEnabled = true;
+            InstallUpdateButton.IsEnabled=true;
+            if (_pendingUpdate!=null)
+            {
+                InstallUpdateButton.Visibility=Visibility.Visible;
+                if (_pendingUpdate!=_availableUpdate) TransferBadge.Text=$"✓ {_pendingUpdate.Version}";
+            }
         }
+        if (automatic && _availableUpdate!=null) await DownloadUpdateAsync();
     }
 
     private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_downloadedUpdatePath) || !File.Exists(_downloadedUpdatePath)) return;
-        var answer = ThemedMessageDialog.Show(
-            "Install the verified update now? RoutePilot will stop its active sharing session, close, and launch Setup. Windows may ask for administrator approval.",
-            "Install update", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
-        if (_availableUpdate == null || _exiting) return;
+        if (_pendingUpdate is not { } pending || _downloadedUpdatePath is not { } path ||
+            _exiting || _transfer!=null || _updateCheckInProgress) return;
         try
         {
-            if (!GitHubUpdateService.IsInstallCandidate(_availableUpdate, _downloadedUpdatePath, CurrentAppVersion()))
+            if (!GitHubUpdateService.IsInstallCandidate(pending,path,CurrentAppVersion()))
                 throw new InvalidDataException(T("Installer metadata changed. Retry the download.","تغيّرت بيانات المثبّت. أعد التنزيل."));
         }
         catch (Exception ex)
         {
+            ClearPending();
             UpdateStatusText.Message = ex.Message;
-            InstallUpdateButton.Visibility = Visibility.Collapsed;
             DownloadUpdateButton.Visibility = Visibility.Visible;
             return;
         }
-        var path = _downloadedUpdatePath;
-        var digest = _availableUpdate.Sha256;
+        var answer = ThemedMessageDialog.Show(
+            T($"Install RoutePilot {pending.Version} now? Sharing will stop and RoutePilot will close. Windows may request administrator approval.",
+              $"تثبيت RoutePilot {pending.Version} الآن؟ ستتوقف المشاركة ويُغلق البرنامج. قد يطلب ويندوز موافقة المسؤول."),
+            T("Install update","تثبيت التحديث"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes || _exiting) return;
+        var digest = pending.Sha256;
         await ExitCoreAsync(() =>
         {
             using var stream = File.OpenRead(path);

@@ -359,6 +359,8 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["CheckGitHubForTheLatestVersion"] = ("Check GitHub for the latest version.", "تحقّق من أحدث إصدار على GitHub."),
         ["CheckForUpdatesWhenTheApp"] = ("Check for updates when the app starts", "البحث عن تحديثات عند تشغيل البرنامج"),
         ["CheckForUpdates"] = ("Check for updates", "البحث عن تحديثات"),
+        ["UpdateReadyNotice"] = ("Update ready to install","تحديث جاهز للتثبيت"),
+        ["AutoDownloadUpdates"] = ("Download updates automatically at startup. Install manually.","تنزيل التحديثات تلقائيًا عند التشغيل. التثبيت يدوي."),
         ["PauseTransfer"] = ("Pause", "إيقاف مؤقت"),
         ["ResumeTransfer"] = ("Resume", "استئناف"),
         ["RetryTransfer"] = ("Retry", "إعادة المحاولة"),

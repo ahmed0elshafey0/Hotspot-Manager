@@ -64,12 +64,63 @@ public sealed class GitHubUpdateService
         public int Percent => (int)Math.Min(99, Received * 100 / Total);
     }
 
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-    private static string Destination(ReleaseInfo r)
+    internal static string Amount(double bytes) =>
+        bytes >= 1048576 ? FormattableString.Invariant($"{bytes/1048576:0.##} MB")
+                         : FormattableString.Invariant($"{bytes/1024:0.##} KB");
+
+    internal static string Remaining(Transfer p)
+    {
+        if (!double.IsFinite(p.Speed) || p.Speed<=0) return "—";
+        long seconds=(long)Math.Min(359999999,Math.Ceiling(Math.Max(0,p.Total-p.Received)/p.Speed));
+        return FormattableString.Invariant($"{seconds/3600:00}:{seconds/60%60:00}:{seconds%60:00}");
+    }
+
+    // Keep the receipt next to the installer under Program Files. Never accept an
+    // executable path or a digest from the per-user preferences file.
+    private static string UpdateFolder()
     {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (!Path.IsPathFullyQualified(root)) throw new IOException("Program Files is unavailable.");
-        var folder = Path.Combine(root, "RoutePilot", "Updates");
+        return Path.Combine(root,"RoutePilot","Updates");
+    }
+
+    internal static void SaveReceipt(string folder,ReleaseInfo release)
+    {
+        if (!IsTrusted(release)) throw new InvalidDataException("Invalid release metadata.");
+        var file=Path.Combine(folder,"pending.json");
+        var temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try
+        {
+            File.WriteAllText(temp,JsonSerializer.Serialize(release));
+            File.Move(temp,file,true);
+        }
+        finally { if(File.Exists(temp))File.Delete(temp); }
+    }
+
+    internal static Task<(ReleaseInfo Release,string Path)?> RestorePendingAsync(Version current) =>
+        RestorePendingAsync(UpdateFolder(),current);
+
+    internal static async Task<(ReleaseInfo Release,string Path)?> RestorePendingAsync(string folder,Version current)
+    {
+        var file=Path.Combine(folder,"pending.json");
+        if(!File.Exists(file) || new FileInfo(file).Length>1048576) return null;
+        ReleaseInfo? release;
+        try { release=JsonSerializer.Deserialize<ReleaseInfo>(await File.ReadAllTextAsync(file).ConfigureAwait(false)); }
+        catch(JsonException) { return null; }
+        if(release?.Version==null || release.AssetUri==null || release.Sha256==null ||
+           !IsTrusted(release) || release.Version<=current) return null;
+        var path=Path.Combine(folder,$"Setup_{release.Version}.exe");
+        if (!File.Exists(path) || new FileInfo(path).Length!=release.Size) return null;
+        await using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,81920,true);
+        var hash=await SHA256.HashDataAsync(stream).ConfigureAwait(false);
+        if (!CryptographicOperations.FixedTimeEquals(hash,Convert.FromHexString(release.Sha256))) return null;
+        return (release,path);
+    }
+
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static string Destination(ReleaseInfo r)
+    {
+        var folder = UpdateFolder();
         Directory.CreateDirectory(folder);
         return Path.Combine(folder, $"Setup_{r.Version}.exe");
     }
@@ -115,6 +166,7 @@ public sealed class GitHubUpdateService
                 if (CryptographicOperations.FixedTimeEquals(existing, Convert.FromHexString(release.Sha256)))
                 {
                     File.Delete(temp);
+                    SaveReceipt(UpdateFolder(),release);
                     return path;
                 }
             }
@@ -122,6 +174,7 @@ public sealed class GitHubUpdateService
             {
                 await ReceiveAsync(Client, release, temp, progress, token);
                 await VerifyAndMoveAsync(temp, path, release.Sha256, token);
+                SaveReceipt(UpdateFolder(),release);
                 return path;
             }
             catch (InvalidDataException) { File.Delete(temp); throw; }
