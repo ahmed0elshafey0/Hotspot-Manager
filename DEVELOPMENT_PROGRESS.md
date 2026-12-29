@@ -1,3 +1,7 @@
+# Audit after 1.0.56
+
+See [checkpoint](SESSION_STATE.md), [audit](AUDIT_REPORT.md) and [backlog](TASK_BACKLOG.md). First pass covers dashboard access and authorization. Baseline release and both Windows workflows passed.
+
 # RoutePilot 1.0.56 · main
 
 Access decisions live in engine-traffic-state.json.access.json alongside the traffic file. An empty allowlist is valid. Discovery does not write approvals. Desktop and web decisions log the same events. Historical decisions are for manual review only. See [release notes](ReleaseNotes/1.0.56.md).
