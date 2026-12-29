@@ -257,7 +257,12 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
     }
 
-    private bool _wifi;
+    private bool _wifi=true;
+    internal bool IsWifi => _wifi;
+    private TrafficScope _scope=new();
+    private long _lanBytes,_lastLanBytes;
+    internal long LanBytes=>Interlocked.Read(ref _lanBytes);
+    internal double LanMbps { get; private set; }
     public async Task StartWifiAsync()
     {
         if (IsRunning) return;
@@ -286,6 +291,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private IPAddress? _ethernetGateway;
     public void PrepareEthernet(string id, IPAddress? gateway = null)
     {
+        _wifi=false;
+        SetTotalQuota(0,false);
         _ethernetGateway = gateway;
         if (!Guid.TryParse(id, out var requested)) throw new ArgumentException("Invalid Ethernet adapter ID.");
         var adapter = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n =>
@@ -355,6 +362,10 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             lock (_websiteAddressesGate)
                 if (_blockedWebsiteAddresses.Length > 0) _blocker!.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
             var nics = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up);
+            _scope=new TrafficScope(nics.SelectMany(n=>n.GetIPProperties().UnicastAddresses
+                .Select(a=>(a.Address,n.Id.Equals(CaptureAdapterId,StringComparison.OrdinalIgnoreCase)
+                    ? a.PrefixLength : a.Address.GetAddressBytes().Length*8))));
+            _blocker!.SetLocalPrefixes(_scope);
             _appDns.SetResolvers(nics.SelectMany(n => n.GetIPProperties().DnsAddresses)
                 .Concat(nics.Where(n => n.Id.Equals(CaptureAdapterId, StringComparison.OrdinalIgnoreCase))
                     .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(a => a.Address))));
@@ -398,46 +409,36 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         ApplyAllPolicies();
     }
 
-    // Called by the same dispatcher that drains samples. Lock member counters
-    // while rebasing so frames after the last drain cannot escape the new budget.
+    // Reuse group budgets between dispatcher samples.
     private readonly object _groupSync = new();
     private HashSet<string> _groupMembers = new(StringComparer.OrdinalIgnoreCase);
-    internal void SyncSharedAllowances(IEnumerable<DeviceGroup> groups)
+    private Dictionary<Guid,GroupRate> _rates=new();
+    private volatile GroupRate[] _activeRates=[];
+    internal void SyncSharedAllowances(IEnumerable<DeviceGroup> groups,IReadOnlyList<BandwidthProfile> profiles)
     {
         lock (_groupSync)
         {
-            var next = new Dictionary<string,SharedAllowance>(StringComparer.OrdinalIgnoreCase);
+            var next = new Dictionary<string,GroupRate>(StringComparer.OrdinalIgnoreCase);
+            var rates=new Dictionary<Guid,GroupRate>();
             foreach (var group in groups)
             {
-                if (!group.Shared) continue;
-                var pool = new SharedAllowance(group.AvailableBytes,group.Used);
+                if (!group.ShareSpeed) continue;
+                var profile=profiles.FirstOrDefault(p=>p.Id==group.ProfileId);
+                var pool=_rates.GetValueOrDefault(group.Id)??new GroupRate();
+                long Rate(double normal,double after)=>RateToBytesPerSecond(
+                    group.Spent && (normal==0 || after<normal) ? after : normal);
+                pool.Configure(Rate(profile?.Down??0,group.AfterDown),Rate(profile?.Up??0,group.AfterUp),Environment.TickCount64);
+                rates[group.Id]=pool;
                 foreach (var mac in group.Members)
                     if (TryNormalizeMac(mac,out var normalized)) next[normalized]=pool;
             }
+            _rates=rates;
+            _activeRates=rates.Values.ToArray();
             if (_groupMembers.Count==0 && next.Count==0) return;
             var affected=_groupMembers.Union(next.Keys,StringComparer.OrdinalIgnoreCase)
                 .Select(mac=>_runtimeByMac.GetOrAdd(mac,k=>new ClientRuntime(k))).ToArray();
-            int locked=0;
-            try
-            {
-                foreach (var runtime in affected)
-                {
-                    Monitor.Enter(runtime.SampleGate);
-                    locked++;
-                }
-                foreach (var runtime in affected)
-                {
-                    var pool=next.GetValueOrDefault(runtime.MacAddress);
-                    pool?.TryCharge(runtime.PendingSentBytes,out _);
-                    pool?.TryCharge(runtime.PendingReceivedBytes,out _);
-                    runtime.Pool=pool;
-                }
-                _groupMembers=next.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            }
-            finally
-            {
-                while(locked>0) Monitor.Exit(affected[--locked].SampleGate);
-            }
+            foreach(var runtime in affected) runtime.Rate=next.GetValueOrDefault(runtime.MacAddress);
+            _groupMembers=next.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach(var runtime in affected) ApplyPolicy(runtime);
         }
     }
@@ -537,6 +538,9 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public IReadOnlyList<TrafficSample> DrainSamples(double intervalSeconds)
     {
         intervalSeconds = double.IsFinite(intervalSeconds) ? Math.Max(intervalSeconds, 0.1) : 2.0;
+        var lan=LanBytes;
+        LanMbps=(lan-_lastLanBytes)*8d/intervalSeconds/1_000_000;
+        _lastLanBytes=lan;
         var samples = new List<TrafficSample>();
         foreach (var runtime in _runtimeByMac.Values)
         {
@@ -608,10 +612,13 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             var active = Volatile.Read(ref _activeByMac);
             var sourceIsClient = active.TryGetValue(sourceMac, out var sourceRuntime);
             var destinationIsClient = active.TryGetValue(destinationMac, out var destinationRuntime);
-            if (sourceIsClient && destinationIsClient) return; // avoid charging hotspot-local client-to-client frames
+
             var runtime = sourceIsClient ? sourceRuntime : destinationIsClient ? destinationRuntime : null;
             if (runtime == null) return;
             Interlocked.Increment(ref _clientPacketsSeen);
+            var lan=sourceIsClient && destinationIsClient || _scope.IsLan(data.AsSpan(offset+2),sourceIsClient);
+            if(lan) Interlocked.Add(ref _lanBytes,data.Length);
+            if(sourceIsClient && destinationIsClient) return;
 
             if (ShouldBlock(runtime))
             {
@@ -682,13 +689,6 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 else AppResolved?.Invoke(answer.Host, answer.Addresses);
             }
 
-            // Per-client bandwidth is enforced with short directional WFP policer windows.
-            // These are packet-drop limits (not queue-based shaping), so some protocols may retransmit.
-            var packetBytes = data.Length;
-            var isUpload = sourceIsClient;
-            Sites.Charge(runtime.MacAddress, data.AsSpan(offset + 2), !isUpload, packetBytes, Environment.TickCount64);
-            if (IsRateBlocked(runtime, isUpload, packetBytes)) return;
-
             // Best-effort domain reporting: only plaintext DNS queries visible in captured client frames.
             // HTTPS URLs, DoH/DoT and domains cached by the device cannot be reliably observed here.
             if (sourceIsClient && TryReadDnsQueryDomain(data, offset + 2, out var queriedDomain))
@@ -698,11 +698,16 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 RecordAttempt(sourceMac, runtime.LastKnownIp, queriedDomain, method, method == "DNS" ? "Observed" : "Rule match");
             }
 
-            bool sharedReached=false;
+            if(lan) return;
+            // Per-client bandwidth is enforced with short directional WFP policer windows.
+            // These are packet-drop limits (not queue-based shaping), so some protocols may retransmit.
+            var packetBytes = data.Length;
+            var isUpload = sourceIsClient;
+            Sites.Charge(runtime.MacAddress, data.AsSpan(offset + 2), !isUpload, packetBytes, Environment.TickCount64);
+            if (IsRateBlocked(runtime, isUpload, packetBytes)) return;
             lock (runtime.SampleGate)
             {
                 if (ShouldBlock(runtime)) return;
-                if (runtime.Pool is { } pool && !pool.TryCharge(packetBytes,out sharedReached)) return;
                 if (sourceIsClient)
                 {
                     Interlocked.Add(ref runtime.SessionSentBytes, packetBytes);
@@ -721,7 +726,6 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 }
             }
             Interlocked.Add(ref _sessionTotalBytes, packetBytes);
-            if (sharedReached) ApplyAllPolicies();
 
             if (IsTotalQuotaExceeded())
             {
@@ -748,16 +752,18 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             TotalQuotaReached?.Invoke(this, EventArgs.Empty);
     }
 
-    private bool IsTotalQuotaExceeded() =>
-        Volatile.Read(ref _totalQuotaEnabled) == 1 && Interlocked.Read(ref _totalQuotaBytes) > 0 &&
-        Interlocked.Read(ref _sessionTotalBytes) >= Interlocked.Read(ref _totalQuotaBytes);
+    internal static bool SessionExceeded(bool wifi,bool enabled,long limit,long used) =>
+        wifi && enabled && limit>0 && used>=limit;
+
+    private bool IsTotalQuotaExceeded() => SessionExceeded(_wifi,Volatile.Read(ref _totalQuotaEnabled)==1,
+        Interlocked.Read(ref _totalQuotaBytes),Interlocked.Read(ref _sessionTotalBytes));
 
     private static bool IsDeviceQuotaExceeded(ClientRuntime runtime) =>
         Volatile.Read(ref runtime.QuotaEnabled) == 1 && Interlocked.Read(ref runtime.QuotaBytes) > 0 &&
         Interlocked.Read(ref runtime.QuotaPeriodUsedBytes) >= Interlocked.Read(ref runtime.QuotaBytes);
 
     private bool ShouldBlock(ClientRuntime runtime) =>
-        Volatile.Read(ref runtime.InternetEnabled) == 0 || IsDeviceQuotaExceeded(runtime) || runtime.Pool?.Spent==true || IsTotalQuotaExceeded();
+        Volatile.Read(ref runtime.InternetEnabled) == 0 || IsDeviceQuotaExceeded(runtime) || IsTotalQuotaExceeded();
 
     private void ApplyAllPolicies()
     {
@@ -778,11 +784,14 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             // before GetTetheringClients can report its next association.
             var associated = !_wifi || Volatile.Read(ref _activeByMac).ContainsKey(runtime.MacAddress);
             var policy = NetworkPolicy.AssociationFilters(shouldBlock, associated, ref runtime.WasAllowed,
-                Volatile.Read(ref runtime.UploadRateBlocked) == 1,
-                Volatile.Read(ref runtime.DownloadRateBlocked) == 1);
+                false,false);
             try
             {
                 blocker.SetClientFilters(runtime.MacAddress, policy);
+                var active=Volatile.Read(ref _activeByMac).ContainsKey(runtime.MacAddress) && !shouldBlock;
+                blocker.SetRateFilters(runtime.MacAddress,runtime.ClientIps,
+                    active && (runtime.UploadRateBlocked==1 || runtime.Rate?.UpBlocked==true),
+                    active && (runtime.DownloadRateBlocked==1 || runtime.Rate?.DownBlocked==true));
                 if (!shouldBlock && associated) runtime.WasAllowed = true;
                 runtime.IsBlocked = shouldBlock;
                 runtime.PolicyError = null;
@@ -807,6 +816,17 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     private bool IsRateBlocked(ClientRuntime runtime, bool isUpload, int packetBytes)
     {
+        var group=runtime.Rate;
+        if(group!=null && (isUpload ? group.UpBlocked : group.DownBlocked) && runtime.PolicyAttemptFailed==0) return true;
+        if (IndividualRateBlocked(runtime,isUpload,packetBytes)) return true;
+        if(group==null) return false;
+        var blocked=group.Observe(isUpload,packetBytes,Environment.TickCount64,out var changed);
+        if(changed) ApplyAllPolicies();
+        return blocked && runtime.PolicyAttemptFailed==0;
+    }
+
+    private bool IndividualRateBlocked(ClientRuntime runtime,bool isUpload,int packetBytes)
+    {
         if ((isUpload ? Interlocked.Read(ref runtime.UploadLimitBytesPerSecond)
                       : Interlocked.Read(ref runtime.DownloadLimitBytesPerSecond)) == 0) return false;
         bool changed, skip;
@@ -828,6 +848,13 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         if (_stopRequested || !IsRunning) return;
         var tick = Environment.TickCount64;
         ApplySites(tick);
+        foreach(var group in _activeRates)
+        {
+            if(!group.UpBlocked && !group.DownBlocked) continue;
+            group.Observe(true,0,tick,out var upChanged);
+            group.Observe(false,0,tick,out var downChanged);
+            if(upChanged || downChanged) ApplyAllPolicies();
+        }
         if (tick >= Interlocked.Read(ref _nextAppCleanup))
         {
             Interlocked.Exchange(ref _nextAppCleanup, tick + 1000);
@@ -1123,7 +1150,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         public volatile IPAddress[] ClientIps = Array.Empty<IPAddress>();
         public string LastKnownIp = "";
         public int InternetEnabled;
-        public volatile SharedAllowance? Pool;
+        public volatile GroupRate? Rate;
         public int QuotaEnabled;
         public long QuotaBytes;
         public int QuotaNotified;
@@ -1388,13 +1415,54 @@ internal sealed class WfpMacBlockManager : IDisposable
         }
     }
 
-    private ulong AddWebsiteFilter(IPAddress address, IPAddress? client, bool reverse)
+    // Only the rate filters sit below the LAN exemptions. Website and application
+    // blocks retain priority 15. Soft permits cannot override other sublayers.
+    internal void SetLocalPrefixes(TrafficScope scope)
+    {
+        lock(_gate) InTransaction(()=>{
+            foreach(var (ip,bits) in scope.Local)
+                foreach(var reverse in new[]{false,true}) AddWebsiteFilter(ip,null,reverse,bits);
+        });
+    }
+
+    private readonly Dictionary<string,Dictionary<(IPAddress Ip,bool Reverse),ulong>> _rateIds=new();
+    internal void SetRateFilters(string mac,IPAddress[] addresses,bool upload,bool download)
+    {
+        lock(_gate)
+        {
+            if(!_rateIds.TryGetValue(mac,out var old))
+            {
+                if(!upload && !download) return;
+                old=new();
+            }
+            var next=new Dictionary<(IPAddress Ip,bool Reverse),ulong>();
+            foreach(var ip in addresses)
+            {
+                if(upload) next[(ip,false)]=0;
+                if(download) next[(ip,true)]=0;
+            }
+            if(next.Count==old.Count && next.Keys.All(old.ContainsKey)) return;
+            InTransaction(()=>{
+                foreach(var (key,id) in old)
+                    if(!next.ContainsKey(key))
+                    {
+                        var rc=Native.FwpmFilterDeleteById0(_engine,id);
+                        if(rc!=0 && rc!=0x80320003) throw new Win32Exception(unchecked((int)rc));
+                    }
+                foreach(var key in next.Keys.ToArray())
+                    next[key]=old.TryGetValue(key,out var id) ? id : AddWebsiteFilter(key.Ip,key.Ip,key.Reverse,rate:true);
+            });
+            if(next.Count==0) _rateIds.Remove(mac); else _rateIds[mac]=next;
+        }
+    }
+
+    private ulong AddWebsiteFilter(IPAddress address, IPAddress? client, bool reverse,int? prefix=null,bool rate=false)
     {
         var ipv6 = address.AddressFamily == AddressFamily.InterNetworkV6;
         var clientPointer = IntPtr.Zero;
         var maskPointer = IntPtr.Zero;
         var conditionArray = IntPtr.Zero;
-        var name = Marshal.StringToHGlobalUni($"RoutePilot website {address}");
+        var name = Marshal.StringToHGlobalUni($"RoutePilot {(rate?"rate":prefix.HasValue?"LAN":"website")} {address}");
         var description = Marshal.StringToHGlobalUni("Interface-scoped forwarding and website policy.");
         try
         {
@@ -1423,20 +1491,27 @@ internal sealed class WfpMacBlockManager : IDisposable
                         new FwpConditionValue { Type = 3, UInt32 = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(source) }
                 });
             }
-            var bytes = address.GetAddressBytes();
-            maskPointer = Marshal.AllocHGlobal(ipv6 ? 16 : Marshal.SizeOf<FwpV4AddressAndMask>());
-            if (ipv6) Marshal.Copy(bytes, 0, maskPointer, 16);
-            else Marshal.StructureToPtr(new FwpV4AddressAndMask
+            if(!rate)
             {
-                Address = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3],
-                Mask = uint.MaxValue
-            }, maskPointer, false);
-            conditions.Add(new FwpmFilterCondition0
-            {
-                FieldKey = reverse ? SourceAddressCondition : DestinationAddressCondition,
-                MatchType = 0,
-                ConditionValue = new FwpConditionValue { Type = ipv6 ? 11u : 256u, Pointer = maskPointer }
-            });
+                var bytes = address.GetAddressBytes();
+                maskPointer = Marshal.AllocHGlobal(ipv6 ? 17 : Marshal.SizeOf<FwpV4AddressAndMask>());
+                if (ipv6)
+                {
+                    Marshal.Copy(bytes,0,maskPointer,16);
+                    if(prefix.HasValue) Marshal.WriteByte(maskPointer,16,(byte)prefix.Value);
+                }
+                else Marshal.StructureToPtr(new FwpV4AddressAndMask
+                {
+                    Address = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3],
+                    Mask = uint.MaxValue << (32-(prefix??32))
+                }, maskPointer, false);
+                conditions.Add(new FwpmFilterCondition0
+                {
+                    FieldKey = reverse ? SourceAddressCondition : DestinationAddressCondition,
+                    MatchType = 0,
+                    ConditionValue = new FwpConditionValue { Type = ipv6 ? (prefix.HasValue?257u:11u) : 256u, Pointer = maskPointer }
+                });
+            }
             var size = Marshal.SizeOf<FwpmFilterCondition0>();
             conditionArray = Marshal.AllocHGlobal(size * conditions.Count);
             for (var i = 0; i < conditions.Count; i++)
@@ -1446,13 +1521,13 @@ internal sealed class WfpMacBlockManager : IDisposable
             {
                 FilterKey = Guid.NewGuid(),
                 DisplayData = new FwpmDisplayData0 { Name = name, Description = description },
-                Flags = 0x00000008u,
+                Flags = prefix.HasValue ? 0u : 0x00000008u,
                 LayerKey = ipv6 ? IpForwardV6Layer : IpForwardV4Layer,
                 SubLayerKey = _sublayerKey,
-                Weight = new FwpValue { Type = 1, UInt8 = 15 },
+                Weight = new FwpValue { Type = 1, UInt8 = (byte)(rate?10:prefix.HasValue?14:15) },
                 NumFilterConditions = (uint)conditions.Count,
                 FilterCondition = conditionArray,
-                Action = new FwpmAction0 { Type = 0x00001001u }
+                Action = new FwpmAction0 { Type = prefix.HasValue?0x00001002u:0x00001001u }
             };
             var result = Native.FwpmFilterAdd0(_engine, ref filter, IntPtr.Zero, out var filterId);
             if (result != 0) throw new Win32Exception(unchecked((int)result), $"WFP rejected website filter for {address}.");

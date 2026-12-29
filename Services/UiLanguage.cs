@@ -429,6 +429,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["Status"] = ("Status", "الحالة"),
         ["Actions"] = ("Actions", "الإجراءات"),
         ["Remove"] = ("Remove", "إزالة"),
+        ["RecoverMonth"] = ("Recover month", "استعادة الشهر"),
         ["ResetMonthlyUsage"] = ("Reset monthly usage", "تصفير الاستهلاك الشهري"),
         ["ResetMonthlyAndRenewMonthlyAllowances"] = ("Reset Monthly and renew monthly allowances for all devices.", "تصفير الاستهلاك الشهري وتجديد حصص جميع الأجهزة."),
         ["ResetDeviceTotals"] = ("Reset device totals", "تصفير إجماليات الأجهزة"),

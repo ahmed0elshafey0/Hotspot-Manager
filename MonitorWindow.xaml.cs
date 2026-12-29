@@ -12,7 +12,7 @@ using HotspotManager.Services;
 namespace HotspotManager;
 
 internal sealed record MeterReading(bool Active,bool Meter,bool? Internet,string? Source,string? Target,string SourceName,
-    double Down,double Up,int Clients,(string Name,long Bytes)[] Top,string[] Conflicts);
+    double Down,double Up,int Clients,(string Name,long Bytes)[] Top,string[] Conflicts,double LanMbps=0,string LanTotal="0 MB");
 
 public partial class MonitorWindow : Window
 {
@@ -59,7 +59,7 @@ public partial class MonitorWindow : Window
             "فحص اختياري عبر ICMP للعنوان 1.1.1.1 وبوابة المصدر واستعلام DNS للنطاق example.com. قد يُحجب ICMP أو تأتي نتيجة DNS من الذاكرة.");
         LatencyLabel.Text=L("Latency (ms)","زمن الاستجابة (مللي ثانية)");
         LossLabel.Text=L("Probe loss (%)","فقد حزم الاختبار (%)");
-        foreach (var chart in new[]{Download,Upload,Latency,Loss}) chart.Values=new ObservableCollection<double>();
+        foreach (var chart in new[]{Download,Upload,Latency,Loss,LanPlot}) chart.Values=new ObservableCollection<double>();
         ProbePlots.Visibility=Visibility.Collapsed;
         SourceInitialized+=(_,_)=>WindowTitleBarTheme.Apply(this);
         _timer.Tick+=Refresh;
@@ -195,8 +195,10 @@ public partial class MonitorWindow : Window
             Vitals.Text=$"RoutePilot CPU {Math.Clamp(load,0,1):P1}   ·   RAM {_process.WorkingSet64/1048576d:F1} MiB   ·   ↕ {s.Down+s.Up:F2} Mbps   ·   {L("Host TCP","اتصالات الكمبيوتر")} {_tcp?.ToString()??"—"}";
             HealthHint.Text=hint+" "+L("Times measured while open.","تُحسب المدد أثناء فتح النافذة.");
             Duplicates.Text=s.Conflicts.Length==0?"":L("Duplicate IP addresses: ","عناوين متكررة: ")+string.Join(", ",s.Conflicts);
-            DownLabel.Text=$"↓ {L("Download","التنزيل")}   {s.Down:F2} Mbps";
-            UpLabel.Text=$"↑ {L("Upload","الرفع")}   {s.Up:F2} Mbps";
+            DownLabel.Text=$"WAN ↓ {L("Download","التنزيل")}   {s.Down:F2} Mbps";
+            UpLabel.Text=$"WAN ↑ {L("Upload","الرفع")}   {s.Up:F2} Mbps";
+            LanLabel.Text=$"LAN · {L("Observed traffic","النقل المرصود")}   {s.LanMbps:F2} Mbps   ·   {L("Session","الجلسة")} {s.LanTotal}";
+            Add(LanPlot,s.LanMbps);
             Add(Download,s.Down);Add(Upload,s.Up);
             Ranking.Children.Clear();
             foreach (var device in s.Top)

@@ -8,6 +8,24 @@ public partial class MainWindow
 {
     private GroupsEditor CreateGroupEditor() => new(()=>_quotaState.Policies,()=>_allDevices,CommitGroupPolicy);
 
+    private void ReconcileGroups(GroupPolicies policies)
+    {
+        var history=new Dictionary<DateTime,IReadOnlyDictionary<string,long>>();
+        policies.Reconcile(start=>{
+            if(start==DeviceCalendarUsage.MonthStart(DateTime.Today)) return _quotaState.Calendar.Monthly;
+            if(!history.TryGetValue(start,out var totals))
+            {
+                if(!_databaseReady) throw new InvalidOperationException(T("Usage history unavailable.","سجل الاستهلاك غير متاح."));
+                var data=_database.GetDeviceTotalsSince(start,DateTime.Now.AddTicks(1));
+                foreach(var (key,value) in _reportUsageBuffer)
+                    if(key.Item2>=start.ToUniversalTime())
+                        data[key.Item1]=SaturatingAdd(data.GetValueOrDefault(key.Item1),SaturatingAdd(value.Download,value.Upload));
+                history[start]=totals=data;
+            }
+            return totals;
+        });
+    }
+
     private void CommitGroupPolicy(Action<GroupPolicies> edit)
     {
         // Settle pending samples against the old membership before moving clients.
@@ -19,6 +37,7 @@ public partial class MainWindow
         var known=_allDevices.Select(d=>d.MacAddress).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (draft.Groups.SelectMany(g=>g.Members).Any(mac=>!known.Contains(mac)))
             throw new InvalidOperationException(T("Device list changed. Reopen groups.","تغيرت الأجهزة. أعد فتح المجموعات."));
+        ReconcileGroups(draft);
         _quotaState.Policies=draft;
         try { SaveQuotaState(true); }
         catch { _quotaState.Policies=old;throw; }

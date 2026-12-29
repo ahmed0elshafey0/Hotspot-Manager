@@ -35,6 +35,7 @@
      <ComboBox Name="Profiles" Padding="8,5" MinHeight="34" SelectedValuePath="Id"/>
      </StackPanel>
     </UniformGrid>
+    <CheckBox Name="ShareSpeed" FontWeight="SemiBold"/>
     <TextBlock Name="SpeedHint" Foreground="{DynamicResource MutedBrush}"/>
     <CheckBox Name="Shared" FontWeight="SemiBold"/>
     <StackPanel Name="SharedOptions">
@@ -49,10 +50,30 @@
      <StackPanel Margin="0,0,8,0"><TextBlock Name="DayLabel"/><TextBox Name="Day" MaxLength="2"/></StackPanel>
      <StackPanel><TextBlock Name="ExtraLabel"/><TextBox Name="Extra"/></StackPanel>
     </UniformGrid>
+    <UniformGrid Columns="2">
+     <StackPanel Margin="0,0,8,0"><TextBlock Name="AfterDownLabel"/><TextBox Name="AfterDown"/></StackPanel>
+     <StackPanel><TextBlock Name="AfterUpLabel"/><TextBox Name="AfterUp"/></StackPanel>
+    </UniformGrid>
     <CheckBox Name="Carry"/>
     </StackPanel>
-    <TextBlock Name="MemberLabel" FontWeight="SemiBold"/><TextBox Name="MemberSearch" TextChanged="Filter" Margin="0,0,0,6"/>
-    <Border Background="{DynamicResource PanelBrush}" Padding="10,3" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1"><ScrollViewer Height="130" VerticalScrollBarVisibility="Auto"><StackPanel Name="Members"/></ScrollViewer></Border>
+    <TextBlock Name="MemberLabel" FontWeight="SemiBold"/>
+    <ComboBox Name="MemberSearch" IsEditable="True" StaysOpenOnEdit="True" IsTextSearchEnabled="False"
+              TextSearch.TextPath="DeviceType" IsSynchronizedWithCurrentItem="False" MinHeight="36"
+              SelectionChanged="AddMember" TextBoxBase.TextChanged="MemberQuery" Margin="0,0,0,6">
+     <ComboBox.ItemTemplate><DataTemplate><TextBlock><Run Text="{Binding DeviceType}"/>  ·  <Run Text="{Binding IpAddress}"/>  ·  <Run Text="{Binding MacAddress}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
+    </ComboBox>
+    <DataGrid Name="Members" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
+              MinHeight="76" MaxHeight="174" RowHeight="38" HorizontalGridLinesBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="Horizontal">
+     <DataGrid.Columns>
+      <DataGridTextColumn Binding="{Binding DeviceType}" Width="2*" MinWidth="95"/>
+      <DataGridTextColumn Header="IP" Binding="{Binding IpAddress}" Width="*" MinWidth="105"/>
+      <DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="1.4*" MinWidth="138"/>
+      <DataGridTextColumn Binding="{Binding MonthlyUsageText}" Width="*" MinWidth="88"/>
+      <DataGridTemplateColumn Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+       <Button Click="RemoveMember" Padding="10,3" Margin="4" Background="{DynamicResource NegativeBrush}" Foreground="White" Content="{Binding Tag,ElementName=Members}"/>
+      </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+     </DataGrid.Columns>
+    </DataGrid>
     <TextBlock Name="Notice" Foreground="{DynamicResource MutedBrush}"/>
     <WrapPanel>
      <Button Name="Save" Click="Save_Click"/><Button Name="ResetUsage" Click="Reset_Click"/>

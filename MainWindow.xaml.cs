@@ -197,6 +197,8 @@ public partial class MainWindow : Window
             _databaseReady = true;
             _database.RecoverOpenSessionsAtStartup();
             MigrateCalendarUsage();
+            ReconcileGroups(_quotaState.Policies);
+            SaveQuotaState();
             _database.RecordEvent(null, "APPLICATION_STARTED", "RoutePilot started.");
             // Preserve devices already known to the old traffic engine, even if they are offline now.
             foreach (var snapshot in _trafficEngine.Devices)
@@ -1425,7 +1427,7 @@ public partial class MainWindow : Window
                     SpeedText = _trafficMonitor?.IsRunning == true ? FormatSpeed(snapshot.DownloadKbps, snapshot.UploadKbps) : "—",
                     InternetEnabled = _quotaState.Policies.Resolve(snapshot).Allowed,
                     CanControlInternet = _trafficMonitor?.IsRunning == true,
-                    QuotaExceeded = snapshot.QuotaExceeded || _quotaState.Policies.For(snapshot.DeviceKey)?.Spent == true,
+                    QuotaExceeded = snapshot.QuotaExceeded,
                     QuotaText = FormatQuota(snapshot),
                     QuotaPercent = snapshot.QuotaPercent,
                     DownloadLimitMbps = snapshot.DownloadLimitMbps,
@@ -1831,7 +1833,7 @@ public partial class MainWindow : Window
                 _trafficMonitor.TotalQuotaReached += TrafficMonitor_TotalQuotaReached;
                 _trafficMonitor.SiteVisitDetected += TrafficMonitor_SiteVisitDetected;
                 AttachAppDns(_trafficMonitor);
-                _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
+                _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), false);
                 _trafficMonitor.ResetSession();
                 // Give a newly enabled ICS route time to drop its previous IPv4 lease.
                 if (plan == null && !result.WasAlreadyActive) await Task.Delay(1000);
@@ -2183,7 +2185,7 @@ public partial class MainWindow : Window
             saved.SpeedText = online && meterOn ? FormatSpeed(snapshot.DownloadKbps, snapshot.UploadKbps) : "—";
             saved.QuotaPercent = snapshot.QuotaPercent;
             saved.QuotaText = FormatQuotaForDevice(snapshot, saved.MacAddress);
-            saved.QuotaExceeded = snapshot.QuotaExceeded || _quotaState.Policies.For(snapshot.DeviceKey)?.Spent == true;
+            saved.QuotaExceeded = snapshot.QuotaExceeded;
             saved.InternetEnabled = _quotaState.Policies.Resolve(snapshot).Allowed;
             saved.CanControlInternet = meterOn;
             saved.DownloadLimitMbps = snapshot.DownloadLimitMbps;
@@ -2308,6 +2310,7 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaPeriods.Remove(device.MacAddress);
             _quotaState.Calendar.Remove(device.MacAddress);
             _quotaState.Policies.RemoveMember(device.MacAddress);
+            ReconcileGroups(_quotaState.Policies);
             foreach (var key in _reportUsageBuffer.Keys.Where(k => string.Equals(k.Mac, device.MacAddress, StringComparison.OrdinalIgnoreCase)).ToArray())
                 _reportUsageBuffer.Remove(key);
             _quotaState.DeviceQuotaPeriodUsedBytes.Remove(device.MacAddress);
@@ -2370,6 +2373,7 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaPeriodUsedBytes.Clear();
             _quotaState.DeviceQuotaPeriodKeys.Clear();
             _quotaState.Policies.RemoveMember(null);
+            ReconcileGroups(_quotaState.Policies);
             _quotaState.DeviceQuotaWarningsShown.Clear();
             SaveQuotaState();
             _trafficEngine.ClearDevices();
@@ -2611,7 +2615,7 @@ public partial class MainWindow : Window
 
     private void PrimeMonitorPolicies(L2HotspotTrafficMonitor monitor)
     {
-        monitor.SyncSharedAllowances(_quotaState.Policies.Groups);
+        monitor.SyncSharedAllowances(_quotaState.Policies.Groups,_quotaState.Policies.Profiles);
         // Install saved policies before activating new runtimes so approved clients
         // never get a temporary default-off MAC filter during discovery.
         foreach (var snapshot in _trafficEngine.Devices)
@@ -2621,7 +2625,7 @@ public partial class MainWindow : Window
             monitor.SetDevicePolicy(snapshot.DeviceKey, snapshot.InternetEnabled,
                 snapshot.QuotaBytes, snapshot.QuotaEnabled, effective.Down, effective.Up, usedBytes);
         }
-        monitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
+        monitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), monitor.IsWifi);
     }
 
     private void AdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2838,11 +2842,12 @@ public partial class MainWindow : Window
         if (string.Equals(savedKey, currentKey, StringComparison.Ordinal)) return;
 
         _quotaState.DeviceQuotaPeriodKeys[mac] = currentKey;
-        _quotaState.DeviceQuotaPeriodUsedBytes[mac] = 0;
+        var restored=period=="Session" ? 0 : _quotaState.Calendar.For(period).GetValueOrDefault(mac);
+        _quotaState.DeviceQuotaPeriodUsedBytes[mac] = restored;
         _quotaState.DeviceQuotaWarningsShown.Remove(mac);
-        _trafficEngine.SetDeviceQuotaUsedBytes(mac, 0);
+        _trafficEngine.SetDeviceQuotaUsedBytes(mac, restored);
         _trafficMonitor?.ResetDeviceQuotaUsage(mac);
-        if (_databaseReady) _database.RecordEvent(mac, "QUOTA_CYCLE_RESET", $"Automatic {period.ToLowerInvariant()} quota cycle reset from '{savedKey}' to '{currentKey}'.");
+        if (_databaseReady) _database.RecordEvent(mac, "QUOTA_CYCLE_RESET", $"Automatic {period.ToLowerInvariant()} quota cycle switched from '{savedKey}' to '{currentKey}'.");
     }
 
     private string GetSelectedManagementQuotaPeriod() =>
@@ -2876,6 +2881,11 @@ public partial class MainWindow : Window
     {
         var now = DateTime.Now;
         var changed = _quotaState.Calendar.Advance(now);
+        if (_quotaState.Policies.Accrue(now,[]))
+        {
+            if (_databaseReady) ReconcileGroups(_quotaState.Policies);
+            changed=true;
+        }
         var macs = _quotaState.DeviceQuotas.Keys
             .Concat(_quotaState.DeviceQuotaPeriodUsedBytes.Keys)
             .Concat(_quotaState.DeviceQuotaPeriodKeys.Keys)
@@ -2982,7 +2992,7 @@ public partial class MainWindow : Window
     {
         if (sender is not ToggleButton toggle || toggle.DataContext is not DeviceRow device) return;
         var snapshot = _trafficEngine.GetDevice(device.MacAddress);
-        if (toggle.IsChecked == true && (snapshot?.QuotaExceeded == true || _quotaState.Policies.For(device.MacAddress)?.Spent == true))
+        if (toggle.IsChecked == true && (snapshot?.QuotaExceeded == true))
         {
             device.InternetEnabled = false;
             toggle.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateTarget();
@@ -3058,12 +3068,50 @@ public partial class MainWindow : Window
         else if (!string.Equals(_quotaState.UsageMonthKey, currentMonth, StringComparison.Ordinal))
         {
             var previousMonth = _quotaState.UsageMonthKey;
-            _quotaState.MonthlyUsedBytes = 0;
+            var totals=_quotaState.Calendar.MonthTotals;
+            totals[previousMonth]=_quotaState.MonthlyUsedBytes;
+            _quotaState.MonthlyUsedBytes=totals.Remove(currentMonth,out var saved) ? saved : 0;
             _quotaState.UsageMonthKey = currentMonth;
             changed = true;
-            if (_databaseReady) _database.RecordEvent(null, "MONTHLY_USAGE_AUTO_RESET", $"Monthly usage summary automatically rolled from {previousMonth} to {currentMonth}.");
+            if (_databaseReady) _database.RecordEvent(null, "MONTHLY_USAGE_SWITCH", $"Monthly usage summary automatically rolled from {previousMonth} to {currentMonth}.");
         }
         if (changed && saveWhenChanged) SaveQuotaState();
+    }
+
+    private void RecoverMonth_Click(object sender,RoutedEventArgs e)
+    {
+        if(!_databaseReady) return;
+        if(ThemedMessageDialog.Show(T("Restore this month from retained reports? This can undo a manual reset and reapply individual limits. Higher current counters are kept.",
+            "استعادة الشهر الحالي من التقارير المتاحة؟ قد يُلغى التصفير اليدوي وتُطبق حدود الأجهزة مجددًا. لن تنخفض العدادات الحالية."),
+            T("Recover month","استعادة الشهر"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+        try
+        {
+            EnsureCurrentMonthUsage();
+            EnsureDeviceQuotaPeriods();
+            CollectTrafficSamples();
+            FlushReportUsageBuffer();
+            var start=DeviceCalendarUsage.MonthStart(DateTime.Today);
+            var monthly=_quotaState.Calendar.Monthly;
+            foreach(var (mac,bytes) in _database.GetDeviceTotalsSince(start,start.AddMonths(1)))
+            {
+                monthly[mac]=Math.Max(monthly.GetValueOrDefault(mac),bytes);
+                if(GetDeviceQuotaPeriod(mac)!="Monthly") continue;
+                var used=Math.Max(monthly[mac],_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(mac));
+                _quotaState.DeviceQuotaPeriodUsedBytes[mac]=used;
+                _trafficEngine.SetDeviceQuotaUsedBytes(mac,used);
+            }
+            _quotaState.MonthlyUsedBytes=Math.Max(_quotaState.MonthlyUsedBytes,monthly.Values.Aggregate(0L,SaturatingAdd));
+            var groups=_quotaState.Policies.Groups;
+            for(int i=0;i<groups.Count;i++)
+                if(groups[i].Cycle==start) groups[i]=groups[i] with { Contributions=null };
+            ReconcileGroups(_quotaState.Policies);
+            SaveQuotaState(true);
+            SyncMonitorClientsAndPolicies();
+            UpdateMonthlyUsageFooter();
+            UpdateDeviceRowsFromEngine();
+            ManagementStatusText.Message=T("Recovered available monthly usage. ","تم استرجاع المتاح من استهلاك الشهر. ")+FormatUsage(_quotaState.MonthlyUsedBytes);
+        }
+        catch(Exception error) { ManagementStatusText.Message=error.Message; }
     }
 
     private void ResetMonthlyUsage_Click(object sender, RoutedEventArgs e)
@@ -3087,6 +3135,9 @@ public partial class MainWindow : Window
         _quotaState.MonthlyUsedBytes = 0;
         _quotaState.UsageMonthKey = month;
         _quotaState.Calendar.Monthly.Clear();
+        var groups=_quotaState.Policies.Groups;
+        for(int i=0;i<groups.Count;i++)
+            if(groups[i].RenewalDay==1) groups[i]=groups[i] with { Used=0, Contributions=new() };
         _quotaState.CalendarMigrated = true; // Never import pre-reset report history again.
         var monthlyDevices = _quotaState.DeviceQuotaPeriods.Keys
             .Where(mac => GetDeviceQuotaPeriod(mac) == "Monthly").ToArray();
@@ -3328,7 +3379,11 @@ public partial class MainWindow : Window
             }
         }
         EnsureCurrentMonthUsage(saveWhenChanged: true);
-        EnsureDeviceQuotaPeriods(saveWhenChanged: true);
+        if (EnsureDeviceQuotaPeriods(saveWhenChanged: true))
+        {
+            SyncMonitorClientsAndPolicies();
+            UpdateDeviceRowsFromEngine();
+        }
         UpdateMonthlyUsageFooter();
         CheckDeviceQuotaWarnings();
         if (_trayIcon != null)
@@ -3455,7 +3510,7 @@ public partial class MainWindow : Window
             row.QuotaText = _devices.Contains(row) ? FormatQuota(snapshot) : FormatQuotaForDevice(snapshot, row.MacAddress);
             row.DownloadLimitMbps = snapshot.DownloadLimitMbps;
             row.UploadLimitMbps = snapshot.UploadLimitMbps;
-            row.QuotaExceeded = snapshot.QuotaExceeded || _quotaState.Policies.For(snapshot.DeviceKey)?.Spent == true;
+            row.QuotaExceeded = snapshot.QuotaExceeded;
             row.InternetEnabled = _quotaState.Policies.Resolve(snapshot).Allowed;
             row.CanControlInternet = meterOn;
         }
@@ -3514,7 +3569,7 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (_exiting || _quotaStopRequested || !ReferenceEquals(sender, _trafficMonitor)) return;
+            if (_exiting || _quotaStopRequested || sender is not L2HotspotTrafficMonitor { IsWifi:true } || !ReferenceEquals(sender, _trafficMonitor)) return;
             _quotaStopRequested = true;
             if (_databaseReady)
             {
@@ -3536,9 +3591,7 @@ public partial class MainWindow : Window
         try
         {
             if (_exiting || !ReferenceEquals(monitor, _trafficMonitor)) return;
-            if (_ethernetSharingActive)
-                await StopEthernetSharingInternalAsync("Global quota reached — Ethernet sharing stopped automatically.");
-            else
+            if (!_ethernetSharingActive && _trafficMonitor?.IsWifi==true)
                 await StopHotspotInternalAsync("Total hotspot quota reached — hotspot stopped automatically.");
         }
         finally { _routeGate.Release(); _routeRevision++; RefreshRouteState(true); }

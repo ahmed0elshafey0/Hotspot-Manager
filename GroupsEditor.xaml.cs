@@ -3,7 +3,7 @@ using HotspotManager.Models;
 using HotspotManager.Services;
 using System.Windows;
 using System.Windows.Controls;
-using CheckBox = System.Windows.Controls.CheckBox;
+
 
 namespace HotspotManager;
 
@@ -40,16 +40,22 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         NewGroup.Content=L("+ New group","مجموعة جديدة +");
         GroupLabel.Text=L("Group name","اسم المجموعة");
         ProfileLabel.Text=L("Speed profile","باقة السرعة");
-        SpeedHint.Text=L("Each member gets the lower of its own speed limit and the profile limit.",
-            "لكل جهاز سرعة مستقلة. يُطبّق الحد الأقل بين سرعة الجهاز وسرعة الباقة.");
+        ShareSpeed.Content=L("Share one WAN speed limit across all members","مشاركة سرعة الإنترنت بين جميع الأجهزة");
+        SpeedHint.Text=L("Turn off for a separate cap per device. Lower individual limits still apply.",
+            "عند إلغاء المشاركة، يحصل كل جهاز على حد مستقل. يسري الحد الفردي لو كان أقل.");
+        AfterDownLabel.Text=L("After quota ↓ (Mbps)","التنزيل بعد نفاد الكوتة (Mbps)");
+        AfterUpLabel.Text=L("After quota ↑ (Mbps)","الرفع بعد نفاد الكوتة (Mbps)");
+        Members.Columns[0].Header=L("Device","الجهاز");
+        Members.Columns[3].Header=L("Monthly","شهري");
+        Members.Tag=L("Remove","إزالة");
         Shared.Content=L("Enforce a shared monthly allowance","تفعيل كوتة شهرية مشتركة");
         QuotaLabel.Text=L("Allowance (MB)","الكوتة (MB)");
         ExtraLabel.Text=L("Extra this cycle (MB)","إضافي لهذه الدورة (MB)");
         DayLabel.Text=L("Renewal day (1–31)","يوم التجديد (١–٣١)");
         Carry.Content=L("Carry unused base allowance for one cycle","ترحيل المتبقي من الكوتة الأساسية لدورة واحدة");
         MemberLabel.Text=L("Find members by name, IP or MAC","ابحث بالاسم أو عنوان IP أو MAC");
-        Notice.Text=L("Selecting a member moves it from its previous group. Only future usage moves. Individual blocks and quotas still apply.",
-            "اختيار جهاز ينقله من مجموعته السابقة دون نقل استهلاكه السابق. يظل الحظر الفردي والكوتة الفردية ساريين.");
+        Notice.Text=L("Saving moves selected devices and includes existing WAN usage for this cycle. Individual quotas still cut off access.",
+            "عند الحفظ ينتقل الجهاز مع استهلاك الإنترنت للدورة الحالية. نفاد الكوتة الفردية يقطع الإنترنت.");
         Save.Content=L("Save group","حفظ المجموعة");
         ResetUsage.Content=L("Reset usage","تصفير الاستهلاك");
         Delete.Content=L("Delete group","حذف المجموعة");
@@ -70,6 +76,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         var allowance=g.Shared ? $" / {g.AvailableBytes/(double)Mb:N1}" : "";
         var cycle=g.Shared ? $"{L("Renews","التجديد")} {g.Renewal(DateTime.Today):d}" : L("No shared limit","بدون حد مشترك");
         Summary.Text=$"{online}/{g.Members.Length} {L("online","متصل")}  ·  {g.Used/(double)Mb:N1}{allowance} MB  ·  {cycle}";
+        if(g.Spent) Summary.Text+=$"  ·  {L("Reduced speed","سرعة مخفضة")} ↓ {g.AfterDown} ↑ {g.AfterUp} Mbps";
     }
 
     internal void SelectSearchResult(Guid? group,Guid? profile)
@@ -100,15 +107,38 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         Delete.IsEnabled=ResetUsage.IsEnabled=g!=null;
         LoadProfiles(g?.ProfileId);
         RefreshProfileUse();
-        Members.Children.Clear();
-        foreach(var d in _devices().OrderBy(d=>d.IsUnknown).ThenBy(d=>d.DeviceType))
-        {
-            var owner=_read().For(d.MacAddress);
-            Members.Children.Add(new CheckBox { Tag=d.MacAddress, IsChecked=owner?.Id==_id,
-                Content=$"{d.DeviceType}   ·   {d.IpAddress}   ·   {d.MacAddress}{(owner!=null && owner.Id!=_id ? "   ·   "+owner.Name : "")}" });
-        }
-        MemberSearch.Clear();
+        ShareSpeed.IsChecked=g?.ShareSpeed??false;
+        AfterDown.Text=(g?.AfterDown??1).ToString();
+        AfterUp.Text=(g?.AfterUp??0.5).ToString();
+        _selected=new(g?.Members??[],StringComparer.OrdinalIgnoreCase);
+        RefreshMembers();
         RefreshUsage();
+    }
+
+    private HashSet<string> _selected=new(StringComparer.OrdinalIgnoreCase);
+    private void RefreshMembers()
+    {
+        MemberSearch.SelectedIndex=-1;
+        MemberSearch.Text="";
+        var devices=_devices().OrderBy(d=>d.IsUnknown).ThenBy(d=>d.DeviceType).ToArray();
+        Members.ItemsSource=devices.Where(d=>_selected.Contains(d.MacAddress)).ToArray();
+        MemberSearch.ItemsSource=devices.Where(d=>!_selected.Contains(d.MacAddress)).ToArray();
+    }
+    private void MemberQuery(object sender,TextChangedEventArgs e)
+    {
+        if(MemberSearch?.SelectedItem!=null || e.OriginalSource is not System.Windows.Controls.TextBox box ||
+           MemberSearch?.ItemsSource==null) return;
+        var term=box.Text.Trim();
+        MemberSearch.Items.Filter=o=>((DeviceRow)o).MatchesSearch(term);
+        if(term.Length>0 && MemberSearch.IsKeyboardFocusWithin) MemberSearch.IsDropDownOpen=true;
+    }
+    private void AddMember(object sender,SelectionChangedEventArgs e)
+    {
+        if(MemberSearch?.SelectedItem is DeviceRow device && _selected.Add(device.MacAddress)) RefreshMembers();
+    }
+    private void RemoveMember(object sender,RoutedEventArgs e)
+    {
+        if(sender is FrameworkElement { DataContext:DeviceRow device } && _selected.Remove(device.MacAddress)) RefreshMembers();
     }
 
     private sealed record ProfileChoice(Guid Id, string Label)
@@ -136,7 +166,6 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     {
         if (Groups==null || Members==null) return;
         if (sender==Search) Groups.Items.Filter=o=>((DeviceGroup)o).Name.Contains(Search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase);
-        else foreach(CheckBox c in Members.Children) c.Visibility=c.Content.ToString()!.Contains(MemberSearch.Text.Trim(),StringComparison.OrdinalIgnoreCase)?Visibility.Visible:Visibility.Collapsed;
     }
     private void SelectGroup(object sender,SelectionChangedEventArgs e)
     {
@@ -161,7 +190,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
 
     private void Save_Click(object sender,RoutedEventArgs e)
     {
-        var members=Members.Children.OfType<CheckBox>().Where(c=>c.IsChecked==true).Select(c=>(string)c.Tag).ToArray();
+        var members=_selected.ToArray();
         if (members.Any(m=>_read().For(m) is { } owner && owner.Id!=_id) &&
             !Confirm("Move the selected devices into this group?","نقل الأجهزة المحددة لهذه المجموعة؟")) return;
         var profile=SelectedProfileId;
@@ -175,9 +204,11 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
             }
             var old=p.Groups.Find(g=>g.Id==_id);
             var shared=Shared.IsChecked==true;
+            if(!NetworkPolicy.TryRate(AfterDown.Text,out var down) || !NetworkPolicy.TryRate(AfterUp.Text,out var up) || down==0 || up==0)
+                throw new ArgumentException();
             p.SaveGroup(_id,GroupName.Text,members,profile,shared,shared ? Bytes(Quota.Text) : old?.Allowance??0,
                 shared ? (int.TryParse(Day.Text,out var day)?day:0) : old?.RenewalDay??1,
-                shared ? Carry.IsChecked==true : old?.CarryOver??false,DateTime.Today);
+                shared ? Carry.IsChecked==true : old?.CarryOver??false,DateTime.Today,ShareSpeed.IsChecked==true,(double)down,(double)up);
             var i=p.Groups.FindIndex(g=>g.Id==_id);
             if (shared) p.Groups[i]=p.Groups[i] with { Extra=Bytes(Extra.Text) };
         })) { Search.Clear();Reload(_id); }
@@ -186,7 +217,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     {
         if (Confirm("Reset shared usage only?","تصفير استهلاك المجموعة فقط؟") && Commit(p=>{
             int i=p.Groups.FindIndex(g=>g.Id==_id);
-            p.Groups[i]=p.Groups[i] with { Used=0 };
+            p.Groups[i]=p.Groups[i] with { Used=0,Contributions=p.Groups[i].Members.ToDictionary(m=>m.ToUpperInvariant(),_=>0L) };
         })) RefreshUsage();
     }
     private void Delete_Click(object sender,RoutedEventArgs e)

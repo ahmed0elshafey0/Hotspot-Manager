@@ -220,7 +220,7 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 <button data-go="clients"><small>إدارة الأجهزة ←</small>الأجهزة المتصلة<strong id="count" dir="ltr"></strong></button>
 <button data-go="reports"><small>عرض التقارير ←</small>استهلاك الشهر<strong id="month" dir="ltr"></strong></button>
 </div>
-<div class="row between"><bdi id="connectivity"></bdi><span id="denied"></span></div><article class="stack"><div class="row between"><h2>حركة الشبكة خلال ٢٤ ساعة</h2><bdi id="rate"></bdi></div><div id="bars"></div><div id="axis" class="row between"></div><small id="reading"></small></article>
+<div class="row between"><bdi id="connectivity"></bdi><span id="denied"></span></div><article class="stack"><div class="row between"><h2>حركة الشبكة خلال ٢٤ ساعة</h2><bdi id="rate"></bdi></div><bdi id="lanRate"></bdi><div id="bars"></div><div id="axis" class="row between"></div><small id="reading"></small></article>
 <div class="metrics"><article><h2>الأكثر استهلاكًا</h2><div id="leaders"></div></article><article><h2>أحدث الأحداث</h2><div id="events"></div></article></div>
 <h2>المتصلون الآن</h2>
 <table><thead><tr><th>الجهاز</th><th>عنوان IP</th><th>السرعة</th><th>الحصة المستخدمة</th></tr></thead><tbody id="online"></tbody></table>
@@ -544,19 +544,39 @@ function editPolicy(profile,existing=null){
   for(const p of state.profiles||[])select.add(new Option(p.name,p.id));
   select.value=existing?.profileId||'';
   check(form,tr('Shared quota','حصة مشتركة'),'shared',!!existing?.shared);
+  check(form,tr('Share one WAN speed cap','مشاركة سرعة الإنترنت بين الأجهزة'),'shareSpeed',!!existing?.shareSpeed);
+  const afterDown=field('After quota ↓ Mbps','بعد الكوتة ↓ Mbps','number',existing?.afterDown??1);
+  const afterUp=field('After quota ↑ Mbps','بعد الكوتة ↑ Mbps','number',existing?.afterUp??0.5);
+  afterDown.min=afterUp.min=0.01;afterDown.max=afterUp.max=10000;
   const mb=field('Monthly quota (MB)','الحصة الشهرية (MB)','number',existing?.allowanceMb??0);
   const day=field('Renewal day','يوم التجديد','number',existing?.renewalDay??1);
   day.min=day.step=1;day.max=31;
   check(form,tr('Carry unused quota forward','ترحيل المتبقي'),'carry',!!existing?.carryOver);
-  node(form,'small',tr('Selected devices move from their previous groups. Past usage stays with its group.','تنتقل الأجهزة المحددة من مجموعاتها السابقة ويظل الاستهلاك السابق في مجموعته.'));
-  const members=node(form,'div','','stack');
-  for(const c of state.clients){
-   const owner=(state.groups||[]).find(g=>g.members.some(m=>m.toLowerCase()===c.mac.toLowerCase()));
-   check(members,c.name+' · '+c.mac+(owner?' · '+owner.name:''),c.mac,!!owner&&owner.id===existing?.id);
+  node(form,'small',tr('Moving a device includes its WAN usage this cycle. Individual quotas still disconnect devices.',
+   'ينتقل الجهاز مع استهلاكه لهذه الدورة. الكوتة الفردية تقطع الإنترنت عند نفادها.'));
+  const selected=new Set((existing?.members||[]).map(m=>m.toUpperCase()));
+  const search=field('Find by name, IP or MAC','ابحث بالاسم أو IP أو MAC','search','');
+  search.required=false;
+  const picker=node(form,'select',''),list=node(form,'table','');
+  function refreshMembers(){
+   picker.replaceChildren(new Option(tr('Add device…','إضافة جهاز…'),''));
+   list.replaceChildren();
+   const header=node(list,'tr','');
+   for(const h of [tr('Device','الجهاز'),'IP / MAC',tr('Monthly','شهري'),''])node(header,'th',h);
+   for(const c of state.clients){
+    const mac=c.mac.toUpperCase(),label=[c.name,c.ip,c.mac].join(' · ');
+    if(selected.has(mac)){
+     const item=node(list,'tr','');
+     node(item,'td',c.name);node(item,'td',c.ip+' '+c.mac).dir='ltr';node(item,'td',c.monthly);
+     button(node(item,'td',''),tr('Remove','إزالة'),()=>{selected.delete(mac);refreshMembers()},'soft');
+    }else if(label.toLowerCase().includes(search.value.trim().toLowerCase()))picker.add(new Option(label,mac));
+   }
   }
+  picker.onchange=()=>{if(picker.value){selected.add(picker.value);search.value='';refreshMembers()}};
+  search.oninput=refreshMembers;refreshMembers();
   values=()=>({profileId:select.value||null,shared:form.querySelector('[value=shared]').checked,
    allowanceMb:+mb.value,renewalDay:+day.value,carryOver:form.querySelector('[value=carry]').checked,
-   members:Array.from(members.querySelectorAll('input:checked'),n=>n.value)});
+   shareSpeed:form.querySelector('[value=shareSpeed]').checked,afterDown:+afterDown.value,afterUp:+afterUp.value,members:[...selected]});
  }
  const row=node(form,'div','','row');
  node(row,'button',tr('Save','حفظ')).type='submit';
@@ -619,7 +639,11 @@ function render(){
   for(const mac of g.members)membership.set(mac.toLowerCase(),g);
   const online=s.clients.filter(c=>c.online&&membership.get(c.mac.toLowerCase())===g).length;
   node(card,'p',online+'/'+g.members.length+tr(' online · ',' متصل · ')+g.used+(g.shared?' / '+g.limit:'')+tr(' · Renews ',' · التجديد ')+g.renew,g.spent?'blocked':'');
-  if(g.shared)meter(card,g.percent);
+  node(card,'small',g.shareSpeed?tr('Shared speed','سرعة مشتركة'):tr('Per device','لكل جهاز'));
+  if(g.shared){
+   meter(card,g.percent);
+   node(card,'small',tr('After quota','بعد الكوتة')+' ↓ '+(g.afterDown??1)+' ↑ '+(g.afterUp??0.5)+' Mbps');
+  }
   if(!actions.hidden)button(card,tr('Edit group','تعديل المجموعة'),()=>editPolicy(false,g),'soft');
  }
  for(const c of s.clients){
@@ -841,7 +865,7 @@ function drawMap(){
  function select(c){
   mapMac=c.mac;
   const g=groups.get(c.mac.toLowerCase());
-  const allowed=c.access&&!c.spent&&!g?.spent;
+  const allowed=c.access&&!c.spent;
   info.replaceChildren();
   node(info,'strong',c.name);
   for(const value of [c.ip,c.mac,c.online?tr('Online','متصل'):tr('Offline','غير متصل'),c.speed,
@@ -900,7 +924,8 @@ function overview(s){
  }
 
  $('version').textContent='RoutePilot '+(s.version||'')+' · HTTPS';
- $('rate').textContent=s.speed||'—';
+ $('rate').textContent='WAN '+(s.speed||'—');
+ $('lanRate').textContent='LAN · '+tr('Observed','المرصود')+' '+(s.lanMbps||0).toFixed(2)+' Mbps · '+tr('Session','الجلسة')+' '+(s.lanTotal||'—');
  const panel=$('network');
  panel.replaceChildren();
  for(const [key,val] of [[tr('Source','المصدر'),s.source],[tr('Target','الهدف'),s.target],[tr('Gateway','البوابة'),s.gateway],['DNS',s.dns?tr('Filtering','تصفية'):tr('Off','متوقف')]]){

@@ -8,15 +8,25 @@ public sealed class DeviceCalendarUsage
     public Dictionary<string, long> Weekly { get; set; } = new();
     public Dictionary<string, long> Monthly { get; set; } = new();
 
+    public Dictionary<string,Dictionary<string,long>> History { get; set; } = new();
+    public Dictionary<string,long> MonthTotals { get; set; } = new();
+
+    private Dictionary<string,long> Switch(string period,DateTime oldStart,DateTime newStart,Dictionary<string,long> current)
+    {
+        if (oldStart==newStart) return current;
+        if (Day!=default && current.Count>0) History[period+oldStart.Ticks]=current;
+        return History.Remove(period+newStart.Ticks,out var previous) ? previous : new();
+    }
+
     public static DateTime Monday(DateTime date) => date.Date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
     public static DateTime MonthStart(DateTime date) => date.Date.AddDays(1 - date.Day);
 
     public bool Advance(DateTime now)
     {
         if (Day == now.Date) return false;
-        Daily.Clear();
-        if (Monday(Day) != Monday(now)) Weekly.Clear();
-        if (MonthStart(Day) != MonthStart(now)) Monthly.Clear();
+        Daily=Switch("D",Day,now.Date,Daily);
+        Weekly=Switch("W",Monday(Day),Monday(now),Weekly);
+        Monthly=Switch("M",MonthStart(Day),MonthStart(now),Monthly);
         Day = now.Date;
         return true;
     }
@@ -41,6 +51,7 @@ public sealed class DeviceCalendarUsage
 
     public void Remove(string mac)
     {
+        foreach(var archived in History.Values) archived.Remove(mac);
         Daily.Remove(mac);
         Weekly.Remove(mac);
         Monthly.Remove(mac);

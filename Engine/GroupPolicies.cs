@@ -1,11 +1,12 @@
 namespace HotspotManager.Engine;
 
-// Persist group usage separately from device totals. Moving a member changes only
-// future charges. All mutation is serialized by the host's policy dispatcher.
+// All mutation is serialized by the host policy dispatcher.
 public sealed record BandwidthProfile(Guid Id, string Name, double Down, double Up);
 public sealed record DeviceGroup(Guid Id, string Name, string[] Members, Guid? ProfileId,
     bool Shared, long Allowance, int RenewalDay, long Used = 0, DateTime Cycle = default,
-    long Extra = 0, bool CarryOver = false, long Carried = 0)
+    long Extra = 0, bool CarryOver = false, long Carried = 0,
+    bool ShareSpeed = false, double AfterDown = 1, double AfterUp = 0.5,
+    Dictionary<string,long>? Contributions = null)
 {
     public long AvailableBytes => Add(Add(Allowance, Extra), Carried);
     public bool Spent => Shared && Used >= AvailableBytes;
@@ -34,7 +35,7 @@ public sealed record DeviceGroup(Guid Id, string Name, string[] Members, Guid? P
             var consecutive = (start.Year-Cycle.Year)*12 + start.Month-Cycle.Month == 1;
             // Only unused base allowance rolls over, never a temporary top-up or prior carry.
             var carry = Shared && CarryOver && consecutive ? Math.Max(0,Allowance-Used) : 0;
-            current = this with { Used = 0, Extra = 0, Carried = carry, Cycle = start };
+            current = this with { Used = 0, Extra = 0, Carried = carry, Cycle = start, Contributions = new() };
         }
         return bytes <= 0 ? current : current with { Used = Add(current.Used,bytes) };
     }
@@ -42,8 +43,24 @@ public sealed record DeviceGroup(Guid Id, string Name, string[] Members, Guid? P
 
 internal readonly record struct EffectiveAccess(bool Allowed, double Down, double Up, string Reason);
 
+public sealed record GroupCycle(long Used,long Extra,long Carried,Dictionary<string,long>? Contributions);
+
 public sealed class GroupPolicies
 {
+    public Dictionary<string,GroupCycle> History { get; set; }=new();
+
+    private DeviceGroup SelectCycle(DeviceGroup group,DateTime now)
+    {
+        var start=group.CycleStart(now);
+        if(group.Cycle==default || group.Cycle==start) return group.Charge(now,0);
+        string Key(DateTime date)=>$"{group.Id:N}/{group.RenewalDay}/{date.Ticks}";
+        History[Key(group.Cycle)]=new(group.Used,group.Extra,group.Carried,group.Contributions);
+        if(History.Remove(Key(start),out var saved))
+            return group with { Cycle=start,Used=saved.Used,Extra=saved.Extra,Carried=saved.Carried,Contributions=saved.Contributions };
+        return start>group.Cycle ? group.Charge(now,0) :
+            group with { Cycle=start,Used=0,Carried=0,Extra=0,Contributions=new() };
+    }
+
     public List<DeviceGroup> Groups { get; set; } = [];
     public List<BandwidthProfile> Profiles { get; set; } = [];
 
@@ -60,19 +77,21 @@ public sealed class GroupPolicies
     }
 
     public void SaveGroup(Guid id,string name,string[] members,Guid? profileId,bool shared,long allowance,
-        int day,bool carry,DateTime now)
+        int day,bool carry,DateTime now,bool shareSpeed=false,double afterDown=1,double afterUp=0.5)
     {
         name = name.Trim();
         if (id==Guid.Empty || name.Length is 0 or >60 || name.Any(char.IsControl) ||
             Groups.Any(g=>g.Id!=id && g.Name.Equals(name,StringComparison.OrdinalIgnoreCase)) ||
+            !(afterDown is >=0.01 and <=10000 && afterUp is >=0.01 and <=10000) ||
             day is <1 or >31 || allowance<0 || shared && allowance==0 ||
             profileId.HasValue && !Profiles.Any(p=>p.Id==profileId)) throw new ArgumentException("Invalid or duplicate group.");
         var selected = new HashSet<string>(members,StringComparer.OrdinalIgnoreCase);
         var i=Groups.FindIndex(g=>g.Id==id);
-        var previous = i<0 ? new DeviceGroup(id,name,[],null,false,0,day) : Groups[i].Charge(now,0);
+        var previous = i<0 ? new DeviceGroup(id,name,[],null,false,0,day) : SelectCycle(Groups[i],now);
         var updated = previous with { Name=name, Members=selected.ToArray(), ProfileId=profileId, Shared=shared,
+            ShareSpeed=shareSpeed, AfterDown=afterDown, AfterUp=afterUp,
+            Contributions=day==previous.RenewalDay ? previous.Contributions : null,
             Allowance=allowance, RenewalDay=day, CarryOver=carry, Carried=carry ? previous.Carried : 0 };
-        // A new renewal day changes the next boundary without clearing present debt.
         updated = updated with { Cycle=updated.CycleStart(now) };
         for (int j=0;j<Groups.Count;j++)
             if (j!=i && Groups[j].Members.Any(selected.Contains))
@@ -89,19 +108,43 @@ public sealed class GroupPolicies
         foreach (var profile in Profiles) validated.SaveProfile(profile);
         foreach (var group in Groups)
         {
-            if (group.Used<0 || group.Extra<0 || group.Carried<0 || group.Cycle>today.Date ||
+            if (group.Used<0 || group.Extra<0 || group.Carried<0 || group.Contributions?.Values.Any(v=>v<0)==true ||
                 group.Members.Any(m=>!validMember(m) || !seen.Add(m)))
                 throw new InvalidDataException("Invalid usage or duplicate member.");
             validated.SaveGroup(group.Id,group.Name,group.Members,group.ProfileId,group.Shared,group.Allowance,
-                group.RenewalDay,group.CarryOver,today);
+                group.RenewalDay,group.CarryOver,today,group.ShareSpeed,group.AfterDown,group.AfterUp);
         }
     }
 
     public void RemoveMember(string? mac)
     {
+        foreach(var cycle in History.Values)
+            if(mac==null) cycle.Contributions?.Clear(); else cycle.Contributions?.Remove(mac.ToUpperInvariant());
         for (int i=0;i<Groups.Count;i++)
             Groups[i]=Groups[i] with { Members=mac==null ? [] :
                 Groups[i].Members.Where(m=>!string.Equals(m,mac,StringComparison.OrdinalIgnoreCase)).ToArray() };
+    }
+
+    // Seed new members once. Existing contributions survive explicit group resets
+    // and routine edits, even when older report rows have been purged.
+    internal void Reconcile(Func<DateTime,IReadOnlyDictionary<string,long>> totals)
+    {
+        for (int i=0;i<Groups.Count;i++)
+        {
+            var g=Groups[i];
+            var entries=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyDictionary<string,long>? history=null;
+            long used=0;
+            foreach(var member in g.Members)
+            {
+                var key=member.ToUpperInvariant();
+                if (g.Contributions==null || !g.Contributions.TryGetValue(key,out var bytes))
+                    bytes=(history??=totals(g.Cycle)).GetValueOrDefault(key);
+                entries[key]=Math.Max(0,bytes);
+                used+=Math.Min(long.MaxValue-used,entries[key]);
+            }
+            Groups[i]=g with { Contributions=entries,Used=used };
+        }
     }
 
     public bool Accrue(DateTime now,IReadOnlyList<TrafficSample> samples)
@@ -118,9 +161,18 @@ public sealed class GroupPolicies
         for(int i=0;i<Groups.Count;i++)
         {
             var original=Groups[i];
-            var updated=original.Charge(now,0);
+            var updated=SelectCycle(original,now);
             foreach (var mac in updated.Members)
-                if (usage.TryGetValue(mac,out long bytes) && bytes>0) updated=updated.Charge(now,bytes);
+                if (usage.TryGetValue(mac,out long bytes) && bytes>0)
+                {
+                    if(updated.Contributions is { } entries)
+                    {
+                        var key=mac.ToUpperInvariant();
+                        var prior=entries.GetValueOrDefault(key);
+                        entries[key]=prior+Math.Min(long.MaxValue-prior,bytes);
+                    }
+                    updated=updated.Charge(now,bytes);
+                }
             if (original==updated) continue;
             Groups[i]=updated;
             changed=true;
@@ -135,29 +187,14 @@ public sealed class GroupPolicies
         var reason = !device.InternetEnabled ? "manual" : device.QuotaExceeded ? "individual" :
             group?.Spent==true ? "shared" : "allowed";
         static double Min(double a,double b) => a==0 || b==0 ? Math.Max(a,b) : Math.Min(a,b);
-        return new(reason=="allowed",Min(device.DownloadLimitMbps,profile?.Down??0),
-            Min(device.UploadLimitMbps,profile?.Up??0),reason);
-    }
-}
-
-// The packet backend shares a single counter across all members, including uploads
-// and downloads. The crossing frame is accounted for, as with individual quotas.
-internal sealed class SharedAllowance(long limit,long baseline)
-{
-    private long _used=baseline;
-    internal long Used => Interlocked.Read(ref _used);
-    internal bool Spent => Used>=limit;
-    internal bool TryCharge(long bytes,out bool crossed)
-    {
-        crossed=false;
-        while (true)
+        var down=profile?.Down??0;
+        var up=profile?.Up??0;
+        if(group?.Spent==true)
         {
-            var previous=Used;
-            if (previous>=limit) return false;
-            var current=previous+Math.Min(Math.Max(0,bytes),long.MaxValue-previous);
-            if (Interlocked.CompareExchange(ref _used,current,previous)!=previous) continue;
-            crossed=current>=limit;
-            return true;
+            down=Min(down,group.AfterDown);
+            up=Min(up,group.AfterUp);
         }
+        return new(reason is "allowed" or "shared",Min(device.DownloadLimitMbps,down),
+            Min(device.UploadLimitMbps,up),reason);
     }
 }

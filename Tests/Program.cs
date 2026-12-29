@@ -552,6 +552,9 @@ if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CHECK_WFP
     using var wfp = new WfpMacBlockManager(2147483646);
     wfp.Start();
     const string mac = "02:00:00:00:00:99";
+    wfp.SetLocalPrefixes(new TrafficScope());
+    wfp.SetRateFilters(mac,[IPAddress.Parse("192.0.2.2"),IPAddress.Parse("2001:db8::2")],true,true);
+    wfp.SetRateFilters(mac,[],false,false);
     wfp.SetClientFilters(mac, allowed);
     wfp.SetClientFilters("02:00:00:00:00:98", unknown);
     wfp.SetClientFilters(mac, revoked);

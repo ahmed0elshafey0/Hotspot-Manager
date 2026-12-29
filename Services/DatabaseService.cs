@@ -909,15 +909,16 @@ public sealed class DatabaseService
         return buckets.Values.OrderBy(r => r.HourLocal).ToList();
     }
 
-    public Dictionary<string, long> GetDeviceTotalsSince(DateTime localStart)
+    public Dictionary<string, long> GetDeviceTotalsSince(DateTime localStart, DateTime? until=null)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT UPPER(DeviceId), SUM(BytesReceived + BytesSent)
-            FROM UsageRecords WHERE RecordedAtUtc >= $from GROUP BY UPPER(DeviceId);
+            FROM UsageRecords WHERE RecordedAtUtc >= $from AND RecordedAtUtc < $until GROUP BY UPPER(DeviceId);
             """;
         command.Parameters.AddWithValue("$from", localStart.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("$until",until?.ToUniversalTime().ToString("O")??"9999");
         var totals = new Dictionary<string, long>();
         using var reader = command.ExecuteReader();
         while (reader.Read()) totals[reader.GetString(0)] = reader.GetInt64(1);

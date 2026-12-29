@@ -1335,6 +1335,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding [AlertsAt80And90Session], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="10,0,0,0">
+                            <Button Style="{StaticResource ResetButtonStyle}" Content="{Binding [RecoverMonth], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RecoverMonth_Click" Padding="10,6" Margin="0,0,8,0"/>
                             <Button x:Name="ResetMonthlyUsageButton" Style="{StaticResource ResetButtonStyle}" Content="{Binding [ResetMonthlyUsage], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ResetMonthlyUsage_Click" Padding="10,6"
                                     ToolTip="{Binding [ResetMonthlyAndRenewMonthlyAllowances], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             <Button x:Name="ResetDeviceTotalsButton" Style="{StaticResource ResetButtonStyle}" Content="{Binding [ResetDeviceTotals], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ResetDeviceTotals_Click" Padding="10,6" Margin="8,0,0,0"

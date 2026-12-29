@@ -270,7 +270,7 @@ public partial class MainWindow
                 });
             case "access":
                 var client = Client();
-                if (c.Enabled && (client.QuotaExceeded || _quotaState.Policies.For(client.MacAddress)?.Spent==true)) throw new InvalidOperationException();
+                if (c.Enabled && (client.QuotaExceeded)) throw new InvalidOperationException();
                 _trafficEngine.SetDeviceInternetEnabled(client.MacAddress,c.Enabled);
                 RefreshClients();
                 break;
@@ -384,6 +384,7 @@ public partial class MainWindow
             target = (TargetAdapterSelector.SelectedItem as AdapterRow)?.Name,
             gateway = GatewayIpBox.Text, dns = _engineSettings.LocalDnsEnabled,
             speed = FormatSpeed(_trafficEngine.Devices.Sum(d=>d.DownloadKbps), _trafficEngine.Devices.Sum(d=>d.UploadKbps)),
+            lanMbps=_trafficMonitor?.LanMbps??0,lanTotal=FormatUsage(_trafficMonitor?.LanBytes??0),
             events = data.Events,
             hourly = data.Hourly,
             observed = _routeObserved, conflicts=_conflicts, status = RoutingIndicatorText.Text, starting = _startingRoute, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
@@ -391,7 +392,7 @@ public partial class MainWindow
             policyRevision = DashboardPolicyEdit.Version(_quotaState.Policies),
             profiles = _quotaState.Policies.Profiles.ToArray(),
             groups = _quotaState.Policies.Groups.Select(g=>new {
-                g.Id,g.ProfileId,g.CarryOver,g.RenewalDay,allowanceMb=g.Allowance/1048576m,
+                g.Id,g.ProfileId,g.ShareSpeed,g.AfterDown,g.AfterUp,g.CarryOver,g.RenewalDay,allowanceMb=g.Allowance/1048576m,
                 g.Name, members=g.Members, g.Shared, g.Spent, used=FormatUsage(g.Used), limit=FormatUsage(g.AvailableBytes),
                 percent=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0,
                 renew=g.Renewal(now).ToString("yyyy-MM-dd"), profile=_quotaState.Policies.Profiles.Find(p=>p.Id==g.ProfileId)?.Name

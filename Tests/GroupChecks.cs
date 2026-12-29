@@ -6,13 +6,34 @@ internal static class GroupChecks
     public static void Run()
     {
         static void Check(bool ok) { if (!ok) throw new Exception("Group policy regression"); }
-        var pool=new SharedAllowance(10000,5000);
-        int crossings=0;
-        Parallel.For(0,8,i=>{
-            for(int j=0;j<2000;j++)
-                if (pool.TryCharge(1,out var crossed) && crossed) Interlocked.Increment(ref crossings);
-        });
-        Check(pool.Used==10000 && crossings==1 && pool.Spent);
+        var pool=new GroupRate();
+        pool.Configure(625000,125000,0);
+        // Three clients consume a single 150 ms burst at 5 Mbps.
+        for(int i=0;i<3;i++) Check(!pool.Observe(false,31250,0,out _));
+        pool.Configure(625000,125000,1);
+        Check(pool.DownBlocked && pool.Observe(false,100,1,out _));
+        Check(!pool.Observe(true,500,1,out _) && !pool.Observe(false,100,151,out _));
+        Check(!L2HotspotTrafficMonitor.SessionExceeded(false,true,500L<<20,2L<<30));
+        Check(L2HotspotTrafficMonitor.SessionExceeded(true,true,500L<<20,500L<<20));
+        var scope=new TrafficScope([(System.Net.IPAddress.Parse("203.0.113.12"),24)]);
+        foreach(var ip in new[]{"192.168.1.4","172.16.5.1","10.10.1.5","203.0.113.2","fe80::2","fd01::a","ff02::1","8.8.8.8","2606:4700:4700::1111"})
+        foreach(var upload in new[]{false,true})
+        {
+            var bytes=System.Net.IPAddress.Parse(ip).GetAddressBytes();
+            var packet=new byte[40];
+            packet[0]=(byte)(bytes.Length==4?0x45:0x60);
+            bytes.CopyTo(packet,bytes.Length==4?(upload?16:12):(upload?24:8));
+            Check(scope.IsLan(packet,upload)==(ip!="8.8.8.8" && !ip.StartsWith("2606:")));
+        }
+        var calendar=new DeviceCalendarUsage();
+        var dec=new DateTime(2026,12,29);
+        calendar.Advance(dec); calendar.Add("A",700);
+        calendar.Advance(dec.AddMonths(1)); calendar.Add("A",40);
+        calendar=JsonSerializer.Deserialize<DeviceCalendarUsage>(JsonSerializer.Serialize(calendar))!;
+        calendar.Advance(dec);
+        Check(calendar.Monthly["A"]==700 && calendar.Daily["A"]==700 && calendar.Weekly["A"]==700);
+        calendar.Advance(dec.AddMonths(1));
+        Check(calendar.Monthly["A"]==40);
         var policies = new GroupPolicies();
         var family=Guid.NewGuid();
         var other=Guid.NewGuid();
@@ -25,7 +46,7 @@ internal static class GroupChecks
         Check(policies.Resolve(device)==new EffectiveAccess(true,2,1,"allowed"));
         TrafficSample Sample(string mac,long bytes) => new(mac,"",mac,bytes,0,DateTimeOffset.UtcNow);
         policies.Accrue(now,[Sample("a",100),Sample("b",50),Sample("A",50)]);
-        Check(policies.Resolve(device).Reason=="shared" && device.InternetEnabled);
+        Check(policies.Resolve(device)==new EffectiveAccess(true,1,0.5,"shared") && device.InternetEnabled);
         policies=JsonSerializer.Deserialize<GroupPolicies>(JsonSerializer.Serialize(policies))!;
         Check(policies.For("a")!.Spent);
         policies.SaveGroup(other,"Guests",["a"],null,false,0,1,false,now);
@@ -48,6 +69,19 @@ internal static class GroupChecks
         policies.Groups[0]=policies.Groups[0] with { Members=["a","A"] };
         try { policies.Validate(_=>true,now.AddMonths(4));throw new Exception("Accepted duplicate membership"); }
         catch (InvalidDataException) { }
+        var test=new GroupPolicies();
+        var totals=new Dictionary<string,long>{{"A",2680},{"B",1860}};
+        test.SaveGroup(family,"Home",["A","B"],null,true,4000,1,false,dec,true,0.8,0.2);
+        test.Reconcile(_=>totals);
+        Check(test.For("A") is { Used:4540,Spent:true });
+        test.Accrue(dec.AddMonths(1),[Sample("A",40)]);
+        test=JsonSerializer.Deserialize<GroupPolicies>(JsonSerializer.Serialize(test))!;
+        test.Accrue(dec,[]);
+        test.Reconcile(_=>totals);
+        Check(test.For("A")!.Used==4540);
+        test.SaveGroup(other,"Other",["A"],null,false,0,1,false,dec);
+        test.Reconcile(_=>totals);
+        Check(test.For("A")!.Used==2680 && test.For("B")!.Used==1860);
         Console.WriteLine("Group allowance, moves, persistence, precedence and renewal passed");
     }
 }

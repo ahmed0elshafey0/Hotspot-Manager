@@ -29,7 +29,7 @@ public partial class MainWindow
             var group=policies.For(d.MacAddress);
             var profile=policies.Profiles.Find(p=>p.Id==group?.ProfileId);
             return new MapClient(d.DeviceType,d.MacAddress,d.IpAddress,d.IsOnline,d.SpeedText,d.MonthlyUsageText,d.QuotaText,
-                group?.Name??"—",profile?.Name??"—",d.InternetEnabled && !d.QuotaExceeded && group?.Spent!=true);
+                group?.Name??"—",profile?.Name??"—",d.InternetEnabled && !d.QuotaExceeded);
         }).ToArray();
         return new(source?.Name??"—",source?.DefaultGatewayIPv4,output,_routeObserved,clients);
     }
@@ -55,7 +55,7 @@ public partial class MainWindow
             internet,source?.Id,_ethernetSharingActive?_icsTargetAdapterId:null,source?.Name??"—",
             snapshots.Sum(d=>d.DownloadKbps)/1000d,snapshots.Sum(d=>d.UploadKbps)/1000d,clients.Length,
             _allDevices.OrderByDescending(d=>d.MonthlyBytes).Take(8).Select(d=>(d.DeviceType,d.MonthlyBytes)).ToArray(),
-            _conflicts);
+            _conflicts,live?meter!.LanMbps:0,FormatUsage(meter?.LanBytes??0));
     }
 
     private void CheckAddressConflicts(IEnumerable<DiscoveredClient> clients)

@@ -232,11 +232,13 @@ internal static class ViewChecks
             ((TextBox)groupEditor.FindName("GroupName")).Text!="Family") throw new Exception("Speed profile display or lost draft");
         ((TextBox)groupEditor.FindName("Quota")).Text="200";
         ((CheckBox)groupEditor.FindName("Shared")).IsChecked=true;
-        ((CheckBox)((StackPanel)groupEditor.FindName("Members")).Children[0]).IsChecked=true;
+        ((CheckBox)groupEditor.FindName("ShareSpeed")).IsChecked=true;
+        ((ComboBox)groupEditor.FindName("MemberSearch")).SelectedIndex=0;
+        if(((DataGrid)groupEditor.FindName("Members")).Items.Count!=1) throw new Exception("Group member picker");
         ((Button)groupEditor.FindName("Save")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (groupFixture.For("02:00:00:00:11:22")?.Allowance!=200*1024*1024) throw new Exception("Group editor");
 
-        if (groupFixture.Groups.Single().ProfileId!=groupFixture.Profiles.Single().Id) throw new Exception("Profile assignment");
+        if (!groupFixture.Groups.Single().ShareSpeed || groupFixture.Groups.Single().ProfileId!=groupFixture.Profiles.Single().Id) throw new Exception("Profile assignment");
         groupEditor.SelectSearchResult(null,groupFixture.Profiles.Single().Id);
         if (editorTabs.SelectedIndex!=1 || ((Button)groupEditor.FindName("DeleteProfile")).IsEnabled)
             throw new Exception("Assigned profile search and deletion guard");
