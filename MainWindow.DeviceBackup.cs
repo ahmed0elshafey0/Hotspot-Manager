@@ -96,6 +96,8 @@ public partial class MainWindow
     {
         if (_exiting || _routeGate.CurrentCount == 0 || _ethernetSharingActive || _trafficMonitor?.IsRunning == true || IsWifiHotspotActive())
             throw new InvalidOperationException("Stop sharing before importing device settings.");
+        EnsureCurrentMonthUsage();
+        EnsureDeviceQuotaPeriods();
         var previous = _quotaState;
         var q = JsonSerializer.Deserialize<QuotaState>(JsonSerializer.Serialize(previous))!;
         var now = DateTime.Now;
@@ -103,6 +105,7 @@ public partial class MainWindow
         if (groups!=null) { q.Policies=groups; q.Policies.Accrue(now,[]); }
         q.TotalUsedBytes = previous.TotalUsedBytes;
         q.Calendar.Advance(now);
+        var unattributed = Math.Max(0, q.MonthlyUsedBytes - MonthlySum(q.Calendar));
         var rows = new List<DeviceRow>();
         var snapshots = new List<DeviceTrafficSnapshot>();
         foreach (var d in backup.Devices)
@@ -127,6 +130,7 @@ public partial class MainWindow
                 LifetimeSentBytes = d.Sent, QuotaEnabled = d.Quota > 0, QuotaBytes = (long)QuotaToBytes(d.Quota, d.Unit),
                 QuotaUsedBytes = used, QuotaUsageInitialized = true });
         }
+        q.MonthlyUsedBytes = SaturatingAdd(unattributed, MonthlySum(q.Calendar));
         try
         {
             _trafficEngine.MergeSnapshots(snapshots, save => _database.MergeDeviceRecords(rows, () =>
@@ -135,6 +139,7 @@ public partial class MainWindow
                 SaveQuotaState(true);
                 save();
             }, rules));
+            UpdateMonthlyUsageFooter();
         }
         catch
         {

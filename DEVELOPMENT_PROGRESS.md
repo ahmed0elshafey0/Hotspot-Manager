@@ -1,3 +1,7 @@
+# RoutePilot 1.0.53 · fix/monthly-recovery
+
+Base 035a00e (1.0.52). Correct missing summary after migration and device import, recover available monthly WAN for offline devices and display usage for devices without quotas. Test retained report boundaries, reset protection and repeated imports on Windows. See ReleaseNotes/1.0.53.md.
+
 # RoutePilot 1.0.52 · fix/stability-audit
 
 Reviewed v1.0.51 (0d7772f). Separate Windows diagnostic run 52582683044 used full .NET analyzers. Regressions cover capture loss, 100,000 visit keys, queue limits, shutdown and state corruption. Windows verification required on the release head. No physical driver or sharing tests. See ReleaseNotes/1.0.52.md.

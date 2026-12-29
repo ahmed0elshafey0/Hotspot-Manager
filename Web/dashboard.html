@@ -703,7 +703,8 @@ function render(){
    node(node(row,'td',''),'bdi',c.name);
    node(row,'td',c.ip).dir='ltr';
    node(row,'td',c.speed).dir='ltr';
-   meter(node(row,'td',''),c.quotaPercent);
+   if(c.quotaPercent==null)node(row,'td',c.monthly).title=tr('Monthly usage','استهلاك الشهر');
+   else meter(node(row,'td',''),c.quotaPercent);
   }
   const description=c.name+' · '+c.ip+' · '+c.mac;
   check($('choices'),description,c.mac,picked.has(c.mac));

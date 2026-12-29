@@ -129,6 +129,7 @@ public partial class MainWindow : Window
         public Dictionary<string, string> DeviceQuotaPeriodKeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, List<int>> DeviceQuotaWarningsShown { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public DeviceCalendarUsage Calendar { get; set; } = new();
+        public HashSet<string> ManualResetMonths { get; set; } = new();
         public bool CalendarMigrated { get; set; }
         public string HotspotSessionKey { get; set; } = "";
     }
@@ -201,6 +202,7 @@ public partial class MainWindow : Window
             _databaseReady = true;
             _database.RecoverOpenSessionsAtStartup();
             MigrateCalendarUsage();
+            ReconcileMonthlyUsage();
             ReconcileGroups(_quotaState.Policies);
             SaveQuotaState();
             _database.RecordEvent(null, "APPLICATION_STARTED", "RoutePilot started.");
@@ -269,6 +271,7 @@ public partial class MainWindow : Window
         TotalQuotaUnitCombo.SelectedIndex = 0;
         DeviceQuotaUnitCombo.SelectedIndex = 0;
         _trafficEngine.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
+        UpdateMonthlyUsageFooter();
         _quotaTimer.Tick += QuotaTimer_Tick;
         _quotaTimer.Start();
         RefreshRouteState();
@@ -2845,6 +2848,8 @@ public partial class MainWindow : Window
         {
             var start = period == "Daily" ? today : period == "Weekly"
                 ? DeviceCalendarUsage.Monday(today) : DeviceCalendarUsage.MonthStart(today);
+            if (period == "Monthly" && (_quotaState.ManualResetMonths.Contains(GetQuotaPeriodKey(period, start)) ||
+                _database.HasMonthlyReset(start))) continue;
             var totals = calendar.For(period);
             var end=period=="Daily"?start.AddDays(1):period=="Weekly"?start.AddDays(7):start.AddMonths(1);
             foreach (var (mac, bytes) in _database.GetDeviceTotalsSince(start,end))
@@ -2919,6 +2924,7 @@ public partial class MainWindow : Window
             changed=true;
         }
         var macs = _quotaState.DeviceQuotas.Keys
+            .Concat(_quotaState.DeviceQuotaPeriods.Keys)
             .Concat(_quotaState.DeviceQuotaPeriodUsedBytes.Keys)
             .Concat(_quotaState.DeviceQuotaPeriodKeys.Keys)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -3055,6 +3061,7 @@ public partial class MainWindow : Window
         {
             loaded.Policies ??= new();
             loaded.Calendar ??= new();
+            loaded.ManualResetMonths ??= new();
             var calendar = loaded.Calendar;
             calendar.Daily ??= new();
             calendar.Weekly ??= new();
@@ -3120,16 +3127,7 @@ public partial class MainWindow : Window
             CollectTrafficSamples();
             FlushReportUsageBuffer();
             var start=DeviceCalendarUsage.MonthStart(DateTime.Today);
-            var monthly=_quotaState.Calendar.Monthly;
-            foreach(var (mac,bytes) in _database.GetDeviceTotalsSince(start,start.AddMonths(1)))
-            {
-                monthly[mac]=Math.Max(monthly.GetValueOrDefault(mac),bytes);
-                if(GetDeviceQuotaPeriod(mac)!="Monthly") continue;
-                var used=Math.Max(monthly[mac],_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(mac));
-                _quotaState.DeviceQuotaPeriodUsedBytes[mac]=used;
-                _trafficEngine.SetDeviceQuotaUsedBytes(mac,used);
-            }
-            _quotaState.MonthlyUsedBytes=Math.Max(_quotaState.MonthlyUsedBytes,monthly.Values.Aggregate(0L,SaturatingAdd));
+            ReconcileMonthlyUsage(explicitRecovery: true);
             var groups=_quotaState.Policies.Groups;
             for(int i=0;i<groups.Count;i++)
                 if(groups[i].Cycle==start) groups[i]=groups[i] with { Contributions=null };
@@ -3161,6 +3159,7 @@ public partial class MainWindow : Window
         EnsureDeviceQuotaPeriods();
         var now = DateTime.Now;
         var month = GetQuotaPeriodKey("Monthly", now);
+        _quotaState.ManualResetMonths.Add(month);
         _quotaState.MonthlyUsedBytes = 0;
         _quotaState.UsageMonthKey = month;
         _quotaState.Calendar.Monthly.Clear();

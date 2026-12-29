@@ -923,6 +923,19 @@ public sealed class DatabaseService
         return buckets.Values.OrderBy(r => r.HourLocal).ToList();
     }
 
+    internal bool HasMonthlyReset(DateTime start)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT EXISTS(SELECT 1 FROM AppEvents WHERE EventType='MONTHLY_USAGE_RESET'
+                AND TimestampUtc >= $from AND TimestampUtc < $until);
+            """;
+        command.Parameters.AddWithValue("$from", start.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("$until", start.AddMonths(1).ToUniversalTime().ToString("O"));
+        return Convert.ToInt64(command.ExecuteScalar()) != 0;
+    }
+
     public Dictionary<string, long> GetDeviceTotalsSince(DateTime localStart, DateTime? until=null)
     {
         using var connection = Open();

@@ -1,4 +1,18 @@
-# RoutePilot 1.0.52
+# RoutePilot 1.0.53
+
+## العربية
+
+- استعادة إجمالي الشهر وعدادات الأجهزة غير المتصلة من سجل الشهر المتاح عند غياب الأرقام، مع مراعاة التصفير اليدوي وعدم جمع الاستهلاك مرتين.
+- إذا لم توجد حصة للجهاز، تعرض خانة الاستهلاك كمية الإنترنت المستخدمة هذا الشهر. مع الحصة يظهر الشريط والنسبة.
+- تحديث إجمالي الشهر عند استيراد نسخة أجهزة، حتى لو استُوردت مرتين.
+
+## English
+
+- Rebuild missing monthly totals and offline device usage from retained current-month records. Respect manual resets and avoid double counting.
+- Display monthly WAN usage in device tables when no individual allowance exists. Configured quotas retain the percentage bar.
+- Refresh monthly totals after device imports without counting repeated imports twice.
+
+## 1.0.52
 
 ## العربية
 

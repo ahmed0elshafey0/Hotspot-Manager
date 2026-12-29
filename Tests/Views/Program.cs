@@ -566,13 +566,13 @@ internal static class ViewChecks
             var probe = new ContentPresenter { ContentTemplate = quotaColumn.CellTemplate };
             foreach (int? percent in new int?[] { null, 0, 49, 50, 79, 80, 100 })
             {
-                probe.Content = new DeviceRow { QuotaPercent = percent };
+                probe.Content = new DeviceRow { QuotaPercent = percent, MonthlyUsageText = "713 MB" };
                 probe.Measure(new Size(160, 48));
                 probe.Arrange(new Rect(0, 0, 160, 48));
                 probe.UpdateLayout();
                 var bar = FindVisual<ProgressBar>(probe);
                 var caption = FindVisual<TextBlock>(probe);
-                if (bar == null || caption?.Text != (percent.HasValue ? percent + "%" : "—") ||
+                if (bar == null || caption?.Text != (percent.HasValue ? percent + "%" : "713 MB") ||
                     bar.Visibility != (percent.HasValue ? Visibility.Visible : Visibility.Collapsed) ||
                     bar.Value != (percent ?? 0)) throw new Exception("Quota meter value " + percent);
                 if (percent == null) continue;
@@ -872,7 +872,22 @@ internal static class ViewChecks
         var state = typeof(MainWindow).GetField("_quotaState", flags).GetValue(window);
         T Read<T>(string key) => (T)state.GetType().GetProperty(key).GetValue(state);
         var engine = (TrafficEngine)typeof(MainWindow).GetField("_trafficEngine", flags).GetValue(window);
+        var db = (DatabaseService)typeof(MainWindow).GetField("_database", flags).GetValue(window);
         var calendar = Read<DeviceCalendarUsage>("Calendar");
+        var restoreMonth = typeof(MainWindow).GetMethod("ReconcileMonthlyUsage", flags);
+        var monthStart = DeviceCalendarUsage.MonthStart(DateTime.Today);
+        db.RecordUsageSample(first.MacAddress, 999999, 1, monthStart.AddSeconds(-1).ToUniversalTime());
+        db.RecordUsageSample(first.MacAddress, 400, 347, DateTime.UtcNow);
+        Read<Dictionary<string, string>>("DeviceQuotaPeriods")[first.MacAddress] = "Monthly";
+        Read<Dictionary<string, string>>("DeviceQuotaPeriodKeys")[first.MacAddress] =
+            monthStart.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        engine.SetDeviceQuota(first.MacAddress, 1000, true);
+        restoreMonth.Invoke(window, [false]);
+        restoreMonth.Invoke(window, [false]);
+        typeof(MainWindow).GetMethod("UpdateDeviceRowsFromEngine", flags).Invoke(window, null);
+        if (first.IsOnline || first.QuotaPercent != 74 || first.MonthlyBytes != 747 || Read<long>("MonthlyUsedBytes") != 747)
+            throw new Exception("Offline monthly recovery, month boundary or duplicate counting");
+        Console.WriteLine("Offline quota and monthly summary recovery passed");
         foreach (var row in rows)
         {
             calendar.Monthly[row.MacAddress] = 747;
@@ -886,6 +901,9 @@ internal static class ViewChecks
         if (first.MonthlyBytes != 747 || first.InternetEnabled || !first.QuotaExceeded)
             throw new InvalidOperationException("Exhausted device should be OFF");
         typeof(MainWindow).GetMethod("ResetMonthlyUsage", flags).Invoke(window, null);
+        restoreMonth.Invoke(window, [false]);
+        if (!db.HasMonthlyReset(monthStart) || Read<long>("MonthlyUsedBytes") != 0)
+            throw new Exception("Automatic recovery undid the manual monthly reset");
         if (calendar.Monthly.Count != 0 || rows.Any(row => row.MonthlyBytes != 0 || row.QuotaExceeded ||
             row.InternetEnabled != (row == first)) || Read<Dictionary<string, long>>("DeviceQuotaPeriodUsedBytes").Values.Any(v => v != 0))
             throw new InvalidOperationException("Monthly reset must refresh all clients and preserve approvals");
@@ -906,7 +924,6 @@ internal static class ViewChecks
             throw new InvalidOperationException($"Resized column must allow horizontal scrolling: width={devices.ActualWidth} columns={devices.Columns.Sum(c => c.ActualWidth)} extent={scroller?.ExtentWidth} viewport={scroller?.ViewportWidth}");
         for (int i = 0; i < initialWidths.Length; i++) devices.Columns[i].Width = initialWidths[i];
         Console.WriteLine($"{rendered} WPF view checks passed");
-        var db = (DatabaseService)typeof(MainWindow).GetField("_database", flags).GetValue(window);
         const string clientA = "02:00:00:00:10:01", clientB = "02:00:00:00:10:02";
         var entry = new MainWindow.BackupEntry(clientA, "Phone", "Test", "192.168.1.9", "Unknown", "", 3,
             true, 2.5, 1, 50, "MB", "Monthly", 12345, 50, 120, 12345, 12000, 345);
@@ -915,6 +932,9 @@ internal static class ViewChecks
         db.EnsureHistoricalDevice(clientB);
         window.RestoreDeviceBackup(MainWindow.ReadDeviceBackup(json));
         window.RestoreDeviceBackup(MainWindow.ReadDeviceBackup(json));
+        var importedState = typeof(MainWindow).GetField("_quotaState", flags).GetValue(window);
+        if ((long)importedState.GetType().GetProperty("MonthlyUsedBytes").GetValue(importedState) != entry.Monthly)
+            throw new Exception("Imported usage must update the monthly header exactly once");
         var exported = window.CreateDeviceBackup().Devices;
         if (!exported.Contains(entry) || !exported.Any(d => d.Mac == clientB))
             throw new InvalidOperationException("Device policy round-trip or merge failed");

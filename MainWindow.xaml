@@ -570,14 +570,18 @@
                         </ControlTemplate>
                     </ProgressBar.Template>
                 </ProgressBar>
-                <TextBlock Text="{Binding QuotaPercent, StringFormat={}{0}%, TargetNullValue=—}" FontSize="14"
+                <TextBlock x:Name="UsageCaption" Text="{Binding QuotaPercent, StringFormat={}{0}%, TargetNullValue=—}" FontSize="14"
                            TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextBrush}"/>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding QuotaBand}" Value="Medium"><Setter TargetName="Meter" Property="Foreground" Value="{DynamicResource ResetBrush}"/></DataTrigger>
                 <DataTrigger Binding="{Binding QuotaBand}" Value="High"><Setter TargetName="Meter" Property="Foreground" Value="{DynamicResource NegativeBrush}"/></DataTrigger>
-                <DataTrigger Binding="{Binding QuotaPercent}" Value="{x:Null}"><Setter TargetName="Meter" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                <DataTrigger Binding="{Binding QuotaPercent}" Value="{x:Null}">
+                    <Setter TargetName="Meter" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="UsageCaption" Property="Text" Value="{Binding MonthlyUsageText}"/>
+                    <Setter TargetName="UsageCaption" Property="ToolTip" Value="{Binding [RPMonthlyFallback], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
         <Style x:Key="RuleCell" TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
