@@ -8,6 +8,7 @@
  </Window.Resources>
  <DockPanel Margin="18">
   <DockPanel DockPanel.Dock="Top" Margin="5,0,5,12">
+   <Button Name="OpenMap" Click="OpenMap_Click" DockPanel.Dock="Right" Padding="12,6" Margin="8,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderThickness="0"/>
    <Button Name="Export" Click="Export_Click" DockPanel.Dock="Right" Padding="12,6" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderThickness="0"/>
    <TextBlock Name="TitleText" FontSize="22" FontWeight="SemiBold"/>
   </DockPanel>

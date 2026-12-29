@@ -12,11 +12,26 @@ public partial class MainWindow
     private void OpenMonitor(object sender,RoutedEventArgs e)
     {
         if (_monitorWindow!=null) { _monitorWindow.Activate();return; }
-        var monitor=new MonitorWindow(ReadMeter,()=>_databaseReady?_database.GetEventReports(300):[],RecordHealth)
+        var monitor=new MonitorWindow(ReadMeter,()=>_databaseReady?_database.GetEventReports(300):[],RecordHealth,ReadLogicalNetwork)
             { Owner=this };
         _monitorWindow=monitor;
         monitor.Closed+=(_,_)=>_monitorWindow=null;
         monitor.Show();
+    }
+
+    private LogicalNetwork ReadLogicalNetwork()
+    {
+        var source=FindAdapterById(_ethernetSharingActive?_icsSourceAdapterId:_selectedAdapter?.Id);
+        var target=_ethernetSharingActive?FindAdapterById(_icsTargetAdapterId):null;
+        var output=target?.TargetLabel??(_managedHotspot!=null?T("Mobile hotspot","نقطة اتصال"):"—");
+        var policies=_quotaState.Policies;
+        var clients=_allDevices.Select(d=>{
+            var group=policies.For(d.MacAddress);
+            var profile=policies.Profiles.Find(p=>p.Id==group?.ProfileId);
+            return new MapClient(d.DeviceType,d.MacAddress,d.IpAddress,d.IsOnline,d.SpeedText,d.MonthlyUsageText,d.QuotaText,
+                group?.Name??"—",profile?.Name??"—",d.InternetEnabled && !d.QuotaExceeded && group?.Spent!=true);
+        }).ToArray();
+        return new(source?.Name??"—",source?.DefaultGatewayIPv4,output,_routeObserved,clients);
     }
 
     private void RecordHealth(string type,string message)

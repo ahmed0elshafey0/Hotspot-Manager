@@ -35,7 +35,13 @@ public partial class MonitorWindow : Window
     private (DateTime At,string Source,NetworkCondition Condition)? _outage;
     private static string L(string en,string ar)=>UiLanguage.Current.Arabic?ar:en;
 
-    internal MonitorWindow(Func<MeterReading> read,Func<List<EventReportRow>> history,Action<string,string> record)
+    private readonly Func<LogicalNetwork>? _network;
+    private void OpenMap_Click(object sender,RoutedEventArgs e)
+    {
+        if (_network!=null) new TopologyWindow(_network) { Owner=this }.ShowDialog();
+    }
+
+    internal MonitorWindow(Func<MeterReading> read,Func<List<EventReportRow>> history,Action<string,string> record,Func<LogicalNetwork>? network=null)
     {
         _read=read;_history=history;_record=record;
         InitializeComponent();
@@ -44,6 +50,9 @@ public partial class MonitorWindow : Window
         InterfaceTitle.Text=L("Interfaces","المحوّلات");
         RankingTitle.Text=L("Top usage this month","الأعلى استهلاكًا هذا الشهر");
         HistoryTitle.Text=L("Recent IP changes and outages","تغيّر العناوين والانقطاعات الأخيرة");
+        _network=network;
+        OpenMap.Visibility=network==null?Visibility.Collapsed:Visibility.Visible;
+        OpenMap.Content=L("Network map","خريطة الشبكة");
         Export.Content=L("Export diagnostics","تصدير التشخيص");
         Probes.Content=L("Enable checks while this window is open","تشغيل الفحص أثناء فتح هذه النافذة");
         Explain.Text=L("Optional ICMP to 1.1.1.1 and the source gateway, plus a system DNS lookup of example.com. ICMP may be filtered and DNS may be cached.",

@@ -1,0 +1,45 @@
+<Window x:Class="HotspotManager.TopologyWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Width="1060" Height="700" MinWidth="640" MinHeight="450" FontFamily="Segoe UI" FontSize="14"
+ Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}"
+ WindowStartupLocation="CenterOwner" Icon="Assets/mobile-hotspot.ico">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="3"/>
+   <Setter Property="Background" Value="{DynamicResource PanelBrush}"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="18">
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Explanation" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10"/>
+   <WrapPanel VerticalAlignment="Center" Margin="0,0,0,10">
+    <TextBlock x:Name="SearchLabel" VerticalAlignment="Center" Margin="0,0,6,0"/>
+    <TextBox Name="Search" Width="174" Padding="7,5" VerticalContentAlignment="Center" TextChanged="Filter"
+     Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
+    <CheckBox Name="Online" VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource TextBrush}" Click="Filter"/>
+    <Button Name="RefreshMap" Click="Refresh_Click"/>
+    <Button Name="Smaller" Content="−" Click="ZoomOut"/>
+    <TextBlock Name="ScaleLabel" Width="55" TextAlignment="Center" VerticalAlignment="Center"/>
+    <Button Name="Larger" Content="+" Click="ZoomIn"/>
+    <Button Name="Fit" Click="Fit_Click"/>
+   </WrapPanel>
+  </StackPanel>
+  <Border DockPanel.Dock="Bottom" Padding="14" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius12}" Margin="0,10,0,0">
+   <StackPanel><TextBlock Name="SelectedName" FontSize="16" FontWeight="SemiBold"/><TextBlock Name="Detail" Margin="0,5,0,0"/></StackPanel>
+  </Border>
+  <ScrollViewer Name="Viewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+    Background="{DynamicResource RaisedBrush}" PanningMode="Both" FlowDirection="LeftToRight">
+   <Canvas Name="Map" HorizontalAlignment="Center" VerticalAlignment="Top" Background="Transparent"
+           MouseLeftButtonDown="BeginPan" MouseMove="Pan" MouseLeftButtonUp="EndPan">
+    <Canvas.LayoutTransform><ScaleTransform x:Name="MapScale"/></Canvas.LayoutTransform>
+   </Canvas>
+  </ScrollViewer>
+ </DockPanel>
+</Window>

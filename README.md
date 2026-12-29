@@ -1,4 +1,14 @@
-# RoutePilot 1.0.44
+# RoutePilot 1.0.45
+
+### التغييرات في 1.0.45
+
+- من المراقبة افتح خريطة الشبكة لعرض المصدر والبوابة والمخرج والأجهزة المسجلة. اضغط على جهاز لمراجعة تفاصيل الاتصال والاستهلاك والحصة والباقة والمجموعة. تظهر سياسة السماح بشكل مستقل عن حالة اتصال الجهاز.
+- ابحث بالاسم أو العنوان أو المجموعة، واعرض المتصلين فقط، واستخدم التكبير والسحب والاحتواء والتحديث. الخريطة منطقية والأيقونات تقديرية من الأسماء. لا ترسل الخريطة طلبات اكتشاف ولا تستنتج التوصيلات المادية.
+
+### Logical network map
+
+- Open Network map from Monitor to view the source, gateway, output and recorded devices. Select a device for connection details, usage, quota, profile and group. Access policy is shown separately from online status.
+- Search by name, address, group or profile. Filter online devices, zoom, pan, fit and refresh. The logical view uses name-based icon hints. It sends no discovery requests and does not infer physical wiring.
 
 ### التغييرات في 1.0.44
 

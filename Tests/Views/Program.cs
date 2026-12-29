@@ -183,6 +183,25 @@ internal static class ViewChecks
         monitorCheck.Show();
         if (((CheckBox)monitorCheck.FindName("Probes")).IsChecked!=false) throw new Exception("Probes must start disabled");
         monitorCheck.Close();
+        var topology=new TopologyWindow(()=>new LogicalNetwork("WAN","192.0.2.1","LAN",true,
+            [new MapClient("Phone","02:00:00:00:00:01","192.0.2.3",true,"2 Mbps","2 MB","10 MB","Family","Day",true),
+             new MapClient("Desktop","02:00:00:00:00:02","192.0.2.4",false,"—","0 MB","10 MB","Lab","Guest",false)])) { Owner=window };
+        topology.Show();
+        var canvasMap=(Canvas)topology.FindName("Map");
+        Button[] Cards()=>canvasMap.Children.OfType<Button>().ToArray();
+        if(Cards().Length!=2)throw new Exception("Topology card count");
+        ((TextBox)topology.FindName("Search")).Text="family";
+        Cards().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(!((TextBlock)topology.FindName("Detail")).Text.Contains("192.0.2.3"))throw new Exception("Topology selection");
+        ((CheckBox)topology.FindName("Online")).IsChecked=true;
+        ((TextBox)topology.FindName("Search")).Text="";
+        if(Cards().Length!=1)throw new Exception("Online filter");
+        var zoom=(ScaleTransform)canvasMap.LayoutTransform;
+        double initialScale=zoom.ScaleX;
+        ((Button)topology.FindName("Larger")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(zoom.ScaleX<=initialScale)throw new Exception("Map zoom");
+        topology.Close();
+        Console.WriteLine("Logical map, search, device details, online filter and zoom passed");
         var groupFixture = new GroupPolicies();
         var groupEditor = new GroupsWindow(()=>groupFixture,()=>new[] { new DeviceRow { DeviceType="Fixture", MacAddress="02:00:00:00:11:22" } },
             edit=>edit(groupFixture)) { Owner=window };
