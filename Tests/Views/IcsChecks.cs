@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using HotspotManager.Models;
 using Ics = HotspotManager.Services.InternetConnectionSharingService;
 using Roles = HotspotManager.Services.InternetConnectionSharingService.Roles;
@@ -88,6 +89,98 @@ internal static class IcsChecks
             () => writes == 0 ? Roles.None : throw new InvalidOperationException("Foreign share appeared"),
             (_, _, enable) => { Check(enable); writes++; }, NoDelay));
         Check(writes == 1);
+        await CheckNotifications();
         Console.WriteLine("Ethernet ICS partial pair recovery, conflict and rollback checks passed");
+    }
+
+    private static async Task CheckNotifications()
+    {
+        static COMException EventFailure() => new("Simulated event delivery failure", unchecked((int)0x80040201));
+        static Task NoDelay(int _) => Task.CompletedTask;
+        foreach (var initial in new[] { Roles.None, Roles.Source, Roles.Target })
+        {
+            var live = initial;
+            var pending = Roles.None;
+            int attempts = 0;
+            await Ics.EnsurePairAsync(initial, () => live, (before, role, enable) =>
+            {
+                Check(enable && before == live && !live.HasFlag(role));
+                attempts++;
+                pending = role;
+                throw EventFailure();
+            }, ms =>
+            {
+                Check(ms == 250);
+                live |= pending;
+                return Task.CompletedTask;
+            });
+            Check(live == Roles.Pair && attempts == (initial == Roles.None ? 2 : 1));
+        }
+
+        int writes = 0;
+        var state = Roles.Source;
+        await Ics.EnsurePairAsync(state, () => state, (before, role, enable) =>
+        {
+            Check(enable && before == state && role == Roles.Target);
+            if (++writes == 1) throw EventFailure();
+            state = Roles.Pair;
+        }, NoDelay);
+        Check(state == Roles.Pair && writes == 2);
+
+        state = Roles.None;
+        writes = 0;
+        try
+        {
+            await Ics.EnsurePairAsync(state, () => state, (before, role, enable) =>
+            {
+                Check(before == state);
+                if (role == Roles.Target) { writes++; throw EventFailure(); }
+                state = enable ? Roles.Source : Roles.None;
+                throw EventFailure();
+            }, NoDelay);
+            throw new Exception("Unconfirmed ICS start accepted");
+        }
+        catch (Ics.NotificationFailure ex) { Check(ex.Message.Contains("0x80040201")); }
+        Check(state == Roles.None && writes == 2);
+
+        // Neither a different HRESULT nor a conflict can trigger a second enable.
+        writes = 0;
+        try
+        {
+            await Ics.EnsurePairAsync(state, () => state, (_, _, _) =>
+            {
+                writes++;
+                throw new COMException("Access denied", unchecked((int)0x80070005));
+            }, NoDelay);
+            throw new Exception("Access denied ignored");
+        }
+        catch (COMException ex) { Check(ex.HResult == unchecked((int)0x80070005) && writes == 1); }
+
+        writes = 0;
+        await Reject(() => Ics.EnsurePairAsync(state,
+            () => writes == 0 ? state : throw new InvalidOperationException("Foreign sharing detected"),
+            (_, _, _) => { writes++; throw EventFailure(); }, NoDelay));
+        Check(writes == 1);
+
+        int restarts = 0;
+        Task Repair() { Check(state == Roles.None); restarts++; return Task.CompletedTask; }
+        void Remove(Roles before, Roles role, bool enable)
+        {
+            Check(before == state && state == role && role == Roles.Target && !enable);
+            state = Roles.None;
+            throw EventFailure();
+        }
+        state = Roles.Target;
+        await Reject(() => Ics.PrepareRepairAsync(state, () => state, Remove, () => false, Repair, NoDelay));
+        await Reject(() => Ics.PrepareRepairAsync(state, () => Roles.Pair, Remove, () => true, Repair, NoDelay));
+        await Reject(() => Ics.PrepareRepairAsync(Roles.Pair, () => Roles.Pair, Remove, () => true, Repair, NoDelay));
+        await Reject(() => Ics.PrepareRepairAsync(state, () => state, (_, _, _) => throw EventFailure(),
+            () => true, Repair, NoDelay));
+        Check(restarts == 0 && state == Roles.Target);
+        await Ics.PrepareRepairAsync(state, () => state, Remove, () => true, Repair, NoDelay);
+        Check(restarts == 1 && state == Roles.None);
+        await Reject(() => Ics.PrepareRepairAsync(state, () => state, Remove, () => true,
+            () => { state = Roles.Pair; return Task.CompletedTask; }, NoDelay));
+        Console.WriteLine("ICS 0x80040201 delivery, retry, rollback and repair safeguards passed");
     }
 }

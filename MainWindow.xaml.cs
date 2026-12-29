@@ -1831,7 +1831,32 @@ public partial class MainWindow : Window
             _trafficMonitor = new L2HotspotTrafficMonitor();
             _trafficMonitor.PrepareEthernet(target.Id, plan?.Address);
             if (attach && plan is { NeedsChange: false }) CheckFixedIcs(source, target, plan);
-            var result = await _icsSharingService.StartAsync(source, target, initialRoles);
+            InternetConnectionSharingService.StartResult result;
+            try { result = await _icsSharingService.StartAsync(source, target, initialRoles); }
+            catch (InternetConnectionSharingService.NotificationFailure failure)
+                when (confirmedRoute == null && !_restoringRoute && !_exiting)
+            {
+                bool CanRepair() => !_exiting && AdapterSelector.SelectedItem is AdapterRow input &&
+                    TargetAdapterSelector.SelectedItem is AdapterRow output &&
+                    SameAdapterId(input.Id, source.Id) && SameAdapterId(output.Id, target.Id) &&
+                    CreateManagerForAdapter(source).TetheringOperationalState == TetheringOperationalState.Off;
+                if (!CanRepair() || _icsSharingService.InspectPair(source, target) != initialRoles) throw;
+
+                var prompt = T(
+                    $"Windows could not complete sharing from {source.Name} to {target.Name} (0x80040201). Remove any incomplete sharing on this pair, restart Windows Internet Connection Sharing (SharedAccess) and try again? This may interrupt virtual networks. If repair fails, sharing may remain off.",
+                    $"تعذرت المشاركة من {source.Name} إلى {target.Name} (0x80040201). هل تريد إزالة المشاركة الناقصة على هذين الكارتين وإعادة تشغيل خدمة ويندوز (SharedAccess) والمحاولة مجددًا؟ قد ينقطع اتصال الشبكات الافتراضية مؤقتًا، وقد تظل المشاركة متوقفة إذا فشل الإصلاح.");
+                if (ThemedMessageDialog.Show(prompt, T("Repair Ethernet sharing", "إصلاح مشاركة الإيثرنت"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    _trafficMonitor?.Dispose();
+                    _trafficMonitor = null;
+                    RoutingStatusText.Message = EthernetSharingStatusText.Message = failure.Message;
+                    return;
+                }
+                RoutingStatusText.Message = T("Repairing Windows sharing…", "جارٍ إصلاح مشاركة ويندوز…");
+                await _icsSharingService.RepairConfirmedAsync(source, target, initialRoles, CanRepair);
+                result = await _icsSharingService.StartAsync(source, target, InternetConnectionSharingService.Roles.None);
+            }
             _fixedIcsPlan = plan;
             _nextGatewayRecovery = 0;
             _icsSourceAdapterId = source.Id;
@@ -1973,9 +1998,7 @@ public partial class MainWindow : Window
         var target = FindAdapterById(_icsTargetAdapterId);
         if (source == null || target == null)
             throw new InvalidOperationException("Refresh adapters and reconnect the original ICS pair.");
-        var result = background
-            ? await StopOnStaThreadAsync(() => _icsSharingService.Stop(source, target))
-            : _icsSharingService.Stop(source, target);
+        var result = await StopOnStaThreadAsync(() => _icsSharingService.Stop(source, target));
         if (_fixedIcsPlan is { } plan)
         {
             if(background) await ShowInstallStageAsync(T("Checking the Ethernet address…","جارٍ مراجعة عنوان الإيثرنت…"));

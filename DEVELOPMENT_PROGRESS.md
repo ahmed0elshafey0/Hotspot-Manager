@@ -1,3 +1,7 @@
+# RoutePilot 1.0.55 · fix/ics-notification
+
+Base 9c592f4 (1.0.54). Handle EVENT_E_ALL_SUBSCRIBERS_FAILED on ICS writes with readback, bounded retry and verified shutdown. Offer guarded desktop repair after repeat failure. Synthetic checks cover delayed changes, failure before and after commit, conflicts, rollback and repair guards. No live ICS or service changes in testing. See ReleaseNotes/1.0.55.md.
+
 # RoutePilot 1.0.54 · fix/partial-ics
 
 Base 550ef78 (1.0.53). Complete a missing Ethernet ICS role only on the selected pair, recheck before each change and wait for confirmation. Simulated Windows checks cover both partial states, foreign shares, delayed completion and rollback. No live sharing test. See ReleaseNotes/1.0.54.md.
