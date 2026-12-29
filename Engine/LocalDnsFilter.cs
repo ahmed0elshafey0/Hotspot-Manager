@@ -11,8 +11,12 @@ namespace HotspotManager.Engine;
 internal sealed class LocalDnsFilter : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
-    private readonly SemaphoreSlim _slots = new(32);
-    private readonly UdpClient _udp = new(AddressFamily.InterNetwork);
+    private const int MaxRequests = 32;
+    private readonly SemaphoreSlim _slots = new(MaxRequests);
+    private Task _listeners = Task.CompletedTask;
+    private int _disposed;
+    internal Task Stopped { get; private set; } = Task.CompletedTask;
+    private readonly UdpClient _udp;
     private readonly TcpListener? _tcp;
     private readonly Func<IPAddress, bool> _allowed;
     private readonly IPEndPoint _upstream;
@@ -44,6 +48,7 @@ internal sealed class LocalDnsFilter : IDisposable
     {
         if (address.Equals(IPAddress.Any) || address.Equals(upstream.Address))
             throw new ArgumentException("DNS needs a separate upstream server.");
+        _udp = new UdpClient(AddressFamily.InterNetwork);
         Address = address;
         _upstream = upstream;
         _allowed = allowed;
@@ -56,8 +61,7 @@ internal sealed class LocalDnsFilter : IDisposable
             _tcp = new TcpListener(address, Port);
             _tcp.ExclusiveAddressUse = true;
             _tcp.Start(16);
-            _ = ReceiveUdp(_stop.Token);
-            _ = ReceiveTcp(_stop.Token);
+            _listeners = Task.WhenAll(ReceiveUdp(_stop.Token), ReceiveTcp(_stop.Token));
         }
         catch { Dispose(); throw; }
     }
@@ -237,9 +241,13 @@ internal sealed class LocalDnsFilter : IDisposable
             try
             {
                 var client = await _tcp!.AcceptTcpClientAsync(token).ConfigureAwait(false);
-                if (client.Client.RemoteEndPoint is IPEndPoint remote && _allowed(remote.Address) && _slots.Wait(0))
-                    _ = HandleTcp(client, token);
-                else client.Dispose();
+                try
+                {
+                    if (client.Client.RemoteEndPoint is IPEndPoint remote && _allowed(remote.Address) && _slots.Wait(0))
+                        _ = HandleTcp(client, token);
+                    else client.Dispose();
+                }
+                catch { client.Dispose(); throw; }
             }
             catch when (token.IsCancellationRequested) { return; }
             catch { Interlocked.Increment(ref _failed); await Task.Delay(100); }
@@ -263,8 +271,19 @@ internal sealed class LocalDnsFilter : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _stop.Cancel();
         _udp.Dispose();
         _tcp?.Stop();
+        Stopped = DrainAsync();
+    }
+
+    private async Task DrainAsync()
+    {
+        // Stop accepting first. Handlers own a slot through their last socket operation.
+        await _listeners.ConfigureAwait(false);
+        for (int i = 0; i < MaxRequests; i++) await _slots.WaitAsync().ConfigureAwait(false);
+        _slots.Dispose();
+        _stop.Dispose();
     }
 }

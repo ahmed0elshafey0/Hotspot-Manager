@@ -15,6 +15,8 @@ public sealed class TrafficEngine
         new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private readonly string _statePath;
+    private readonly StateFile _file = new();
+    internal bool LoadFailed => _file.LoadFailed;
     private long _sessionTotalBytes;
     private long _lifetimeTotalBytes;
     private long _totalSessionQuotaBytes;
@@ -283,32 +285,27 @@ public sealed class TrafficEngine
 
     private void LoadPersistentState()
     {
-        try
+        var state = _file.Read<PersistentState>(_statePath, data =>
         {
-            if (!File.Exists(_statePath)) return;
-            var state = System.Text.Json.JsonSerializer.Deserialize<PersistentState>(File.ReadAllText(_statePath));
-            if (state is null) return;
-            _lifetimeTotalBytes = Math.Max(0, state.LifetimeTotalBytes);
-            foreach (var (key, saved) in state.Devices)
+            if (data.Devices == null || data.Devices.Values.Any(device => device == null))
+                throw new InvalidDataException("Invalid saved devices.");
+        });
+        _lifetimeTotalBytes = Math.Max(0, state.LifetimeTotalBytes);
+        foreach (var (key, saved) in state.Devices)
+        {
+            _devices[key] = new DeviceTrafficSnapshot
             {
-                _devices[key] = new DeviceTrafficSnapshot
-                {
-                    DeviceKey = key,
-                    LifetimeReceivedBytes = Math.Max(0, saved.LifetimeReceivedBytes),
-                    LifetimeSentBytes = Math.Max(0, saved.LifetimeSentBytes),
-                    QuotaBytes = Math.Max(0, saved.QuotaBytes),
-                    QuotaUsedBytes = Math.Max(0, saved.QuotaUsedBytes),
-                    QuotaUsageInitialized = false,
-                    QuotaEnabled = saved.QuotaEnabled,
-                    InternetEnabled = saved.InternetEnabled,
-                    DownloadLimitMbps = Math.Clamp(saved.DownloadLimitMbps, 0, 10000),
-                    UploadLimitMbps = Math.Clamp(saved.UploadLimitMbps, 0, 10000)
-                };
-            }
-        }
-        catch
-        {
-            // Preserve app startup if the state file is damaged; do not silently overwrite it here.
+                DeviceKey = key,
+                LifetimeReceivedBytes = Math.Max(0, saved.LifetimeReceivedBytes),
+                LifetimeSentBytes = Math.Max(0, saved.LifetimeSentBytes),
+                QuotaBytes = Math.Max(0, saved.QuotaBytes),
+                QuotaUsedBytes = Math.Max(0, saved.QuotaUsedBytes),
+                QuotaUsageInitialized = false,
+                QuotaEnabled = saved.QuotaEnabled,
+                InternetEnabled = saved.InternetEnabled,
+                DownloadLimitMbps = Math.Clamp(saved.DownloadLimitMbps, 0, 10000),
+                UploadLimitMbps = Math.Clamp(saved.UploadLimitMbps, 0, 10000)
+            };
         }
     }
 
@@ -339,6 +336,7 @@ public sealed class TrafficEngine
     {
         try
         {
+            _file.RequireWritable();
             Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
             var state = new PersistentState
             {

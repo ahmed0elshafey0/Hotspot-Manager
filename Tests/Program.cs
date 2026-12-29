@@ -207,6 +207,14 @@ Console.WriteLine("GitHub updater version checks passed");
 var folder = Directory.CreateTempSubdirectory();
 try
 {
+    var bad = Path.Combine(folder.FullName, "damaged.json");
+    const string invalid = """{"Devices":{"first":{"InternetEnabled":true},"broken":null}}""";
+    File.WriteAllText(bad, invalid);
+    var damaged = new TrafficEngine(bad);
+    Check(damaged.LoadFailed && damaged.Devices.Count == 0, "Never load a partial approval list");
+    damaged.ClearDevices();
+    Check(File.ReadAllText(Directory.GetFiles(folder.FullName,"*.invalid").Single()) == invalid,
+        "Corrupt state preserved before saving defaults");
     var file = Path.Combine(folder.FullName, "state.json");
     var usage = new DeviceCalendarUsage();
     var day = new DateTime(2026, 12, 27);
@@ -520,6 +528,14 @@ using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.Addre
     var incoming = await fakeDns.ReceiveAsync(ct);
     await fakeDns.SendAsync(replyPacket.AsMemory(28), incoming.RemoteEndPoint, ct);
     Check((await udpClient.ReceiveAsync(ct)).Buffer.SequenceEqual(replyPacket[28..]), "Relay allowed DNS unchanged");
+    using var waitingClient = new System.Net.Sockets.TcpClient();
+    await waitingClient.ConnectAsync(IPAddress.Loopback, local.Port, ct);
+    await udpClient.SendAsync(queryBytes.AsMemory(), ct);
+    await fakeDns.ReceiveAsync(ct);
+    local.Dispose();
+    local.Dispose();
+    await local.Stopped.WaitAsync(TimeSpan.FromSeconds(3));
+    Console.WriteLine("DNS shutdown with pending TCP and UDP requests passed");
 }
 Console.WriteLine("Loopback DNS and discovery policy checks passed");
 var supplemented = NetworkPolicy.SupplementIPv4(["fe80::1"], ["192.168.137.20"]);

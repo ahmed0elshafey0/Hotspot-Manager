@@ -64,6 +64,7 @@ public partial class MainWindow : Window
     private readonly string _engineSettingsPath = IOPath.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HotspotManager", "engine-settings.json");
+    private readonly StateFile _settingsFile = new(), _quotaFile = new();
     private EngineSettings _engineSettings = new();
     private QuotaState _quotaState = new();
     private List<HotspotClientAddresses> _lastDiscoveredClients = new();
@@ -250,7 +251,14 @@ public partial class MainWindow : Window
         CloseToTrayToggle.IsChecked = _engineSettings.CloseToTray;
         KeepDays.Text = _engineSettings.RetentionDays.ToString();
         Loaded += async (_, _) => await ApplyRetentionAsync(_engineSettings.RetentionDays);
-        Loaded += RestoreSession;
+        if (_settingsFile.LoadFailed || _quotaFile.LoadFailed || _trafficEngine.LoadFailed)
+        {
+            _engineSettings.ResumeSharing = false;
+            Loaded += (_, _) => RoutingStatusText.Message = T(
+                "Saved data could not be loaded. Check files in %LOCALAPPDATA%\\HotspotManager before restarting sharing.",
+                "تعذر تحميل البيانات المحفوظة. راجع ملفات %LOCALAPPDATA%\\HotspotManager قبل إعادة تشغيل المشاركة.");
+        }
+        else Loaded += RestoreSession;
         SsidBox.TextChanged+=(_,_)=>RouteEdited();
         PasswordBox.PasswordChanged+=(_,_)=>RouteEdited();
         WifiCompatibility.Click+=(_,_)=>RouteEdited();
@@ -692,12 +700,14 @@ public partial class MainWindow : Window
 
     private void LoadEngineSettings()
     {
-        try
+        _engineSettings = _settingsFile.Read<EngineSettings>(_engineSettingsPath, settings =>
         {
-            if (File.Exists(_engineSettingsPath))
-                _engineSettings = JsonSerializer.Deserialize<EngineSettings>(File.ReadAllText(_engineSettingsPath)) ?? new EngineSettings();
-        }
-        catch { _engineSettings = new EngineSettings(); }
+            if (settings.SiteRules == null || settings.SiteRules.Any(rule => rule == null ||
+                    string.IsNullOrWhiteSpace(rule.Domain) || rule.Clients == null || rule.Clients.Any(string.IsNullOrWhiteSpace)) ||
+                settings.DeviceBlockGroups == null || settings.WebAccounts == null ||
+                settings.WebAccounts.Any(user => user == null || string.IsNullOrEmpty(user.Username) || string.IsNullOrEmpty(user.Credential)))
+                throw new InvalidDataException("Invalid saved rules or accounts.");
+        });
 
         PrimaryDnsBox.Text = _engineSettings.PrimaryDns;
         SecondaryDnsBox.Text = _engineSettings.SecondaryDns;
@@ -2878,7 +2888,7 @@ public partial class MainWindow : Window
     private string GetDeviceQuotaPeriod(string mac)
     {
         if (!_quotaState.DeviceQuotaPeriods.TryGetValue(mac, out var period)) return "Session";
-        return period.Trim().ToLowerInvariant() switch
+        return period?.Trim().ToLowerInvariant() switch
         {
             "daily" => "Daily",
             "weekly" => "Weekly",
@@ -3041,28 +3051,27 @@ public partial class MainWindow : Window
 
     private void LoadQuotaState()
     {
-        try
+        _quotaState = _quotaFile.Read<QuotaState>(_quotaStatePath, loaded =>
         {
-            if (File.Exists(_quotaStatePath))
-            {
-                var loaded = JsonSerializer.Deserialize<QuotaState>(File.ReadAllText(_quotaStatePath));
-                if (loaded != null)
-                {
-                    _quotaState = loaded;
-                    _quotaState.Policies ??= new();
-                    _quotaState.Policies.Accrue(DateTime.Now,[]);
-                    _quotaState.DeviceQuotas ??= new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-                    _quotaState.DeviceQuotaUnits ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    _quotaState.DeviceQuotaPeriods ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    _quotaState.DeviceQuotaPeriodUsedBytes ??= new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-                    _quotaState.DeviceQuotaPeriodKeys ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    _quotaState.DeviceQuotaWarningsShown ??= new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
-                    _quotaState.HotspotSessionKey = string.IsNullOrWhiteSpace(_quotaState.HotspotSessionKey)
-                        ? Guid.NewGuid().ToString("N") : _quotaState.HotspotSessionKey;
-                }
-            }
-        }
-        catch { _quotaState = new QuotaState(); }
+            loaded.Policies ??= new();
+            loaded.Calendar ??= new();
+            var calendar = loaded.Calendar;
+            calendar.Daily ??= new();
+            calendar.Weekly ??= new();
+            calendar.Monthly ??= new();
+            calendar.History ??= new();
+            calendar.MonthTotals ??= new();
+            if (calendar.History.Values.Any(value => value == null) ||
+                loaded.TotalQuotaGb is < 0 or > 100000000 ||
+                loaded.DeviceQuotas?.Any(pair => pair.Value < 0 || pair.Value > long.MaxValue /
+                    QuotaToBytes(1, loaded.DeviceQuotaUnits?.GetValueOrDefault(pair.Key) ?? "GB")) == true ||
+                loaded.Policies.Groups == null || loaded.Policies.Profiles == null || loaded.Policies.History == null ||
+                loaded.Policies.History.Values.Any(value => value == null) ||
+                loaded.Policies.Groups.Any(group => group == null || group.Members == null ||
+                    group.Members.Any(string.IsNullOrWhiteSpace) || group.RenewalDay is < 1 or > 31) ||
+                loaded.Policies.Profiles.Any(profile => profile == null))
+                throw new InvalidDataException("Invalid saved quota data.");
+        });
         _quotaState.DeviceQuotas ??= new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         _quotaState.DeviceQuotaUnits ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         _quotaState.DeviceQuotaPeriods ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -3202,6 +3211,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            _quotaFile.RequireWritable();
             Directory.CreateDirectory(IOPath.GetDirectoryName(_quotaStatePath)!);
             var temp = _quotaStatePath + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
@@ -3717,7 +3727,7 @@ public partial class MainWindow : Window
         CleanupForExit();
         try { CloseWebFirewall(); }
         catch (Exception ex) { Debug.WriteLine(ex); }
-        if (_web != null) _ = _web.DisposeAsync();
+        if (!_reallyClosing) _ = CloseDashboardAsync();
         base.OnClosed(e);
     }
 }

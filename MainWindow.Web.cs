@@ -140,7 +140,22 @@ public partial class MainWindow
         await StartWebAsync();
     }
 
-    private async Task StartWebAsync()
+    private Task _webTransition = Task.CompletedTask;
+    private Task StartWebAsync() => _webTransition = ChangeWebAsync();
+
+    private async Task CloseDashboardAsync()
+    {
+        try
+        {
+            await _webTransition;
+            var dashboard = _web;
+            _web = null;
+            if (dashboard != null) await dashboard.DisposeAsync();
+        }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
+    }
+
+    private async Task ChangeWebAsync()
     {
         _webBusy = true;
         ExportCertificate.IsEnabled = WebCopy.IsEnabled = WebAllow.IsEnabled = false;
@@ -186,8 +201,13 @@ public partial class MainWindow
         catch (Exception ex)
         {
             WebStatus.Text = $"HTTPS {_engineSettings.WebAddress}:{_engineSettings.WebPort} — " + ex.GetBaseException().Message;
-            if (_web != null) await _web.DisposeAsync();
+            var failed = _web;
             _web = null;
+            if (failed != null)
+            {
+                try { await failed.DisposeAsync(); }
+                catch (Exception cleanup) { System.Diagnostics.Trace.TraceError(cleanup.ToString()); }
+            }
         }
         finally { _webBusy = false; }
     }
@@ -227,7 +247,8 @@ public partial class MainWindow
                     .Concat(_database.GetWebsiteBlockRules().Select(x=>x.Domain)).Concat(policies)
                     .Where(requested.Contains).Distinct().ToArray());
                 var icons=known.ToDictionary(host=>host,host=>SiteIcons.Shared.Get(host));
-                await Task.WhenAny(Task.WhenAll(icons.Values),Task.Delay(1500));
+                try { await Task.WhenAll(icons.Values).WaitAsync(TimeSpan.FromMilliseconds(1500)); }
+                catch (TimeoutException) { /* Return icons that are already available. */ }
                 return icons.Where(pair=>pair.Value.IsCompletedSuccessfully && pair.Value.Result!=null)
                     .ToDictionary(pair=>pair.Key,pair=>Convert.ToBase64String(pair.Value.Result!));
             }

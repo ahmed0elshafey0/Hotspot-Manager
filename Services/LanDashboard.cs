@@ -401,7 +401,11 @@ internal sealed class LanDashboard : IAsyncDisposable
     {
         _closed = true;
         lock (_sessions) _sessions.Clear();
-        await _server.DisposeAsync();
-        _certificate.Dispose();
+        try { await _server.DisposeAsync(); }
+        finally
+        {
+            _certificate.Dispose();
+            lock (_sessions) _sessions.Clear();
+        }
     }
 }

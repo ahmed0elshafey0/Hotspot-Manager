@@ -1,3 +1,7 @@
+# RoutePilot 1.0.52 · fix/stability-audit
+
+Reviewed v1.0.51 (0d7772f). Separate Windows diagnostic run 52582683044 used full .NET analyzers. Regressions cover capture loss, 100,000 visit keys, queue limits, shutdown and state corruption. Windows verification required on the release head. No physical driver or sharing tests. See ReleaseNotes/1.0.52.md.
+
 # RoutePilot 1.0.51 · main
 
 Release of 8327436 on top of v1.0.50. See [release notes](ReleaseNotes/1.0.51.md) for table tools, schedule controls, scrolling and visual changes.

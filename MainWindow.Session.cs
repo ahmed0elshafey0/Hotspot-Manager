@@ -169,6 +169,7 @@ public partial class MainWindow
 
     private void WriteSettings()
     {
+        _settingsFile.RequireWritable();
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_engineSettingsPath)!);
         var temp = _engineSettingsPath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(_engineSettings));
@@ -470,6 +471,9 @@ public partial class MainWindow
                 "Install update", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
+        // Keep the dispatcher alive while in-flight dashboard requests finish.
+        try { await CloseDashboardAsync().WaitAsync(TimeSpan.FromSeconds(6)); }
+        catch (TimeoutException) { Trace.TraceWarning("Dashboard shutdown timed out."); }
         _reallyClosing = true;
         Close();
         System.Windows.Application.Current?.Shutdown();

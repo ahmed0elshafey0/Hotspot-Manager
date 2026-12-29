@@ -1,4 +1,18 @@
-# RoutePilot 1.0.51
+# RoutePilot 1.0.52
+
+## العربية
+
+- تقليل ضغط تسجيل زيارات المواقع على الذاكرة وواجهة ويندوز. تظهر أعداد التسجيلات الفائتة عند تمرير المؤشر فوق حالة المراقبة.
+- منع تداخل تحديثات السرعة. عند توقف التقاط الحزم بشكل مفاجئ يطلب البرنامج إيقاف المشاركة التي يديرها حتى لا تستمر بحصص مجمدة. راجع حالة Npcap وأعد تشغيل المشاركة.
+- تحسين إغلاق لوحة الويب وخدمة DNS. عند اكتشاف تلف في ملفات الحالة يُحفظ الأصل بامتداد .invalid إن أمكن وتتوقف الاستعادة التلقائية في ذلك التشغيل.
+
+## English
+
+- Bound and batch domain updates to reduce memory and UI load. Hover over the meter for skipped event counts.
+- Serialize bandwidth ticks. Unexpected capture loss triggers a request to stop managed sharing to avoid frozen quotas. Check Npcap and restart sharing.
+- Improve DNS and dashboard shutdown. Preserve a copy of structurally damaged state as .invalid when possible and skip automatic routing during that launch.
+
+## 1.0.51
 
 - تجميع أدوات البحث بجوار الجداول وإظهار حقولها عند الطلب. البحث في أجهزة الحظر منفصل عن إضافة جهاز، ويُمسح الفلتر عند فتح الإضافة.
 - تبسيط اختيار أيام وساعات الحظر المجدول، وإضافة تلميحات للبحث واختيار الأجهزة ومحولات الشبكة.
