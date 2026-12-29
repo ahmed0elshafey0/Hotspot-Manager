@@ -346,6 +346,11 @@ function filterChoices(){
 }
 $('deviceSearch').oninput=filterChoices;
 function loginView(on){
+ if(!on&&signedIn&&location.protocol==='https:'){
+  signedIn=false;sessionSerial++;state=null;actor={};rows=[];filtered=[];drafts.clear();
+  $('login').append(language);$('app').hidden=true;$('app').replaceChildren();
+  location.reload();return;
+ }
  (on?$('langSlot'):$('login')).append(language);
  $('accountForm').reset();$('ownDevice').replaceChildren();$('accountName').readOnly=false;$('userList').replaceChildren();$('clientOnly').replaceChildren();
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
@@ -794,7 +799,7 @@ $('accountForm').onsubmit=async e=>{
  e.preventDefault();
  if(!confirm(tr('Save this account and end its sessions?','حفظ الحساب وإنهاء جلساته؟')))return;
  try{
-  const items=await post('users',{username:$('accountName').value,role:$('role').value,device:$('ownDevice').value,
+  const items=await post('users',{existing:$('accountName').readOnly,username:$('accountName').value,role:$('role').value,device:$('ownDevice').value,
    enabled:$('accountEnabled').checked,password:$('accountPass').value,manageRules:$('mayEdit').checked});
   setupAccount(null);listAccounts(items);toast(tr('Account saved','تم حفظ الحساب'));
  }catch(e){failure(e)}
@@ -826,6 +831,7 @@ $('change').onsubmit=async e=>{
  }
  try{
   await post('password',{current:$('old').value,next:$('next').value});
+  if(location.protocol==='https:')sessionStorage.setItem('passwordChanged','1');
   loginView(false);
   $('alert').textContent=tr('Password changed. Sign in again.','تم تغيير كلمة المرور. سجّل الدخول مجددًا.');
  }catch(err){failure(err)}
@@ -946,6 +952,10 @@ async function resume(){
  }catch{ /* Leave the form available while the connection is offline. */ }
 }
 if(location.protocol==='https:'){
+ if(sessionStorage.getItem('passwordChanged')){
+  sessionStorage.removeItem('passwordChanged');
+  $('alert').textContent=tr('Password changed. Sign in again.','تم تغيير كلمة المرور. سجّل الدخول مجددًا.');
+ }
  resume();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
  window.addEventListener('online',resume);

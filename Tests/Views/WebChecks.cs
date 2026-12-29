@@ -110,14 +110,15 @@ internal static class WebChecks
             throw new Exception("Session policy validation");
         var browserLogin=await client.PostAsJsonAsync("/login",new { username="admin",password="abc",browser=true,remember=true });
         browserLogin.EnsureSuccessStatusCode();
+        var browserSession=await browserLogin.Content.ReadFromJsonAsync<JsonElement>();
         var cookie=browserLogin.Headers.GetValues("Set-Cookie").Single().ToLowerInvariant();
         if (!new[]{"__host-","secure","httponly","samesite=strict","max-age="}.All(cookie.Contains) ||
-            (await browserLogin.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("token",out _))
+            browserSession.TryGetProperty("token",out _))
             throw new Exception("Unsafe cookie or exposed browser token");
         (await client.PostAsJsonAsync("/resume",query)).EnsureSuccessStatusCode();
         if ((await client.PostAsJsonAsync("/activity",query)).StatusCode!=HttpStatusCode.Unauthorized)
             throw new Exception("Stale browser session binding");
-        client.DefaultRequestHeaders.Add("X-RoutePilot-Session",(await browserLogin.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionId").GetString());
+        client.DefaultRequestHeaders.Add("X-RoutePilot-Session",browserSession.GetProperty("sessionId").GetString());
         client.DefaultRequestHeaders.Remove("Origin");
         if ((await client.PostAsJsonAsync("/activity",query)).StatusCode!=HttpStatusCode.Forbidden)
             throw new Exception("Cookie CSRF");
@@ -156,6 +157,8 @@ internal static class WebChecks
             create.EnsureSuccessStatusCode();
             if ((await create.Content.ReadAsStringAsync()).Contains("credential",StringComparison.OrdinalIgnoreCase))
                 throw new Exception("Account hash leaked");
+            if ((await client.PostAsJsonAsync("/users",edit with { Username=username.ToUpperInvariant() })).StatusCode!=HttpStatusCode.BadRequest)
+                throw new Exception("Duplicate username accepted");
             var userToken=await SignIn(username,"test-pass");
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
             foreach (var endpoint in new[]{"users","password","revoke-others","sessions"})
@@ -172,7 +175,7 @@ internal static class WebChecks
                 (await client.PostAsJsonAsync("/api",new {action="reports"})).StatusCode!=HttpStatusCode.Forbidden))
                 throw new Exception("Client scope");
             client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
-            (await client.PostAsJsonAsync("/users",edit with { Enabled=false,Password=null })).EnsureSuccessStatusCode();
+            (await client.PostAsJsonAsync("/users",edit with { Existing=true, Enabled=false,Password=null })).EnsureSuccessStatusCode();
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
             if ((await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized)
                 throw new Exception("Disabled account retained a session");

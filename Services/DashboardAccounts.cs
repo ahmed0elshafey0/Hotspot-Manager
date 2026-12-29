@@ -2,7 +2,7 @@ using HotspotManager.Engine;
 
 namespace HotspotManager.Services;
 
-internal sealed record AccountEdit(string Username,string Role,bool Enabled,string? Password=null,string? Device=null,bool ManageRules=false);
+internal sealed record AccountEdit(string Username,string Role,bool Enabled,string? Password=null,string? Device=null,bool ManageRules=false,bool Existing=false);
 
 // All calls are serialized by the dashboard credential gate. Publish the new
 // directory only after durable storage acknowledges the update.
@@ -33,6 +33,7 @@ internal sealed class DashboardAccounts(IEnumerable<DashboardAccount> saved,
            edit.Role is not ("Viewer" or "Operator" or "Client"))
             throw new ArgumentException("Invalid account");
         var old=Find(name);
+        if(edit.Existing!=(old!=null)) throw new ArgumentException("Account has changed");
         string? mac=edit.Role=="Client"?edit.Device?.ToUpperInvariant():null;
         if(edit.Role=="Client" && (string.IsNullOrWhiteSpace(mac) || (edit.Enabled && !await knownDevice(mac))))
             throw new ArgumentException("Unknown device");
