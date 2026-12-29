@@ -249,7 +249,7 @@ public partial class MainWindow : Window
 
         _filteredSessionReportRows = _allSessionReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Started, from, to) && SearchMatch(search, r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result) && (ReportsTabs.SelectedIndex != 0 || ValueMatch(0, valueFilter, r.Result))).ToList();
         _filteredEventReportRows = _allEventReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details) && (ReportsTabs.SelectedIndex != 1 || ValueMatch(1, valueFilter, r.EventType))).ToList();
-        _filteredSiteVisitReportRows = _allSiteVisitReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod, r.Outcome, UiLanguage.Display(r.Outcome), UiLanguage.Display(r.DetectionMethod)) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod, r.Outcome))).ToList();
+        _filteredSiteVisitReportRows = _allSiteVisitReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.IpAddress, r.Domain, r.DetectionMethod, r.Outcome, UiLanguage.Display(r.Outcome), UiLanguage.Display(r.DetectionMethod)) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod, r.Outcome))).ToList();
         _filteredQuotaAlertReportRows = _allQuotaAlertReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message) && (ReportsTabs.SelectedIndex != 3 || ValueMatch(3, valueFilter, r.Period, r.Level))).ToList();
         _filteredUsageByDeviceReportRows = _allUsageByDeviceReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && SearchMatch(search, r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total)).ToList();
         _filteredHourlyUsageReportRows = _hourlyUsageReportRows.Where(r => (!from.HasValue || r.HourLocal.Date >= from.Value) && (!to.HasValue || r.HourLocal.Date <= to.Value)).ToList();
@@ -404,8 +404,8 @@ public partial class MainWindow : Window
                     lines.AddRange(_filteredEventReportRows.Select(r => Fields(r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details)));
                     break;
                 case "Site visits (DNS)":
-                    lines.Add(Fields("Time", "Device", "MAC", "Domain", "Detection method", "Status"));
-                    lines.AddRange(_filteredSiteVisitReportRows.Select(r => Fields(r.Timestamp, r.DeviceName, r.MacAddress, r.Domain, r.DetectionMethod, r.Outcome)));
+                    lines.Add(Fields("Time", "Device", "MAC", "IP", "Domain", "Detection method", "Status"));
+                    lines.AddRange(_filteredSiteVisitReportRows.Select(r => Fields(r.Timestamp, r.DeviceName, r.MacAddress, r.IpAddress, r.Domain, r.DetectionMethod, r.Outcome)));
                     break;
                 case "Quota alerts":
                     lines.Add(Fields("Time", "Device", "MAC", "Cycle", "Level", "Used", "Limit", "Message"));

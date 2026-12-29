@@ -1,3 +1,7 @@
+# Site request history on feature/advanced-history
+
+Based on f070356, which resolves the WPF Application ambiguity in 43. Status colors, filters, event IP migration and CSV. Preserve legacy grid order. Browser test covers 1,000 rows and combined filters. Verify Windows before release.
+
 # Access control work on feature/advanced-roles
 
 - 1.0.41 published. Windows 52481947979 and release 52481947871 passed. Downloaded 63,793,647 bytes. Verified tag, SHA256SUMS and SHA-256 526eac88cffa54b6768fdc59eb447d9544550670757b5a9c0b912500198fd3fc.
@@ -24,7 +28,7 @@ Estimates are scope estimates, not hardware validation. No live network, service
 3. Advanced networking 0%. DHCP coexistence, optional QoS and priority, WAN failover and topology. Do not compete with Windows DHCP.
 4. Access ~35%. Sessions and scoped accounts implemented. Portal and vouchers pending.
 5. Integration ~5%. Backups now cover groups. Automation, Telegram, API, search, approvals and recovery pending.
-6. Reports 0%. Status, favicon cache and analytics pending.
+6. Reports ~15%. Status and IP history implemented. Favicon cache and analytics pending.
 7. Final integration ~5%. Per-release Windows regression, localization, security, performance, documentation and final verification still required.
 
 ## Historical notes

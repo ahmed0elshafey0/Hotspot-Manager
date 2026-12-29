@@ -41,7 +41,10 @@ public partial class MainWindow
             if (saved == null) return;
             foreach (var grid in ManagedGrids())
             {
-                if (!saved.TryGetValue(grid.Name, out var columns) || columns == null || columns.Length != grid.Columns.Count ||
+                if (!saved.TryGetValue(grid.Name, out var columns) || columns == null) continue;
+                if (grid == SiteVisitsReportGrid && columns.Length == 6 && grid.Columns.Count == 7)
+                    columns = [..columns, new ColumnPreference(6,null)];
+                if (columns.Length != grid.Columns.Count ||
                     columns.Any(c => c == null) || !columns.Select(c=>c.Order).Order().SequenceEqual(Enumerable.Range(0,columns.Length))) continue;
                 var ordered = grid.Columns.Zip(columns).OrderBy(pair=>_mirroredColumns ? -pair.Second.Order : pair.Second.Order).ToArray();
                 for (var i=0;i<ordered.Length;i++)

@@ -65,6 +65,16 @@ internal static class BrowserChecks
                   if(document.querySelectorAll('#resultRows article').length!==25)throw Error('Page size');
                   $('findRecord').value='host999';showRecords();
                   if(filtered.length!==1)throw Error('Report search');
+                  $('findRecord').value='';
+                  for(const theme of ['mint','blue','dark','redwood']){
+                    root.dataset.theme=theme;
+                    $('resultStatus').value='';$('resultSignal').value='';
+                  rows=['Observed','Blocked','Rule match','Filter applied','Allowed','Unknown'].map(outcome=>({outcome,detectionMethod:'DNS'}));
+                  showRecords();
+                  if(new Set(Array.from(document.querySelectorAll('#resultRows .outcome'),el=>getComputedStyle(el).color)).size!==4)throw Error('Status colors');
+                  $('resultStatus').value='Blocked';$('resultSignal').value='DNS';showRecords();
+                  if(filtered.length!==1||filtered[0].outcome!=='Blocked')throw Error('Status filter');
+                  }
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
                 </script>

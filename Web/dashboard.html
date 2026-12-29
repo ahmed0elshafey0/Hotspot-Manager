@@ -131,6 +131,12 @@ th,td{text-align:center;vertical-align:middle}
 #ruleTabs [aria-pressed=false]{background:transparent;color:var(--ink)}
 html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 #userList>div{padding-block:8px;border-bottom:1px solid var(--line)}
+#app .outcome{font-weight:600;color:#595e64}
+[data-theme=dark] #app .outcome{color:#c2cbd1}
+#app .outcome:is([data-kind="Blocked"],[data-kind="Filter applied"]){color:var(--danger)}
+#app .outcome[data-kind="Allowed"]{color:var(--ok)}
+#app .outcome[data-kind="Rule match"]{color:#994800}
+[data-theme=dark] #app .outcome[data-kind="Rule match"]{color:#ffbd73}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="0 0 32 32"><path d="M6.3 23.6a13.5 13.5 0 1 1 19.4 0M10 20a8.4 8.4 0 1 1 12 0M16 15v13m-5 0h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3.5" fill="currentColor"/></symbol>
@@ -210,7 +216,9 @@ html[data-role="Client"] main{margin:0;max-width:760px;margin-inline:auto}
 <select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="domains">النطاقات الأكثر طلبًا</option><option value="deniedDomains">أكثر النطاقات حظرًا</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
 <button>عرض</button><button type="button" class="soft" id="csv" disabled>CSV</button></div>
 <small>طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب و٥٠٠ سجل لكل فئة أخرى ضمن الفترة.</small>
-<div id="comparison"></div><input type="search" id="findRecord" placeholder="بحث في السجلات"><div id="results"></div><div id="reportActions" class="row"></div></form>
+<div id="comparison"></div><input type="search" id="findRecord" placeholder="بحث في السجلات"><div class="row"><select id="resultStatus" aria-label="Status / الحالة" hidden></select><select id="resultSignal" aria-label="Signal / طريقة الرصد" hidden></select></div>
+<small>تطابق القاعدة لا يؤكد الحظر. تطبيق الفلتر يعني أن ويندوز قبل قاعدة الحظر.</small>
+<div id="results"></div><div id="reportActions" class="row"></div></form>
 <div class="tabs"><button id="visitsTab" aria-pressed="true">آخر الطلبات</button><button id="usageTab" aria-pressed="false">استهلاك 30 يومًا</button></div>
 <div id="history"></div><div id="usage" hidden></div>
 </section>
@@ -241,6 +249,7 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "تطابق القاعدة لا يؤكد الحظر. تطبيق الفلتر يعني أن ويندوز قبل قاعدة الحظر.":"A rule match alone does not prove blocking. Filter applied means Windows accepted a blocking rule.",
  "المستخدمون والصلاحيات":"Users and permissions","عرض الحسابات":"List accounts","الصلاحية":"Role",
  "مشاهد":"Viewer","مشغّل":"Operator","عميل":"Client","جهاز العميل":"Client device",
  "إدارة قواعد المواقع":"Manage website rules","حساب مفعّل":"Account enabled",
@@ -686,7 +695,8 @@ function render(){
  for(const v of s.visits){
   const item=node($('history'),'article','','data-row');
   node(item,'bdi',v.domain);node(item,'small',v.deviceName+' · '+v.timestamp);
-  node(item,'small',displayValue('outcome',v.outcome)+' · '+displayValue('detectionMethod',v.detectionMethod),'pill')
+  const signal=node(item,'small','');outcomeText(signal,v.outcome);
+  node(signal,'span',' · '+displayValue('detectionMethod',v.detectionMethod)+(v.ipAddress?' · '+v.ipAddress:''))
  }
  if(!s.visits.length)node($('history'),'p',tr("No requests recorded.",'لا توجد طلبات مسجلة.'))
 }
@@ -770,7 +780,10 @@ async function showDetail(c){
   for(const x of info.sessions.slice(0,30))node(history,'p',[x.started,x.duration,x.total].join(' · '));
   if(!info.sessions.length)node(history,'small',tr('No sessions','لا توجد جلسات'));
   node(history,'h2',tr('Domain requests · 30 days','طلبات النطاقات خلال ٣٠ يومًا'));
-  for(const x of info.requests.slice(0,60))node(history,'p',[x.domain,x.timestamp,displayValue('detectionMethod',x.detectionMethod),displayValue('outcome',x.outcome)].join(' · '));
+  for(const x of info.requests.slice(0,60)){
+   const row=node(history,'p',[x.domain,x.ipAddress,x.timestamp,displayValue('detectionMethod',x.detectionMethod)].filter(Boolean).join(' · ')+' · ');
+   outcomeText(row,x.outcome);
+  }
   if(!info.requests.length)node(history,'small',tr('No requests','لا توجد طلبات'));
  }catch(e){history.textContent=e.message}
 }
@@ -919,16 +932,34 @@ function displayValue(key,value){
  DEVICE_CONNECTED:'اتصال جهاز',DEVICE_DISCONNECTED:'انقطاع اتصال جهاز',ETHERNET_SHARING_STARTED:'بدء مشاركة إيثرنت',ETHERNET_SHARING_STOPPED:'إيقاف مشاركة إيثرنت',
  HOTSPOT_STARTED:'بدء نقطة الاتصال',HOTSPOT_STOPPED:'إيقاف نقطة الاتصال',BANDWIDTH_CHANGED:'تعديل السرعة',QUOTA_CHANGED:'تعديل الحصة',
  INTERNET_BLOCKED:'إيقاف الإنترنت',INTERNET_ALLOWED:'السماح بالإنترنت',CONNECTED:'متصل','In progress':'مستمرة',
- Blocked:'محظور',Observed:'مرصود','Rule match':'تطابق قاعدة','Filter applied':'تطبيق مرشّح','Local DNS refusal':'رفض DNS محلي',
+ Allowed:'مسموح',Unknown:'غير معروف',Blocked:'محظور',Observed:'مرصود','Rule match':'تطابق قاعدة','Filter applied':'تطبيق مرشّح','Local DNS refusal':'رفض DNS محلي',
  'DNS query (best effort)':'طلب DNS تقديري',Daily:'يومي',Monthly:'شهري',Weekly:'أسبوعي',Session:'الجلسة'
  };
  const english=key==='eventType'?String(value).replaceAll('_',' ').toLowerCase():value;
  return tr(english,Object.hasOwn(map,value)?map[value]:value);
 }
+function outcomeText(parent,value){
+ const mark=node(parent,'bdi',displayValue('outcome',value||'Unknown'),'outcome');
+ mark.dataset.kind=value||'Unknown';
+ return mark
+}
+function refreshSelectors(){
+ for(const [id,key,all] of [['resultStatus','outcome',tr('All outcomes','كل الحالات')],['resultSignal','detectionMethod',tr('All signals','كل طرق الرصد')]]){
+  const select=$(id),old=select.value;
+  const values=new Set(rows.map(r=>r[key]).filter(Boolean));
+  select.hidden=!values.size;
+  select.replaceChildren(new Option(all,''));
+  for(const value of values)select.add(new Option(displayValue(key,value),value));
+  if(values.has(old))select.value=old;
+ }
+}
+$('resultSignal').onchange=$('resultStatus').onchange=()=>showRecords();
 function showRecords(index=0){
+ refreshSelectors();
  pageIndex=index;
  const query=$('findRecord').value.toLowerCase().trim();
- filtered=rows.filter(r=>Object.entries(r).some(([k,v])=>String(displayValue(k,v)).toLowerCase().includes(query)));
+ const status=$('resultStatus').value,signal=$('resultSignal').value;
+ filtered=rows.filter(r=>(!status||r.outcome===status)&&(!signal||r.detectionMethod===signal)&&Object.entries(r).some(([k,v])=>String(displayValue(k,v)).toLowerCase().includes(query)));
  $('csv').disabled=!filtered.length;
  const out=$('results'),actions=$('reportActions');
  out.replaceChildren();actions.replaceChildren();out.scrollTop=0;
@@ -938,7 +969,8 @@ function showRecords(index=0){
   const item=node(list,'article','');
   for(const [key,value] of Object.entries(r)){
    if(['id','totalBytes'].includes(key))continue;
-   const cell=node(item,'div','');node(cell,'small',headings[key]?tr(...headings[key]):key);node(cell,'bdi',displayValue(key,value))
+   const cell=node(item,'div','');node(cell,'small',headings[key]?tr(...headings[key]):key);
+   if(key==='outcome')outcomeText(cell,value);else node(cell,'bdi',displayValue(key,value))
   }
  }
  button(actions,'‹',()=>showRecords(index-1),'soft').disabled=index===0;
@@ -951,7 +983,7 @@ $('query').onsubmit=async e=>{
  e.preventDefault();
  const cat=$('category').value;
  $('csv').disabled=true;
- rows=[];filtered=[];$('reportActions').replaceChildren();
+ rows=[];filtered=[];refreshSelectors();$('reportActions').replaceChildren();
  $('results').textContent=tr('Loading…','جارٍ التحميل…');
  $('comparison').textContent='';
  try{

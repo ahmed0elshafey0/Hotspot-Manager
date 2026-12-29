@@ -449,6 +449,24 @@
             <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
+        <Style x:Key="VisitStatusStyle" TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource ObservationBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Outcome}" Value="Blocked">
+                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Outcome}" Value="Filter applied">
+                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Outcome}" Value="Rule match">
+                    <Setter Property="Foreground" Value="{DynamicResource MatchTextBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Outcome}" Value="Allowed">
+                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="AddressCellStyle" TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
             <Setter Property="FlowDirection" Value="LeftToRight"/>
         </Style>
@@ -1348,7 +1366,7 @@
                         </DockPanel>
                         <DataGrid Grid.Row="1" x:Name="SiteVisitsReportGrid" Style="{StaticResource ReportDataGridStyle}">
                             <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Time], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Timestamp}" MinWidth="34" Width="1.55*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceName}" MinWidth="34" Width="1.7*"/><DataGridTextColumn ElementStyle="{StaticResource AddressCellStyle}" Header="MAC" Binding="{Binding MacAddress}" MinWidth="34" Width="1.65*"/><DataGridTextColumn ElementStyle="{StaticResource AddressCellStyle}" Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Domain}" MinWidth="34" Width="2*"/><DataGridTextColumn ElementStyle="{StaticResource CenteredCellTextStyle}" Header="{Binding [DetectionMethod], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DetectionMethod, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*"/>
-                                <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}}" ElementStyle="{StaticResource CenteredCellTextStyle}" Binding="{Binding Outcome, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="70" Width="1.25*"/></DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding [Status], Source={x:Static ui:UiLanguage.Current}}" ElementStyle="{StaticResource VisitStatusStyle}" SortMemberPath="Outcome" Binding="{Binding Outcome, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="70" Width="1.25*"/><DataGridTextColumn Header="IP" Binding="{Binding IpAddress}" ElementStyle="{StaticResource AddressCellStyle}" MinWidth="48" Width="1.25*"/></DataGrid.Columns>
                         </DataGrid>
                     </Grid>
                 </TabItem>

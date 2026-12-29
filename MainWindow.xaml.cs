@@ -3361,7 +3361,7 @@ public partial class MainWindow : Window
             {
                 if ((e.Method == "DNS" || e.Method.StartsWith("DNS · ", StringComparison.Ordinal)) && !_exitCleanupCompleted && ReferenceEquals(sender, _trafficMonitor) && _engineSettings.WebsiteFiltersEnabled)
                     _observeWebsiteHost?.Invoke(e.Domain);
-                _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc, e.Method, e.Outcome);
+                _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc, e.Method, e.Outcome, e.IpAddress);
                 // The reports timer refreshes the grid in batches during DNS bursts.
             }
             catch (Exception ex) { ManagementStatusText.Message = "Could not record DNS domain: " + ex.Message; }

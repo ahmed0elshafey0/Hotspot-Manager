@@ -764,12 +764,12 @@ internal static class ViewChecks
             throw new InvalidOperationException("Device policy round-trip or merge failed");
         db.Initialize();
         var visitTime = DateTime.UtcNow;
-        db.RecordSiteVisit(clientA, "one.example", visitTime);
+        db.RecordSiteVisit(clientA, "one.example", visitTime, ipAddress:"192.0.2.44");
         db.RecordSiteVisit(clientA, "one.example", visitTime.AddSeconds(1), "TLS / SNI", "Filter applied");
         db.RecordSiteVisit(clientA, "one.example", visitTime.AddSeconds(2), "Local DNS refusal", "Blocked");
         db.RecordSiteVisit(clientA, "one.example", visitTime.AddSeconds(3), "DNS", "Rule match");
         var attempt = db.GetSiteVisitReports().Single(r => r.MacAddress == clientA);
-        if (attempt.Outcome != "Blocked" || attempt.DetectionMethod != "Local DNS refusal")
+        if (attempt.IpAddress!="192.0.2.44" || attempt.Outcome != "Blocked" || attempt.DetectionMethod != "Local DNS refusal")
             throw new InvalidOperationException("Lost refusal during visit merge");
         Console.WriteLine("Routing indicator and blocked visit merge passed");
         db.RecordSiteVisit(clientB, "two.example", DateTime.UtcNow);

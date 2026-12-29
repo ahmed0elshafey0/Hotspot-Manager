@@ -1,4 +1,14 @@
-# RoutePilot 1.0.43
+# RoutePilot 1.0.44
+
+### التغييرات في 1.0.44
+
+- يميّز سجل المواقع الحالات بلون النص في ويندوز والويب. الأحمر للحظر أو تطبيق الفلتر، والبرتقالي لمطابقة قاعدة، والرمادي للرصد والحالات غير المعروفة، والأخضر للسماح إذا وُجد دليل. طلب DNS وحده لا يؤكد فتح صفحة.
+- يدعم تقرير الويب الجمع بين الحالة وطريقة الرصد والبحث. تظهر عناوين IP المسجلة وقت الرصد في التقارير وملفات CSV. تحتفظ السجلات السابقة ببياناتها ويظل العنوان فارغًا عند غيابه.
+
+### Site requests
+
+- Site request status uses text colors on Windows and web. Red marks blocking or filter application, orange a rule match, gray an observation or unknown result, and green an explicit allow result if available. DNS alone never confirms a page visit.
+- Combine outcome, detection method and search in web reports. Reports and CSV include the IP observed at the time of the request when available. Existing history is preserved without guessing missing addresses.
 
 ### التغييرات في 1.0.43
 

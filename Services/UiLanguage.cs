@@ -733,6 +733,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["Routing off"] = "التوجيه متوقف",
         ["Starting…"] = "جارٍ التشغيل…",
         ["Observed"] = "مرصود",
+        ["Allowed"] = "مسموح",
         ["Rule match"] = "مطابقة قاعدة",
         ["Filter applied"] = "طُبّق الفلتر",
         ["Blocked"] = "محظور",

@@ -25,6 +25,8 @@ internal static class ThemeService
         ("LinkBrush", 0x2E4F4F),
         ("SuccessBrush", 0x316749),
         ("WarningBrush", 0x2E4F4F),
+        ("MatchTextBrush", 0x994800),
+        ("ObservationBrush", 0x595E64),
         ("DangerBrush", 0xAE445A),
         ("VioletBrush", 0x2E4F4F),
         ("ErrorSurfaceBrush", 0xF6F4E8),
@@ -97,6 +99,8 @@ internal static class ThemeService
             "StrongEdgeBrush" or "LinkBrush" or "FocusBrush" or "DownloadBrush" => 0x8BC9FF,
             "SuccessBrush" => 0x87DDB4,
             "OnRedBrush" => 0xFFFFFF,
+            "MatchTextBrush" => 0xFFBD73,
+            "ObservationBrush" => 0xC2CBD1,
             "DangerBrush" or "UploadBrush" or "SeriesGoldBrush" => 0xFF94A8,
             "NegativeBrush" or "CautionBrush" or "ResetBrush" => original,
             _ => 0xF0F5F9
