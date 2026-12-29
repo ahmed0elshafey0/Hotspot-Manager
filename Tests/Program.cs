@@ -9,6 +9,25 @@ if (args is ["--native", var nativeRoot])
     return;
 }
 
+if (args is ["--test-pipes"])
+{
+    Console.Error.Write(new string('e', 131072));
+    Console.Write("finished");
+    return;
+}
+if (args is ["--test-stall"]) { await Task.Delay(15000); return; }
+if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TrafficChecks")
+{
+    Check(await SystemCommand.ReadAsync(new(Environment.ProcessPath!, "--test-pipes"), TimeSpan.FromSeconds(8)) == "finished",
+        "Concurrent output streams");
+    try
+    {
+        await SystemCommand.ReadAsync(new(Environment.ProcessPath!, "--test-stall"), TimeSpan.FromMilliseconds(500));
+        throw new Exception("Deadline missing");
+    }
+    catch (TimeoutException) { }
+    Console.WriteLine("Process pipe pressure and timeout checks passed");
+}
 GroupChecks.Run();
 {
     var visits = new VisitWindow();

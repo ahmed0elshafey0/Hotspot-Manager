@@ -148,12 +148,7 @@ internal static class EthernetAddressService
         foreach (var arg in new[] { "interface", "ipv4", "set", "address", $"name={now.Index}",
             "source=static", $"address={now.Address}", $"mask={new IPAddress(mask)}", "gateway=none", "store=persistent" })
             start.ArgumentList.Add(arg);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start netsh.");
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"Could not set IPv4 on {target.Name}. {await stdout} {await stderr}");
+        await HotspotManager.Engine.SystemCommand.ReadAsync(start, TimeSpan.FromSeconds(45));
         for (int attempt = 0; attempt < 24; attempt++)
         {
             await Task.Delay(350);

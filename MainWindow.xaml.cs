@@ -774,22 +774,14 @@ public partial class MainWindow : Window
             DnsStatusText.Foreground = ThemeService.Brush("WarningBrush");
             var psi = new ProcessStartInfo
             {
-                FileName = "powershell.exe",
+                FileName = IOPath.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
                 Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true
             };
-            using var process = new Process { StartInfo = psi };
-            process.Start();
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            var stderrTask = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            var stdout = await stdoutTask;
-            var stderr = await stderrTask;
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr) ? (stdout.Trim().Length > 0 ? stdout.Trim() : "PowerShell returned exit code " + process.ExitCode) : stderr.Trim());
+            await SystemCommand.ReadAsync(psi, TimeSpan.FromSeconds(30));
 
             _engineSettings.PrimaryDns = primary;
             _engineSettings.SecondaryDns = secondary;
@@ -1256,7 +1248,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            RefreshDevices_Click(this, new RoutedEventArgs());
+            await RefreshClientsAsync();
             if (_trafficMonitor?.IsRunning == true)
                 UpdateQuotaStatus("Traffic monitoring started. Review device usage to confirm traffic is being counted.");
         }
@@ -1354,11 +1346,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RefreshDevices_Click(object sender, RoutedEventArgs e)
+    private int _scanVersion;
+    private async void RefreshDevices_Click(object sender, RoutedEventArgs e) => await RefreshClientsAsync();
+
+    private async Task RefreshClientsAsync()
     {
+        if (_exiting || _exitCleanupCompleted) return;
+        var scan = ++_scanVersion;
+        var monitor = _trafficMonitor;
+        var revision = _routeRevision;
+        bool Stale() => _exiting || _exitCleanupCompleted || scan != _scanVersion ||
+            revision != _routeRevision || !ReferenceEquals(monitor, _trafficMonitor);
         try
         {
-            var found = DiscoverConnectedHotspotClients();
+            var found = await DiscoverConnectedHotspotClientsAsync();
+            if (Stale()) return;
             for (var i = 0; i < found.Count; i++)
             {
                 var client = found[i];
@@ -1475,6 +1477,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (Stale()) return;
             // Keep the last successful client snapshot in memory if a temporary Windows query fails.
             HotspotStatusText.ToolTip = $"Could not refresh connected clients: {ex.Message}";
             ManagementStatusText.Message = $"Refresh failed: {ex.Message}";
@@ -1874,7 +1877,7 @@ public partial class MainWindow : Window
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("SuccessBrush");
                 HotspotStatusText.Message = "Ethernet Sharing: ON";
                 HotspotStatusText.Foreground = ThemeService.Brush("SuccessBrush");
-                RefreshDevices_Click(this, new RoutedEventArgs());
+                await RefreshClientsAsync();
                 SyncMonitorClientsAndPolicies();
                 UpdateQuotaStatus("Ethernet sharing started; verify client traffic and quota enforcement on the wired target.");
             }
@@ -2448,10 +2451,10 @@ public partial class MainWindow : Window
 
     private sealed record DiscoveredClient(string MacAddress, IReadOnlyList<string> IpAddresses, string DeviceName);
 
-    private List<DiscoveredClient> DiscoverConnectedHotspotClients()
+    private async Task<List<DiscoveredClient>> DiscoverConnectedHotspotClientsAsync()
     {
         if (_ethernetSharingActive)
-            return DiscoverAdapterNeighbors(_icsTargetAdapterId);
+            return await DiscoverAdapterNeighborsAsync(_icsTargetAdapterId);
 
         if (_tetheringManager == null)
         {
@@ -2493,7 +2496,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                var neighbors = DiscoverAdapterNeighbors(id).ToDictionary(c => c.MacAddress, StringComparer.OrdinalIgnoreCase);
+                var neighbors = (await DiscoverAdapterNeighborsAsync(id)).ToDictionary(c => c.MacAddress, StringComparer.OrdinalIgnoreCase);
                 for (var i = 0; i < results.Count; i++)
                 {
                     var client = results[i];
@@ -2509,7 +2512,7 @@ public partial class MainWindow : Window
                 g.Select(c => c.DeviceName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? string.Empty)).ToList();
     }
 
-    private List<DiscoveredClient> DiscoverAdapterNeighbors(string? adapterId)
+    private static async Task<List<DiscoveredClient>> DiscoverAdapterNeighborsAsync(string? adapterId)
     {
         if (adapterId == null) return new List<DiscoveredClient>();
         var nic = NetworkInterface.GetAllNetworkInterfaces()
@@ -2529,10 +2532,7 @@ public partial class MainWindow : Window
             FileName = IOPath.Combine(Environment.SystemDirectory, "arp.exe"), Arguments = $"-a -N {localAddress}", UseShellExecute = false,
             RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
         };
-        using var process = Process.Start(psi);
-        if (process == null) return new List<DiscoveredClient>();
-        var output = process.StandardOutput.ReadToEnd();
-        if (!process.WaitForExit(3000)) { try { process.Kill(); } catch { } return new List<DiscoveredClient>(); }
+        var output = await SystemCommand.ReadAsync(psi, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
         var regex = new Regex(@"^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F-]{17})\s+\S+\s*$",
             RegexOptions.Multiline | RegexOptions.IgnoreCase);
         var clients = new List<DiscoveredClient>();

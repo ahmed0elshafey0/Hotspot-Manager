@@ -57,11 +57,7 @@ public sealed class InternetConnectionSharingService
             $service.Start()
             $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
             """);
-        using var process = System.Diagnostics.Process.Start(start)
-            ?? throw new InvalidOperationException("Could not launch Windows PowerShell.");
-        var errors = await process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        if (process.ExitCode != 0) throw new InvalidOperationException(errors.Trim());
+        await HotspotManager.Engine.SystemCommand.ReadAsync(start, TimeSpan.FromSeconds(45));
     }
 
     public AdapterRow? ActiveWiredOutput(IEnumerable<AdapterRow> wired)
