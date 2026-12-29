@@ -492,7 +492,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     public IReadOnlyList<TrafficSample> DrainSamples(double intervalSeconds)
     {
-        intervalSeconds = Math.Clamp(intervalSeconds, 0.1, 60.0);
+        intervalSeconds = double.IsFinite(intervalSeconds) ? Math.Max(intervalSeconds, 0.1) : 2.0;
         var samples = new List<TrafficSample>();
         foreach (var runtime in _runtimeByMac.Values)
         {

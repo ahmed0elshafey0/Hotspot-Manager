@@ -1,4 +1,21 @@
-# RoutePilot 1.0.38
+# RoutePilot 1.0.39
+
+### التغييرات في 1.0.39
+
+- أصبح محرك القياس والسياسات مكتبة مستقلة عن واجهة ويندوز. يمنع قفل مشترك تشغيل محرك ثانٍ في جلسة أخرى. لا يثبّت هذا الإصدار خدمة ويندوز، ويظل الخروج الكامل مختلفًا عن التصغير إلى منطقة الإعلام.
+- خيار استعادة بوابة إيثرنت معطّل افتراضيًا. عند تفعيله يحاول البرنامج استعادة العنوان المحفوظ فقط إذا أعاد ويندوز العنوان إلى 192.168.137.1 على نفس وصلة ICS الخاضعة للمراقبة. لا تستهدف الاستعادة العناوين اليدوية الأخرى.
+- تحسّن احتساب الكوتة عند تعدد عينات الجهاز داخل الدفعة، وقياس السرعة بعد تأخّر المؤقت، ومعالجة ردود DNS التي تأتي سجلاتها بترتيب مختلف، بما يشمل YouTube.
+
+### Stability and architecture
+
+- Metering and policy code now build independently of WPF. A machine-wide guard prevents a second engine across sessions. This release keeps the interactive host and installs no Windows service. Use the tray to keep managing traffic.
+- Optional Ethernet gateway recovery is off by default. When enabled it only attempts to restore a saved address after an observed reset to the sole 192.168.137.1/24 address on the original monitored ICS pair.
+- Improved quota accounting for multiple samples per device, speed measurement after delayed ticks, and DNS correlation for out-of-order records and YouTube.
+
+Build RoutePilot.Core with .NET 8 using `dotnet build Engine/RoutePilot.Core.csproj`. The desktop and traffic tests now reference the same assembly. Windows capture, WinRT tethering and ICS remain Windows-only. DPAPI credentials, desktop notifications and the stored session belong to the interactive user. No account, service or new firewall exception is created by this change.
+
+In About → Startup, enable gateway recovery only for a dedicated downstream adapter. It requires the original adapter index, active monitoring, verified ICS pairing, a static Windows default address with no competing route or other configured IPv4, and the existing subnet checks. A second drift within a minute follows the existing stop path. It never enables a separate NAT. Packet policing still drops traffic, so application throughput depends on retransmissions. DNS correlation cannot guarantee blocking through encrypted tunnels.
+
 
 ### التغييرات في 1.0.38
 

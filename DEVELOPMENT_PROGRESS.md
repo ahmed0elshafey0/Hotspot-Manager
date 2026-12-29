@@ -10,7 +10,7 @@ Baseline v1.0.38 c0921c516fcbdfa0ba7f4de77ab692ec6b68aa9f. Branch feature/advanc
 6. Reporting (0%). History status, local favicon cache, analytics, search.
 7. Integration (0%). Desktop/web, localization, performance, security, tests, documentation, release verification.
 
-Next: inspect Windows workflow for branch HEAD. Resolve failures, test upgrades from 1.0.38, and continue gradual separation. Local Linux cannot validate Windows services, UAC, NICs or WFP. No new release yet.
+97c86a1 passed core checks. Run 52453330797 hit a CS0136 test variable collision, renamed in this revision. Candidate 1.0.39 adds long-interval capture checks. Next: inspect Windows workflow for branch HEAD. Resolve failures, test upgrades from 1.0.38, and continue gradual separation. Local Linux cannot validate Windows services, UAC, NICs or WFP. No new release yet.
 # RoutePilot 1.0.38
 
 Base 750a85b, feature/routepilot-1038. Updated desktop branding and routing header, logon path handling, dashboard TLS, credential form and rule tabs. Chromium fixtures passed at six widths. First Windows build, layout and loopback tests passed. Added Windows runner probes for real task registration without execution, IP SAN matching and rejection of incorrect current credentials. Verify extended CI and installer upgrade. No physical network changes. Verify latest release and checksum after successful publication.

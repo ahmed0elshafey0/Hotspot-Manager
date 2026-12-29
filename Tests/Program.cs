@@ -245,6 +245,12 @@ try
 }
 finally { folder.Delete(true); }
 
+using (var meter = new L2HotspotTrafficMonitor())
+{
+    meter.SetClients([new HotspotClientAddresses("02:00:00:00:00:42",["192.168.1.9","2001:db8::9"])]);
+    Check(meter.DrainSamples(120).Single().IntervalSeconds == 120,"Meter preserves elapsed interval");
+    Check(meter.DrainSamples(double.NaN).Single().IntervalSeconds == 2,"Invalid interval fallback");
+}
 var simulated = new RateBudget();
 simulated.Configure(100000,0);
 long admitted = 0;
