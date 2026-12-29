@@ -218,7 +218,7 @@ public partial class MainWindow
             case "state": break;
             case "saveProfile":
             case "saveGroup":
-                if (c.Policy==null || Application.Current.Windows.OfType<GroupsWindow>().Any())
+                if (c.Policy==null || System.Windows.Application.Current.Windows.OfType<GroupsWindow>().Any())
                     throw new InvalidOperationException();
                 CommitGroupPolicy(p=>c.Policy.Apply(p,c.Action=="saveProfile"));
                 break;
