@@ -1,3 +1,4 @@
+using HotspotManager.Engine;
 using System.IO;
 using Microsoft.Data.Sqlite;
 using HotspotManager.Models;
@@ -633,13 +634,27 @@ public sealed class DatabaseService
     }
 
     public void RecordSiteVisit(string mac, string domain, DateTime timestampUtc, string method = "DNS query (best effort)", string outcome = "Observed", string? ipAddress = null)
+        => RecordSiteVisits([new(mac, ipAddress ?? "", domain, timestampUtc, method, outcome)]);
+
+    internal void RecordSiteVisits(IEnumerable<SiteVisitDetectedEventArgs> visits)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        foreach (var visit in visits)
+        {
+            command.Parameters.Clear();
+            MergeVisit(command, visit.MacAddress, visit.Domain, visit.TimestampUtc, visit.Method, visit.Outcome, visit.IpAddress);
+        }
+        transaction.Commit();
+    }
+
+    // Fold DNS, TLS and enforcement signals for one attempt into the strongest result.
+    private static void MergeVisit(SqliteCommand command, string mac, string domain, DateTime timestampUtc,
+        string method, string outcome, string? ipAddress)
     {
         if (string.IsNullOrWhiteSpace(mac) || string.IsNullOrWhiteSpace(domain)) return;
-        using var connection = Open();
-        using var command = connection.CreateCommand();
-        // Fold DNS, TLS and enforcement signals for one attempt into the strongest result.
-        using var transaction = connection.BeginTransaction();
-        command.Transaction = transaction;
         command.CommandText = """
             SELECT Id, Outcome FROM SiteVisits WHERE DeviceMac=$mac AND Domain=$domain
               AND ($ip='' OR IpAddress='' OR IpAddress=$ip)
@@ -670,7 +685,6 @@ public sealed class DatabaseService
             ? "UPDATE SiteVisits SET IpAddress=COALESCE(NULLIF($ip,''),IpAddress),DetectionMethod=$method,Outcome=$outcome WHERE Id=$id;"
             : "INSERT INTO SiteVisits(TimestampUtc,DeviceMac,Domain,DetectionMethod,Outcome,IpAddress) VALUES($time,$mac,$domain,$method,$outcome,$ip);";
         command.ExecuteNonQuery();
-        transaction.Commit();
     }
 
     public void RecordQuotaAlert(string? mac, string period, int thresholdPercent, long usedBytes, long limitBytes, string message)

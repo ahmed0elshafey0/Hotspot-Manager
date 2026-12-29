@@ -36,6 +36,24 @@ internal static class StorageChecks
             db.Initialize();
             if (folder.GetFiles("*.bak").Length!=1 || db.GetDevices().Single().UserAlias!="Legacy")
                 throw new Exception("Migration failed to preserve data or snapshot exactly once");
+            var queueResults = new List<int>();
+            var queue = new DispatcherBuffer<int>(System.Windows.Threading.Dispatcher.CurrentDispatcher, 65,
+                batch => { if (batch.Count > 32) throw new Exception("Oversize batch"); queueResults.AddRange(batch); },
+                error => throw error);
+            for (int i = 0; i < 10000; i++) queue.Post(i);
+            queue.Close(true);
+            queue.Post(-1);
+            queue.Close(true);
+            if (!queueResults.SequenceEqual(Enumerable.Range(0,65)) || queue.Skipped != 9935)
+                throw new Exception("Queue overflow or shutdown");
+            var stamp = DateTime.UtcNow;
+            db.RecordSiteVisits([new(mac,"","a.example",stamp), new(mac,"","a.example",stamp,"DNS","Blocked"),
+                new(mac,"","a.example",stamp), new(mac,"","b.example",stamp)]);
+            var records = db.GetSiteVisitReports();
+            if (records.Count != 2 || records.Single(x=>x.Domain=="a.example").Outcome != "Blocked")
+                throw new Exception("Batched visit priority");
+            db.ClearSiteVisits(mac);
+            Console.WriteLine("Bounded dispatcher, shutdown flush and batched history passed");
             db.UpsertDiscoveredDevice(mac,"192.168.1.5");
             db.UpsertDiscoveredDevice(mac,"192.168.1.6");
             db.UpsertDiscoveredDevice(mac,"192.168.1.6");

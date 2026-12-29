@@ -10,6 +10,41 @@ if (args is ["--native", var nativeRoot])
 }
 
 GroupChecks.Run();
+{
+    var visits = new VisitWindow();
+    Check(visits.Accept("A", 0) && !visits.Accept("a", 29999) && visits.Accept("a", 30000), "Visit expiry");
+    for (int i = 0; i < 100000; i++) Check(visits.Accept(i.ToString(), 30001), "Visit burst");
+    Check(!visits.Accept("99999", 30001) && visits.Accept("0", 30001), "Bounded domain window");
+    int accepted = 0;
+    Parallel.For(0, 256, _ => { if (visits.Accept("parallel", 31000)) Interlocked.Increment(ref accepted); });
+    Check(accepted == 1, "Concurrent visit deduplication");
+
+    var tick = new MonitorTick();
+    int calls = 0, errors = 0;
+    tick.Run(() => {
+        calls++;
+        tick.Run(() => calls++, _ => errors++);
+        throw new IOException("simulated timer failure");
+    }, _ => errors++);
+    tick.Run(() => calls++, _ => errors++);
+    Check(calls == 2 && errors == 1, "Timer overlap and recovery");
+
+    using var meter = new L2HotspotTrafficMonitor();
+    var kind = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+    var type = meter.GetType();
+    var capture = System.Reflection.DispatchProxy.Create<SharpPcap.ICaptureDevice, FakeCapture>();
+    type.GetField("_device", kind)!.SetValue(meter, capture);
+    type.GetField("_running", kind)!.SetValue(meter, 1);
+    void Stopped(object source) => type.GetMethod("CaptureStopped", kind)!.Invoke(meter,
+        [source, SharpPcap.CaptureStoppedEventStatus.ErrorWhileCapturing]);
+    Stopped(new object());
+    Check(meter.IsRunning, "Stale capture event");
+    Stopped(capture);
+    Check(!meter.IsRunning && meter.FailureMessage?.Contains("Npcap") == true, "Unexpected capture loss");
+    meter.Stop();
+    meter.Stop();
+    Console.WriteLine("100000 visits, bounded timer and simulated capture loss passed");
+}
 Check(NetworkHealth.Conflicts([("a","10.0.0.1"),("A","10.0.0.1"),("b","—")]).Length==0,"Duplicate observation");
 Check(NetworkHealth.Conflicts([("a","10.0.0.2"),("b","10.0.0.2")]).Single()=="10.0.0.2","IP conflict");
 Check(NetworkHealth.Statistics([10,null,14,10]) is { Jitter:4,Loss:25 },"Loss and jitter");
@@ -738,4 +773,9 @@ using (var monitor = new L2HotspotTrafficMonitor())
     sites.Configure([],new());
     Check(sites.Snapshot(4100).Count==0 && !sites.DenyAddress(bIp,"example.org"),"Pause removes site controls");
     Console.WriteLine("Scheduled rules, device scopes and site rate checks passed");
+}
+
+public class FakeCapture : System.Reflection.DispatchProxy
+{
+    protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) => null;
 }

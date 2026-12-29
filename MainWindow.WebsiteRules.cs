@@ -154,14 +154,16 @@ public partial class MainWindow : Window
         AppStatusText.Visibility = status.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
     }
 
-    private void AttachAppDns(L2HotspotTrafficMonitor monitor)
+    private readonly DispatcherBuffer<(L2HotspotTrafficMonitor Monitor, string Host, IPAddress[] Answers)> _answers;
+
+    private void AttachAppDns(L2HotspotTrafficMonitor monitor) =>
+        monitor.AppResolved += (host, answers) => _answers.Post((monitor, host, answers));
+
+    private void ApplyAnswers(List<(L2HotspotTrafficMonitor Monitor, string Host, IPAddress[] Answers)> batch)
     {
-        monitor.AppResolved += (host, answers) => Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (_exitCleanupCompleted || monitor != _trafficMonitor || !_engineSettings.WebsiteFiltersEnabled) return;
-            try { _acceptAppDns?.Invoke(host, answers); }
-            catch (Exception ex) { WebsiteBlockStatusText.Message = "Could not apply DNS response. " + ex.Message; }
-        }));
+        if (_exitCleanupCompleted || !_engineSettings.WebsiteFiltersEnabled) return;
+        foreach (var (monitor, host, answers) in batch)
+            if (monitor == _trafficMonitor) _acceptAppDns?.Invoke(host, answers);
     }
 
     private async Task<IPAddress[]?> ResolveWebsiteHostAsync(string host, CancellationToken token)

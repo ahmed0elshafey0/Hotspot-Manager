@@ -160,6 +160,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _visits = new(Dispatcher, 2048, SaveVisits, ex => ManagementStatusText.Message = "DNS history: " + ex.Message);
+        _answers = new(Dispatcher, 512, ApplyAnswers, ex => WebsiteBlockStatusText.Message = "DNS: " + ex.Message);
         DevicePickerBehavior.Attach(DevicePicker);
         DevicePicker.ItemsSource = CreateDeviceView(_allDevices, item =>
             ((DeviceRow)item).MatchesSearch(_deviceQuery));
@@ -607,6 +609,7 @@ public partial class MainWindow : Window
     {
         if (_exitCleanupCompleted) return;
         _exitCleanupCompleted = true;
+        _answers.Close(flush: false);
         SaveColumns();
         _websiteRefresh?.Cancel();
 
@@ -618,6 +621,7 @@ public partial class MainWindow : Window
             CollectTrafficSamples();
         }
         catch (Exception ex) { Trace.TraceError(ex.ToString()); }
+        _visits.Close(flush: true);
         try { FlushReportUsageBuffer(); }
         catch (Exception ex) { Trace.TraceError(ex.ToString()); }
         try { _trafficMonitor?.Dispose(); } catch { }
@@ -3368,7 +3372,36 @@ public partial class MainWindow : Window
 
     private void QuotaTimer_Tick(object? sender, EventArgs e)
     {
+        try { RefreshMeter(); }
+        catch (Exception ex)
+        {
+            Trace.TraceError(ex.ToString());
+            TrafficEngineStatusText.Message = T("Monitoring error: ", "خطأ في المراقبة: ") + ex.Message;
+            TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
+        }
+    }
+
+    private long _nextMeterStop;
+    private void RefreshMeter()
+    {
         if(_exiting) return;
+        // A silent capture loss would leave the route open with frozen quotas.
+        // Only stop a session owned by this window, never an external hotspot.
+        if (_trafficMonitor is { IsRunning: false, FailureMessage: { } error } &&
+            (_ethernetSharingActive || _managedHotspot != null) && _routeGate.CurrentCount > 0 &&
+            Environment.TickCount64 >= _nextMeterStop)
+        {
+            _nextMeterStop = Environment.TickCount64 + 30000;
+            _ = RunRouteChangeAsync(async () =>
+            {
+                var reason = T("Traffic monitoring stopped. ", "توقفت مراقبة الاستهلاك. ") + error;
+                if (_ethernetSharingActive) await StopEthernetSharingInternalAsync(reason, preserveRoute: true);
+                else if (_managedHotspot != null) await StopHotspotInternalAsync(reason, preserveRoute: true);
+                if (!_ethernetSharingActive && _managedHotspot == null)
+                    RoutingStatusText.Message = reason + T(" Restart sharing.", " أعد تشغيل المشاركة.");
+            });
+            return;
+        }
         _clockRefreshPending |= _clockChanges.Observe(DateTime.UtcNow,Environment.TickCount64);
         var reconcileClock=_clockRefreshPending && !_startingRoute && _routeGate.CurrentCount>0;
         if(reconcileClock)
@@ -3469,7 +3502,7 @@ public partial class MainWindow : Window
                 if (_managedHotspot != null && !_ethernetSharingActive)
                     WifiDhcpStatus.Text = T("Last DHCP message on Wi-Fi: ", "آخر رسالة DHCP على الواي فاي: ") +
                         (_trafficMonitor.LastDhcp ?? T("none observed", "لم تُرصد رسائل"));
-                TrafficEngineStatusText.ToolTip = $"Frames observed on hotspot adapter: {_trafficMonitor.PacketsSeen:N0}; frames matched to clients: {_trafficMonitor.ClientPacketsSeen:N0}; download: {FormatUsage(_trafficMonitor.DownloadBytes)}; upload: {FormatUsage(_trafficMonitor.UploadBytes)}; clients currently blocked by WFP: {_trafficMonitor.BlockedClientCount}.";
+                TrafficEngineStatusText.ToolTip = $"Skipped under load: {_visits.Skipped} visit records, {_answers.Skipped} DNS updates. Frames observed on hotspot adapter: {_trafficMonitor.PacketsSeen:N0}; frames matched to clients: {_trafficMonitor.ClientPacketsSeen:N0}; download: {FormatUsage(_trafficMonitor.DownloadBytes)}; upload: {FormatUsage(_trafficMonitor.UploadBytes)}; clients currently blocked by WFP: {_trafficMonitor.BlockedClientCount}.";
             }
             UpdateQuotaStatus(_quotaStopRequested
                 ? (_trafficMonitor?.EnforcementError is null ? "Total quota reached; WFP block requests applied. Verify clients have lost Internet access." : "Total quota reached; WFP filter error requires attention.")
@@ -3561,20 +3594,25 @@ public partial class MainWindow : Window
         UpdateManagementSummary();
     }
 
-    private void TrafficMonitor_SiteVisitDetected(object? sender, SiteVisitDetectedEventArgs e)
+    private readonly DispatcherBuffer<(object? Sender, SiteVisitDetectedEventArgs Visit)> _visits;
+
+    private void TrafficMonitor_SiteVisitDetected(object? sender, SiteVisitDetectedEventArgs e) =>
+        _visits.Post((sender, e));
+
+    private void SaveVisits(List<(object? Sender, SiteVisitDetectedEventArgs Visit)> batch)
     {
-        Dispatcher.BeginInvoke(new Action(() =>
+        if (!_databaseReady) return;
+        if (!_exitCleanupCompleted && _engineSettings.WebsiteFiltersEnabled)
         {
-            if (!_databaseReady) return;
-            try
+            foreach (var (sender, visit) in batch)
             {
-                if ((e.Method == "DNS" || e.Method.StartsWith("DNS · ", StringComparison.Ordinal)) && !_exitCleanupCompleted && ReferenceEquals(sender, _trafficMonitor) && _engineSettings.WebsiteFiltersEnabled)
-                    _observeWebsiteHost?.Invoke(e.Domain);
-                _database.RecordSiteVisit(e.MacAddress, e.Domain, e.TimestampUtc, e.Method, e.Outcome, e.IpAddress);
-                // The reports timer refreshes the grid in batches during DNS bursts.
+                if (!ReferenceEquals(sender, _trafficMonitor) ||
+                    !(visit.Method == "DNS" || visit.Method.StartsWith("DNS · ", StringComparison.Ordinal))) continue;
+                try { _observeWebsiteHost?.Invoke(visit.Domain); }
+                catch (Exception ex) { WebsiteBlockStatusText.Message = ex.Message; }
             }
-            catch (Exception ex) { ManagementStatusText.Message = "Could not record DNS domain: " + ex.Message; }
-        }));
+        }
+        _database.RecordSiteVisits(batch.Select(item => item.Visit));
     }
 
     private void FlushReportUsageBuffer()

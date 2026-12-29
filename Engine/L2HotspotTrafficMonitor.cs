@@ -27,7 +27,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private WfpMacBlockManager? _blocker;
     private int _interfaceIndex;
     private string _adapterName = "";
-    private string? _failureMessage;
+    private volatile string? _failureMessage;
     private string? _enforcementError;
     private long _sessionTotalBytes;
     private long _packetsSeen;
@@ -63,7 +63,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     }
 
     private Timer? _bandwidthTimer;
-    private readonly ConcurrentDictionary<string, long> _lastDomainReportedAtMs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly VisitWindow _visits = new();
+    private readonly MonitorTick _tick = new();
     private readonly object _websiteAddressesGate = new();
     private readonly TikTokHello _hello = new();
     private NativeClassifier? _classifier;
@@ -371,19 +372,21 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                     .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(a => a.Address))));
             _device = pcapDevice;
             _device.OnPacketArrival += Device_OnPacketArrival;
+            _device.OnCaptureStopped += CaptureStopped;
             _device.Open();
             _stopRequested = false;
-            _device.StartCapture();
-            _bandwidthTimer = new Timer(BandwidthTimerTick, null, 25, 25);
-            Volatile.Write(ref _running, 1);
             _failureMessage = null;
+            _device.StartCapture();
+            Volatile.Write(ref _running, 1);
+            if (_failureMessage is { } failure) throw new InvalidOperationException(failure);
+            _bandwidthTimer = new Timer(BandwidthTimerTick, null, 25, 25);
             _enforcementError = null;
             ApplyAllPolicies();
         }
         catch
         {
-            try { if (_device != null) { _device.OnPacketArrival -= Device_OnPacketArrival; _device.Dispose(); } } catch { }
-            _device = null;
+            _stopRequested = true;
+            CloseCapture();
             _bandwidthTimer?.Dispose();
             _bandwidthTimer = null;
             Volatile.Write(ref _running, 0);
@@ -857,7 +860,22 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         return skip && Volatile.Read(ref runtime.PolicyAttemptFailed) == 0;
     }
 
-    private void BandwidthTimerTick(object? state)
+    private void CaptureStopped(object sender, CaptureStoppedEventStatus status)
+    {
+        if (ReferenceEquals(sender, _device)) MeterFailed("Npcap: " + status);
+    }
+
+    private void MeterFailed(string reason)
+    {
+        if (_stopRequested) return;
+        _failureMessage = reason;
+        Volatile.Write(ref _running, 0);
+    }
+
+    private void BandwidthTimerTick(object? state) =>
+        _tick.Run(UpdateBandwidth, error => MeterFailed("Bandwidth monitor: " + error.Message));
+
+    private void UpdateBandwidth()
     {
         if (_stopRequested || !IsRunning) return;
         var tick = Environment.TickCount64;
@@ -997,20 +1015,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         return match.Success ? match.Value.ToUpperInvariant() : "";
     }
 
-    private bool ShouldReportDomain(string mac, string domain)
-    {
-        var key = mac + "|" + domain;
-        var now = Environment.TickCount64;
-        var previous = _lastDomainReportedAtMs.GetOrAdd(key, 0);
-        if (previous != 0 && now - previous < 30_000) return false;
-        _lastDomainReportedAtMs[key] = now;
-        if (_lastDomainReportedAtMs.Count > 5000)
-        {
-            foreach (var item in _lastDomainReportedAtMs)
-                if (now - item.Value > 300_000) _lastDomainReportedAtMs.TryRemove(item.Key, out _);
-        }
-        return true;
-    }
+    private bool ShouldReportDomain(string mac, string domain) =>
+        _visits.Accept(mac + "|" + domain, Environment.TickCount64);
 
     private static bool TryReadDnsQueryDomain(byte[] frame, int networkOffset, out string domain)
     {
@@ -1137,6 +1143,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public void Stop()
     {
         _stopRequested = true;
+        Volatile.Write(ref _running, 0);
         _localDns?.Dispose();
         _localDns = null;
         _classifier?.Dispose();
@@ -1144,16 +1151,19 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         _hello.Clear();
         try { _bandwidthTimer?.Dispose(); } catch { }
         _bandwidthTimer = null;
-        if (_device != null)
-        {
-            try { _device.StopCapture(); } catch { }
-            try { _device.OnPacketArrival -= Device_OnPacketArrival; } catch { }
-            try { _device.Dispose(); } catch { }
-        }
-        _device = null;
+        CloseCapture();
         try { _blocker?.Dispose(); } catch { }
         _blocker = null;
-        Volatile.Write(ref _running, 0);
+    }
+
+    private void CloseCapture()
+    {
+        var device = Interlocked.Exchange(ref _device, null);
+        if (device == null) return;
+        device.OnCaptureStopped -= CaptureStopped;
+        device.OnPacketArrival -= Device_OnPacketArrival;
+        try { device.StopCapture(); } catch { }
+        try { device.Dispose(); } catch { }
     }
 
     public void Dispose() => Stop();
@@ -1444,6 +1454,7 @@ internal sealed class WfpMacBlockManager : IDisposable
     {
         lock(_gate)
         {
+            if (!_started || _engine == IntPtr.Zero) return;
             if(!_rateIds.TryGetValue(mac,out var old))
             {
                 if(!upload && !download) return;
@@ -1639,6 +1650,7 @@ internal sealed class WfpMacBlockManager : IDisposable
                 try { Native.FwpmEngineClose0(_engine); } catch { }
             }
             _engine = IntPtr.Zero;
+            _rateIds.Clear();
             _filterIds.Clear();
             _websiteFilterIds.Clear();
             _siteIds.Clear();
