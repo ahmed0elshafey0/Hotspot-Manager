@@ -329,6 +329,8 @@ public partial class MainWindow
                 renew=g.Renewal(now).ToString("yyyy-MM-dd"), profile=_quotaState.Policies.Profiles.Find(p=>p.Id==g.ProfileId)?.Name
             }).ToArray(),
             clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
+                effective = _quotaState.Policies.For(d.MacAddress)!=null && _trafficEngine.GetDevice(d.MacAddress) is { } snap ?
+                    _quotaState.Policies.Resolve(snap) : (EffectiveAccess?)null,
                 deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),
                 online = d.IsOnline, access = d.InternetEnabled, spent = d.QuotaExceeded, monthly = d.MonthlyUsageText,
                 quota = d.QuotaText, d.QuotaPercent, down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText }).ToArray(),

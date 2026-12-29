@@ -11,16 +11,16 @@ namespace HotspotManager;
 public partial class MainWindow
 {
     private sealed record Profile(int Version, DeviceBackup Backup, EngineSettings Options,
-        Dictionary<string,bool> FullRules, decimal TotalGb);
+        Dictionary<string,bool> FullRules, decimal TotalGb, GroupPolicies? Groups=null);
 
     private Profile ExportProfile()
     {
         var copy = JsonSerializer.Deserialize<EngineSettings>(JsonSerializer.Serialize(_engineSettings))!;
         copy.ProtectedPassword = copy.WebCredential = copy.WebAddress = null;
-        copy.StartOnLogon = copy.ResumeSharing = false;
+        copy.StartOnLogon = copy.ResumeSharing = copy.RecoverIcsGateway = false;
         copy.RetentionDays = 0;
         return new(1,CreateDeviceBackup(),copy,
-            _database.GetWebsiteBlockRules().ToDictionary(r=>r.Domain,r=>r.IsEnabled),_quotaState.TotalQuotaGb);
+            _database.GetWebsiteBlockRules().ToDictionary(r=>r.Domain,r=>r.IsEnabled),_quotaState.TotalQuotaGb,_quotaState.Policies);
     }
 
     private void ExportProfile_Click(object sender, RoutedEventArgs e)
@@ -47,6 +47,8 @@ public partial class MainWindow
             if (new FileInfo(dialog.FileName).Length > 16777216) throw new InvalidDataException();
             var profile=JsonSerializer.Deserialize<Profile>(File.ReadAllText(dialog.FileName)) ?? throw new InvalidDataException();
             var next=profile.Options;
+            var devices=profile.Backup.Devices.Select(d=>d.Mac).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            profile.Groups?.Validate(m=>IsValidUnicastMac(m) && devices.Contains(m),DateTime.Today);
             if (profile.Version!=1 || profile.TotalGb is <0 or > 8000000 || profile.Backup.Version!=1 ||
                 next.InterfaceLanguage is not ("ar" or "en") || next.InterfaceTheme is not ("mint" or "blue" or "dark" or "redwood") ||
                 next.DeviceBlockGroups.Keys.Any(m=>!IsValidUnicastMac(m)) ||
@@ -58,8 +60,8 @@ public partial class MainWindow
                 new[]{next.PrimaryDns,next.SecondaryDns,next.GatewayAddress}.Any(a=>!string.IsNullOrEmpty(a)&&!IPAddress.TryParse(a,out _)))
                 throw new InvalidDataException("Invalid profile");
             if (profile.Backup.Devices.Length>0) ReadDeviceBackup(JsonSerializer.Serialize(profile.Backup));
-            if (ThemedMessageDialog.Show(T("Merge devices and full rules, replace schedules, quotas and preferences? Only import a trusted profile. Stop sharing first.",
-                "هل تريد دمج الأجهزة والحظر الكلي واستبدال الجداول والحصص والتفضيلات؟ أوقف المشاركة أولًا واختر ملفًا موثوقًا فقط."),
+            if (ThemedMessageDialog.Show(T("Merge devices and full rules, replace schedules, quotas, groups and preferences? Only import a trusted profile. Stop sharing first.",
+                "هل تريد دمج الأجهزة والحظر الكلي واستبدال الجداول والحصص والمجموعات والتفضيلات؟ أوقف المشاركة أولًا واختر ملفًا موثوقًا فقط."),
                 "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
             var old=_engineSettings;
             next.WebCredential=old.WebCredential;
@@ -68,13 +70,14 @@ public partial class MainWindow
             next.ProtectedPassword=old.ProtectedPassword;
             next.Ssid=old.Ssid;
             next.StartOnLogon=old.StartOnLogon;
+            next.RecoverIcsGateway=old.RecoverIcsGateway;
             next.RetentionDays=old.RetentionDays;
             next.ResumeSharing=false;
             _engineSettings=next;
             try
             {
                 WriteSettings();
-                RestoreDeviceBackup(profile.Backup,profile.FullRules,profile.TotalGb);
+                RestoreDeviceBackup(profile.Backup,profile.FullRules,profile.TotalGb,profile.Groups);
             }
             catch { _engineSettings=old; WriteSettings(); throw; }
             ThemeSelector.SelectedIndex=next.InterfaceTheme switch { "blue"=>1,"dark"=>2,"redwood"=>3,_=>0 };

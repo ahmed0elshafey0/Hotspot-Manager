@@ -44,6 +44,10 @@ internal static class GroupChecks
         Check(policies.For("b") is { Used:0, Carried:0 });
         policies.Accrue(now.AddMonths(4),[Sample("b",long.MaxValue),Sample("b",42)]);
         Check(policies.For("b")!.Used==long.MaxValue);
+        policies.Validate(m=>m is "a" or "b",now.AddMonths(4));
+        policies.Groups[0]=policies.Groups[0] with { Members=["a","A"] };
+        try { policies.Validate(_=>true,now.AddMonths(4));throw new Exception("Accepted duplicate membership"); }
+        catch (InvalidDataException) { }
         Console.WriteLine("Group allowance, moves, persistence, precedence and renewal passed");
     }
 }

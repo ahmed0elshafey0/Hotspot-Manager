@@ -20,7 +20,8 @@ public partial class MainWindow
         var draft=JsonSerializer.Deserialize<GroupPolicies>(JsonSerializer.Serialize(old))!;
         draft.Accrue(DateTime.Now,[]);
         edit(draft);
-        if (draft.Groups.SelectMany(g=>g.Members).Any(mac=>!_allDevices.Any(d=>d.MacAddress==mac)))
+        var known=_allDevices.Select(d=>d.MacAddress).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (draft.Groups.SelectMany(g=>g.Members).Any(mac=>!known.Contains(mac)))
             throw new InvalidOperationException(T("Device list changed. Reopen groups.","تغيرت الأجهزة. أعد فتح المجموعات."));
         _quotaState.Policies=draft;
         try { SaveQuotaState(true); }

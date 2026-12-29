@@ -461,6 +461,11 @@ function render(){
   node(top,'small',c.online?tr("Online",'متصل'):tr("Offline",'غير متصل'),c.online?'pill':'');
   node(info,'small',c.ip+' · '+c.mac).dir='ltr';
   if(memberGroup)node(info,'small',memberGroup.name+(memberGroup.spent?tr(' · Shared quota reached',' · نفدت الكوتة المشتركة'):''),memberGroup.spent?'blocked':'muted');
+  if(c.effective){
+   const why={individual:tr('Device quota reached','نفدت حصة الجهاز'),shared:tr('Shared quota reached','نفدت الحصة المشتركة'),
+    manual:tr('Device disabled','الجهاز معطّل'),allowed:tr('Device and group allow access','مسموح به للجهاز والمجموعة')};
+   node(info,'small',why[c.effective.reason]+' · ↓ '+(c.effective.down||'∞')+' ↑ '+(c.effective.up||'∞')+' Mbps');
+  }
   const rates=node(head,'div','');
   node(rates,'small',tr("Monthly usage",'استهلاك الشهر'));
   node(rates,'bdi',c.monthly);

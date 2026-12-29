@@ -1,4 +1,21 @@
-# RoutePilot 1.0.39
+# RoutePilot 1.0.40
+
+### التغييرات في 1.0.40
+
+- من الأجهزة افتح «الباقات والمجموعات» لإنشاء مجموعات واختيار أعضائها. لا ينضم أي جهاز تلقائيًا. يمكن تطبيق باقة سرعة على أكثر من مجموعة، ويظل الحد الأقل بين الجهاز والباقة هو الساري.
+- الحصة الشهرية المشتركة اختيارية. اختر يوم التجديد، وأضف رصيدًا للدورة الحالية أو رحّل المتبقي من الحصة الأساسية مرة واحدة. يتقاسم الأعضاء عدادًا واحدًا. الانتقال بين المجموعات لا ينقل استهلاكًا سابقًا.
+- تعرض لوحة الويب الاستهلاك والتجديد وحدود السرعة الفعلية. تتضمن النسخة الاحتياطية الكاملة المجموعات والباقات. لا تغيّر استعادة نسخة قديمة مجموعاتك الحالية.
+
+### Profiles and shared monthly allowances
+
+- Open Devices → Profiles & groups to create groups and assign members. Devices stay ungrouped until assigned. Reuse a speed profile across groups. The lower nonzero device or profile cap wins.
+- Optional monthly shared allowances support a renewal day, current-cycle top-ups and one cycle of base allowance rollover. Members share a packet counter. Moving devices never transfers previous charges.
+- The dashboard shows membership, consumption, renewal and effective caps. Full profile backups include groups and profiles. Importing an older backup preserves existing groups.
+
+A speed of zero is unrestricted in that direction. The profile editor saves reusable bandwidth limits. Save the group to assign the selected profile. All members retain their individual settings, manual blocks, quotas and website restrictions. This version supports monthly group cycles. Use the device controls for individual session, daily and weekly limits. Group usage is recorded from assignment, including when shared enforcement is off. Re-enabling the cap checks that same cycle's usage. Reset only if you want to forgive it. Values marked MB use 1,048,576 bytes. Day 31 falls on the last day of shorter months.
+
+The last observed crossing frame is charged in full and triggers policy refresh for the group. This is packet policing. WFP activation delay, packet capture loss and process interruption can affect the observed total. The web summary is read-only. Editing groups requires the desktop. Full profile import replaces groups only when the file includes them. Device-only exports do not include group membership.
+
 
 ### التغييرات في 1.0.39
 

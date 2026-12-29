@@ -80,6 +80,23 @@ public sealed class GroupPolicies
         if(i<0) Groups.Add(updated); else Groups[i]=updated;
     }
 
+    public void Validate(Func<string,bool> validMember,DateTime today)
+    {
+        if (Groups.Count>1000 || Profiles.Count>1000 || Profiles.Select(p=>p.Id).Distinct().Count()!=Profiles.Count ||
+            Groups.Select(g=>g.Id).Distinct().Count()!=Groups.Count) throw new InvalidDataException("Invalid group or profile IDs.");
+        var validated=new GroupPolicies();
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var profile in Profiles) validated.SaveProfile(profile);
+        foreach (var group in Groups)
+        {
+            if (group.Used<0 || group.Extra<0 || group.Carried<0 || group.Cycle>today.Date ||
+                group.Members.Any(m=>!validMember(m) || !seen.Add(m)))
+                throw new InvalidDataException("Invalid usage or duplicate member.");
+            validated.SaveGroup(group.Id,group.Name,group.Members,group.ProfileId,group.Shared,group.Allowance,
+                group.RenewalDay,group.CarryOver,today);
+        }
+    }
+
     public void RemoveMember(string? mac)
     {
         for (int i=0;i<Groups.Count;i++)

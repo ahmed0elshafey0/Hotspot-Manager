@@ -2103,8 +2103,21 @@ public partial class MainWindow : Window
     {
         if (AllDevicesGrid.SelectedItem is not DeviceRow device) return;
         var snapshot = _trafficEngine.GetDevice(device.MacAddress);
+        var groupInfo = "";
+        if (snapshot!=null && _quotaState.Policies.For(device.MacAddress) is { } group)
+        {
+            var access=_quotaState.Policies.Resolve(snapshot);
+            string Rate(double value) => value==0 ? "∞" : value.ToString("0.##");
+            var reason=access.Reason switch {
+                "shared"=>T("Shared allowance reached","نفدت الحصة المشتركة"),
+                "individual"=>T("Device allowance reached","نفدت حصة الجهاز"),
+                "manual"=>T("Device access disabled","دخول الجهاز معطل"),
+                _=>T("Allowed by device and group","مسموح به للجهاز والمجموعة")
+            };
+            groupInfo=$"{group.Name} · {reason} · ↓ {Rate(access.Down)} ↑ {Rate(access.Up)} Mbps • ";
+        }
         ManagementDetailsText.Message =
-            $"{device.DeviceType} • {device.StatusText} • MAC {device.MacAddress} • First seen: {device.FirstSeenText} • Last seen: {device.LastSeenText} • Connections: {device.ConnectionCount} • Download total: {device.DownloadTotalText} • Upload total: {device.UploadTotalText} • Quota cycle: {GetDeviceQuotaPeriod(device.MacAddress)} ({FormatUsage(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(device.MacAddress))} used) • Policy: {(snapshot?.QuotaExceeded == true ? "QUOTA EXCEEDED" : device.InternetEnabled ? "INTERNET ON" : "INTERNET OFF")}";
+            groupInfo + $"{device.DeviceType} • {device.StatusText} • MAC {device.MacAddress} • First seen: {device.FirstSeenText} • Last seen: {device.LastSeenText} • Connections: {device.ConnectionCount} • Download total: {device.DownloadTotalText} • Upload total: {device.UploadTotalText} • Quota cycle: {GetDeviceQuotaPeriod(device.MacAddress)} ({FormatUsage(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(device.MacAddress))} used) • Policy: {(snapshot?.QuotaExceeded == true ? "QUOTA EXCEEDED" : device.InternetEnabled ? "INTERNET ON" : "INTERNET OFF")}";
     }
 
     private string? _editingMac;

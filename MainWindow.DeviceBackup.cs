@@ -92,7 +92,7 @@ public partial class MainWindow
         catch (Exception ex) { ThemedMessageDialog.Show(ex.Message, "Import failed", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
-    internal void RestoreDeviceBackup(DeviceBackup backup, Dictionary<string,bool>? rules = null, decimal? totalGb = null)
+    internal void RestoreDeviceBackup(DeviceBackup backup, Dictionary<string,bool>? rules = null, decimal? totalGb = null, GroupPolicies? groups = null)
     {
         if (_exiting || _routeGate.CurrentCount == 0 || _ethernetSharingActive || _trafficMonitor?.IsRunning == true || IsWifiHotspotActive())
             throw new InvalidOperationException("Stop sharing before importing device settings.");
@@ -100,6 +100,7 @@ public partial class MainWindow
         var q = JsonSerializer.Deserialize<QuotaState>(JsonSerializer.Serialize(previous))!;
         var now = DateTime.Now;
         q.TotalQuotaGb = totalGb ?? q.TotalQuotaGb;
+        if (groups!=null) { q.Policies=groups; q.Policies.Accrue(now,[]); }
         q.TotalUsedBytes = previous.TotalUsedBytes;
         q.Calendar.Advance(now);
         var rows = new List<DeviceRow>();

@@ -7,7 +7,6 @@ using CheckBox = System.Windows.Controls.CheckBox;
 using Button = System.Windows.Controls.Button;
 using TextBox = System.Windows.Controls.TextBox;
 using ComboBox = System.Windows.Controls.ComboBox;
-using MessageBox = System.Windows.MessageBox;
 
 namespace HotspotManager;
 
@@ -20,6 +19,7 @@ public partial class GroupsWindow : Window
     private readonly Action<Action<GroupPolicies>> _write;
     private Guid _id;
     private bool _loading;
+    private DateTime _loadedCycle;
     private readonly System.Windows.Threading.DispatcherTimer _timer=new() { Interval=TimeSpan.FromSeconds(2) };
 
     internal GroupsWindow(Func<GroupPolicies> read,Func<IEnumerable<DeviceRow>> devices,Action<Action<GroupPolicies>> write)
@@ -74,6 +74,7 @@ public partial class GroupsWindow : Window
     private void LoadGroup(DeviceGroup? g)
     {
         _id=g?.Id??Guid.NewGuid();
+        _loadedCycle=g?.Cycle??default;
         GroupName.Text=g?.Name??"";
         Day.Text=(g?.RenewalDay??1).ToString();
         Quota.Text=((g?.Allowance??0)/(decimal)Mb).ToString();
@@ -115,7 +116,9 @@ public partial class GroupsWindow : Window
         try { _write(edit);return true; }
         catch(Exception error)
         {
-            ThemedMessageDialog.Show(L("Cannot save changes. ","تعذّر حفظ التغييرات. ")+error.Message,Title,MessageBoxButton.OK,MessageBoxImage.Warning);
+            var message=error is ArgumentException ? L("Use a unique name, a valid speed and a positive shared allowance. Renewal day must be 1–31.",
+                "اختر اسمًا فريدًا وسرعة صالحة وحصة مشتركة موجبة. يجب أن يكون يوم التجديد بين ١ و٣١.") : error.Message;
+            ThemedMessageDialog.Show(L("Cannot save changes. ","تعذّر حفظ التغييرات. ")+message,Title,MessageBoxButton.OK,MessageBoxImage.Warning);
             return false;
         }
     }
@@ -127,6 +130,8 @@ public partial class GroupsWindow : Window
             !Confirm("Move the selected devices into this group?","نقل الأجهزة المحددة لهذه المجموعة؟")) return;
         var profile=Profiles.SelectedItem as BandwidthProfile;
         if (Commit(p=>{
+            if (_loadedCycle!=default && p.Groups.Find(g=>g.Id==_id)?.Cycle!=_loadedCycle)
+                throw new InvalidOperationException(L("Cycle changed. Reopen the group.","بدأت دورة جديدة. أعد فتح المجموعة."));
             static long Bytes(string text)
             {
                 if (!decimal.TryParse(text,out var value) || value<0 || value>long.MaxValue/(decimal)Mb) throw new ArgumentException(L("Invalid allowance","كوتة غير صالحة"));

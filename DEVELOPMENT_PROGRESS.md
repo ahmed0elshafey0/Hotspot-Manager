@@ -1,3 +1,7 @@
+# Advanced development — 1.0.40 candidate
+
+Base 1.0.39 f739d25. M1 stable subset passed 52453521401. M2 groups and speed profiles, monthly shared allowances, renewal, carry, temporary additions, user interface and profile import on feature/advanced-groups. Next verify CI and 1.0.39 publication before considering an independent groups release. Not the full M2.
+
 # Advanced groups validation
 
 Based on 5aeee25. 52454058489 identified a dashboard variable collision. Renamed the binding, added browser group fixtures and reran local Chromium widths and login flows successfully. New shared packet counter prevents waiting for the two-second periodic UI sample before enforcing an exhausted allowance. Next gate is Windows CI for 1.0.40.
