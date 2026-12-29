@@ -417,9 +417,9 @@ function render(){
  if(s.language && desktop!==s.language){desktop=s.language;updateLanguage()}
  root.dataset.theme=s.theme||$('theme').value;
  overview(s);
- $('status').classList.toggle('live',s.active);
+ $('status').classList.toggle('live',s.observed??s.active);
  $('status').classList.toggle('starting',!!s.starting);
- $('status').textContent=s.starting?tr('Starting…','جارٍ التشغيل…'):s.active?tr('Routing active','التوجيه نشط'):tr('Routing off','التوجيه متوقف');$('route').textContent=s.route;$('month').textContent=s.monthly;
+ $('status').textContent=s.starting?tr('Starting…','جارٍ التشغيل…'):(s.observed??s.active)?tr('Routing active','التوجيه نشط'):tr('Routing off','التوجيه متوقف');$('route').textContent=s.route;$('month').textContent=s.monthly;
  $('count').textContent=s.clients.filter(c=>c.online).length+' / '+s.clients.length;
  toggle($('sharing'),s.active);if(!s.active)$('sharing').className='soft';$('sharing').textContent+=tr(" sharing",' المشاركة');
  $('sharing').onclick=()=>{
@@ -642,6 +642,8 @@ function overview(s){
  }
  node(panel,'bdi',[s.sourceState,s.targetState,...(s.dnsServers||[])].filter(Boolean).join(' · '));
  if(s.error)node(panel,'p',s.error,'blocked');
+ if(s.conflicts?.length)node(panel,'p',tr('Duplicate IP addresses · ','عناوين IP متكررة · ')+s.conflicts.join(', '),'blocked');
+ if(s.active&&s.observed===false&&!s.starting)node(panel,'p',tr('Sharing was requested but Windows has not confirmed it. Check the adapters.','تم طلب المشاركة ولم يؤكدها ويندوز. راجع المحوّلات.'),'blocked');
  button(panel,s.active?tr('Stop sharing','إيقاف المشاركة'):tr('Start sharing','بدء المشاركة'),()=>$('sharing').click(),s.active?'red':'');
  const bars=$('bars'),hours=(s.hourly||[]).slice(-24);
  $('axis').replaceChildren();

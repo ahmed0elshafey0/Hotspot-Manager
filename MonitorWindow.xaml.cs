@@ -29,6 +29,7 @@ public partial class MonitorWindow : Window
     private int _generation;
     private double? _dns;
     private bool? _gateway;
+    private int? _tcp;
     private string _safeReport="";
     private List<InterfaceInventory> _adapters=[];
     private (DateTime At,string Source,NetworkCondition Condition)? _outage;
@@ -126,8 +127,14 @@ public partial class MonitorWindow : Window
             if(now>=_nextInventory)
             {
                 _nextInventory=now+10000;
-                var data=await Task.Run(()=>(Interfaces:InterfaceInventory.Read(),Events:_history()));
+                var data=await Task.Run(()=>{
+                    int? tcp=null;
+                    try { tcp=IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections().Count(c=>c.State==TcpState.Established); }
+                    catch(NetworkInformationException) { }
+                    return (Interfaces:InterfaceInventory.Read(),Events:_history(),Tcp:tcp);
+                });
                 if(_stop.IsCancellationRequested)return;
+                _tcp=data.Tcp;
                 _adapters=data.Interfaces;
                 var id=(Interfaces.SelectedItem as InterfaceInventory)?.Id??_read().Source;
                 Interfaces.ItemsSource=_adapters;
@@ -176,7 +183,7 @@ public partial class MonitorWindow : Window
             var load=(cpu-_cpu).TotalMilliseconds/Math.Max(1,now-_lastTick)/Environment.ProcessorCount;
             _cpu=cpu;_lastTick=now;
             Status.Text=$"{L("Routing","التوجيه")} {Duration(_activeSince)}   ·   {L("Internet","الإنترنت")} {Duration(_onlineSince)}   ·   {s.Clients} {L("online","متصل")}";
-            Vitals.Text=$"RoutePilot CPU {Math.Clamp(load,0,1):P1}   ·   RAM {_process.WorkingSet64/1048576d:F1} MiB   ·   ↕ {s.Down+s.Up:F2} Mbps";
+            Vitals.Text=$"RoutePilot CPU {Math.Clamp(load,0,1):P1}   ·   RAM {_process.WorkingSet64/1048576d:F1} MiB   ·   ↕ {s.Down+s.Up:F2} Mbps   ·   {L("Host TCP","اتصالات الكمبيوتر")} {_tcp?.ToString()??"—"}";
             HealthHint.Text=hint+" "+L("Times measured while open.","تُحسب المدد أثناء فتح النافذة.");
             Duplicates.Text=s.Conflicts.Length==0?"":L("Duplicate IP addresses: ","عناوين متكررة: ")+string.Join(", ",s.Conflicts);
             DownLabel.Text=$"↓ {L("Download","التنزيل")}   {s.Down:F2} Mbps";
@@ -188,7 +195,7 @@ public partial class MonitorWindow : Window
                 Ranking.Children.Add(new TextBlock { Text=$"{device.Name}  ·  {device.Bytes/1048576d:N1} MiB" });
                 Ranking.Children.Add(new System.Windows.Controls.ProgressBar { Maximum=Math.Max(1,s.Top[0].Bytes), Value=device.Bytes, Height=5,Foreground=ThemeService.Brush("AccentBrush") });
             }
-            _safeReport=$"RoutePilot {DateTime.UtcNow:O}\n{condition}\n{Vitals.Text}\n{ProbeStats.Text}\nAdapters: {_adapters.Count}\nIP conflicts: {s.Conflicts.Length}\nClients: {s.Clients}";
+            _safeReport=$"RoutePilot {DateTime.UtcNow:O}\n{condition}\n{Vitals.Text}\nDNS response measured: {_dns.HasValue}\nAdapters: {_adapters.Count}\nIP conflicts: {s.Conflicts.Length}\nClients: {s.Clients}";
         }
         catch(Exception ex){ if(!_stop.IsCancellationRequested) HealthHint.Text=ex.Message; }
         finally { _busy=false; }

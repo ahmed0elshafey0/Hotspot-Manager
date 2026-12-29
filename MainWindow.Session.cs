@@ -15,6 +15,7 @@ public partial class MainWindow
     private bool _exiting;
     private NetworkOperatorTetheringManager? _managedHotspot;
 
+    private bool _routeObserved;
     private bool _startingRoute;
     private int _routeRevision;
     private bool _checkingIcs;
@@ -22,6 +23,7 @@ public partial class MainWindow
 
     private void ShowRouteState(bool starting, bool active)
     {
+        _routeObserved = active && !starting;
         RoutingIndicatorText.Message = starting ? "Starting…" : active ? "Routing active" : "Routing off";
         var fill = starting ? "ResetBrush" : active ? "RouteLive" : "NegativeBrush";
         RoutingIndicator.SetResourceReference(BackgroundProperty, fill);

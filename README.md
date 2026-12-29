@@ -1,4 +1,21 @@
-# RoutePilot 1.0.40
+# RoutePilot 1.0.41
+
+### التغييرات في 1.0.41
+
+- افتح «المراقبة» من صفحة التوجيه لعرض بيانات المحوّلات ومعدلات النقل واستهلاك المعالج والذاكرة والأجهزة الأكثر استخدامًا. تُحسب مدد الاتصال والانقطاعات أثناء فتح النافذة.
+- تظهر تنبيهات عند رصد عدة أجهزة بعنوان IPv4 واحد، وتسجَّل تغييرات عناوين الأجهزة في الأحداث. لا يجري التطبيق مسحًا نشطًا للأجهزة.
+- اختبارات ICMP وDNS اختيارية وتتوقف بإغلاق النافذة. لا يثبت غياب الرد انقطاع الإنترنت. يستبعد التقرير النصي عناوين الأجهزة وأسماءها وبيانات الدخول.
+
+### Network monitor
+
+- Open Monitor in Routing to see adapter details, throughput, process CPU and memory, and top monthly clients. Uptime and outage observation cover the open window.
+- Flag duplicate IPv4 observations and record client IP changes in Events. No active client scanning.
+- Optional ICMP and DNS checks stop when the monitor closes. Missing ICMP responses alone do not establish an outage. Text diagnostics omit names, addresses and credentials.
+
+The rolling traffic graphs use metered client samples, not aggregate adapter counters. CPU and RAM refer to RoutePilot. Established TCP connections refer to the host. Internet availability comes from Windows connectivity status, which may use another uplink. Address changes and duplicate warnings use observed clients only.
+
+Active probes are off each time the window opens. Enabling checks sends ICMP to 1.1.1.1 and, when known, the upstream gateway, and performs a system lookup for example.com every 30, 60 or 300 seconds. Loss uses the last 30 Internet probes. Jitter is the mean absolute difference between successive successful replies. DNS may be cached. Gateway replies can be filtered. No repair, DHCP server or WAN change is made.
+
 
 ### التغييرات في 1.0.40
 

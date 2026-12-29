@@ -1,3 +1,5 @@
+Monitor check 52455002171 passed core tests but WPF temporary build required x:Name on local Sparkline controls. Corrected. Next verify branch Windows workflow, older groups candidate and main release.
+
 # Advanced monitor branch
 
 Based on a090855. M2 interface inventory, IP change events, duplicate address alerts, monitor graphs and redacted diagnostics. Active probes default off and require an explicit click. No physical network tests. Verify Windows CI before integration.

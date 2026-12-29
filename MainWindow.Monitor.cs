@@ -36,7 +36,7 @@ public partial class MainWindow
         var clients=_allDevices.Where(d=>d.IsOnline).ToArray();
         var snapshots=live?_trafficEngine.Devices.ToArray():[];
         var source=FindAdapterById(_ethernetSharingActive?_icsSourceAdapterId:_selectedAdapter?.Id);
-        return new(_ethernetSharingActive || _managedHotspot!=null,live && meter?.FailureMessage==null && meter?.EnforcementError==null,
+        return new(_routeObserved,live && meter?.FailureMessage==null && meter?.EnforcementError==null,
             internet,source?.Id,_ethernetSharingActive?_icsTargetAdapterId:null,source?.Name??"—",
             snapshots.Sum(d=>d.DownloadKbps)/1000d,snapshots.Sum(d=>d.UploadKbps)/1000d,clients.Length,
             _allDevices.OrderByDescending(d=>d.MonthlyBytes).Take(8).Select(d=>(d.DeviceType,d.MonthlyBytes)).ToArray(),
