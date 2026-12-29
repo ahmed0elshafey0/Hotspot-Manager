@@ -32,6 +32,9 @@ internal static class WebChecks
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
             command => Task.FromResult<object>(new { count = ++actions }), () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick));
         await dash.StartAsync();
+        using var exported = new System.Security.Cryptography.X509Certificates.X509Certificate2(dash.ExportPublicCertificate());
+        if (exported.HasPrivateKey || !dash.Info.EndsWith(exported.GetCertHashString(HashAlgorithmName.SHA256)))
+            throw new Exception("Public certificate export must match the live fingerprint without a private key");
         if (dash.Url.AbsoluteUri != origin + "/" || !dash.Subnet.Contains(IPAddress.Loopback) ||
             dash.Subnet.Contains(IPAddress.Parse("192.168.1.201")))
             throw new Exception("Incorrect dashboard URL or firewall scope");

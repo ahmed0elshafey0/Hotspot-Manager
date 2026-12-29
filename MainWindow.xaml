@@ -9,7 +9,7 @@
     <Window.Resources>
         <SolidColorBrush x:Key="RouteLive" Color="#176648"/>
         <SolidColorBrush x:Key="RouteInk" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="RoutePulse" Color="#91F2BB"/>
+        <SolidColorBrush x:Key="RoutePendingInk" Color="#241809"/>
         <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
         <Style x:Key="ThemeChoice" TargetType="ListBoxItem">
             <Setter Property="Cursor" Value="Hand"/>
@@ -567,7 +567,7 @@
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Margin="{DynamicResource BrandMargin}">
-                    <Border Width="46" Height="46" CornerRadius="{DynamicResource Radius16}" Background="{DynamicResource IconSurfaceBrush}">
+                    <Border x:Name="BrandIcon" Width="42" Height="42" CornerRadius="{DynamicResource Radius16}" Background="{DynamicResource IconSurfaceBrush}">
                         <Viewbox Margin="6" AutomationProperties.Name="RoutePilot">
                             <Canvas Width="32" Height="32">
                                 <Path Stroke="{DynamicResource OnFillBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
@@ -578,8 +578,18 @@
                         </Viewbox>
                     </Border>
                     <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="RoutePilot" Foreground="{DynamicResource MenuInk}" FlowDirection="LeftToRight" FontWeight="SemiBold" FontSize="19"/>
-                        <TextBlock x:Name="TransferBadge" FontSize="12" Foreground="{DynamicResource MenuInk}" FlowDirection="LeftToRight"/>
+                        <TextBlock x:Name="BrandTitle" Text="RoutePilot" Foreground="{DynamicResource MenuInk}" FlowDirection="LeftToRight" FontWeight="SemiBold" FontSize="19"/>
+                        <TextBlock x:Name="TransferBadge" FontSize="12" Foreground="{DynamicResource MenuInk}" FlowDirection="LeftToRight">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                 </StackPanel>
                 <Viewbox Grid.Row="1" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="{DynamicResource WoodDetail}">
@@ -609,20 +619,17 @@
             <DockPanel Margin="0,0,0,14" LastChildFill="False">
                 <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding SelectedItem.Tag, ElementName=MainTabControl}" FontSize="21" Foreground="{DynamicResource BodyBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding SelectedItem.Content, ElementName=MainTabControl}" FontWeight="SemiBold" FontSize="25" VerticalAlignment="Center"/>
-                <Button x:Name="RoutingIndicator" Margin="16,0,0,0" Padding="12,6" VerticalAlignment="Center"
+                <Button x:Name="ExitButton" Height="38" DockPanel.Dock="Right" Content="{Binding [Exit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="Exit_Click" Margin="12,0,0,0" Padding="18,7"
+                        ToolTip="{Binding [StopSharingAndExitHotspotManager], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Background="{DynamicResource NegativeBrush}"
+                        Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}"/>
+                <Button x:Name="RoutingIndicator" DockPanel.Dock="Right" Height="38" Margin="12,0,0,0" Padding="12,6" VerticalAlignment="Center"
                         Style="{StaticResource ThemedButtonStyle}" Click="GoToRouting_Click"
                         Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}"
                         Foreground="{DynamicResource TextBrush}" ToolTip="{Binding [RoutingHint], Source={x:Static ui:UiLanguage.Current}}"
                         AutomationProperties.Name="{Binding Text, ElementName=RoutingIndicatorText}">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="RoutingDot" Width="11" Height="11" Margin="0,0,8,0"/>
-                        <ui:StatusLabel x:Name="RoutingIndicatorText" VerticalAlignment="Center" FontWeight="Bold" FontSize="14"/>
-                    </StackPanel>
+                    <ui:StatusLabel x:Name="RoutingIndicatorText" VerticalAlignment="Center" FontWeight="Bold" FontSize="14"/>
                 </Button>
-                <Button x:Name="ExitButton" DockPanel.Dock="Right" Content="{Binding [Exit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="Exit_Click" Margin="12,0,0,0" Padding="18,7"
-                        ToolTip="{Binding [StopSharingAndExitHotspotManager], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Background="{DynamicResource NegativeBrush}"
-                        Foreground="{DynamicResource OnRedBrush}" BorderBrush="{DynamicResource NegativeBrush}"/>
-                <Border DockPanel.Dock="Right" Background="{DynamicResource PanelBrush}" Padding="14,8" CornerRadius="{DynamicResource Radius16}" VerticalAlignment="Center">
+                <Border x:Name="MonthlyUsagePanel" Height="38" DockPanel.Dock="Right" Background="{DynamicResource PanelBrush}" Padding="14,8" CornerRadius="{DynamicResource Radius16}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE839;" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <ui:StatusLabel x:Name="LifetimeUsageFooter" Text="{Binding [MonthlyUsage], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center"/>
@@ -1411,7 +1418,7 @@
                             <Border Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}" Padding="22" Margin="0,14,0,0">
                                 <StackPanel>
                                     <TextBlock FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" Text="{Binding [StartupTitle], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                                    <ToggleButton x:Name="StartOnLogonToggle" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [StartOnLogon], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
+                                    <ToggleButton x:Name="StartOnLogonToggle" ToolTip="{Binding [LogonConsent], Source={x:Static ui:UiLanguage.Current}}" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [StartOnLogon], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
                                     <ToggleButton x:Name="StartInTrayToggle" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [StartInTray], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
                                     <ToggleButton x:Name="RestoreRoutingToggle" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [RestoreRouting], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
                                     <ToggleButton x:Name="CloseToTrayToggle" Style="{StaticResource SettingsToggleStyle}" Content="{Binding [CloseToTray], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="StartupSetting_Click"/>
@@ -1530,6 +1537,7 @@
                                     <TextBlock Text="{Binding [RPVerify], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                     <WrapPanel>
                                         <Button x:Name="WebCopy" IsEnabled="False" Content="{Binding [WebCopy], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="CopyWeb" Margin="0,4,8,0" Padding="14,8"/>
+                                        <Button x:Name="ExportCertificate" IsEnabled="False" Content="{Binding [ExportCertificate], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SavePublicCertificate" Margin="0,4,8,0" Padding="14,8"/>
                                         <Button x:Name="WebAllow" IsEnabled="False" Content="{Binding [WebAllow], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="AllowWeb" Margin="0,4,0,0" Padding="14,8"/>
                                     </WrapPanel>
                                 </StackPanel>

@@ -48,8 +48,9 @@ nav button:hover{background:var(--soft);color:var(--ink)}
 [data-theme=redwood] aside{background:linear-gradient(150deg,transparent 0 90%,#46655f 90%),linear-gradient(40deg,#a33e31 6%,#755646 6% 10%,transparent 10%),var(--rail)}
 main{margin-inline-start:220px;padding:24px clamp(16px,2.5vw,42px);max-width:1800px}
 header{margin-bottom:22px}
-#status{font-weight:600;font-size:14px;padding:5px 12px;background:var(--panel);border-inline-start:4px solid var(--danger)}
-#status.live{background:#176648;color:white;border-color:#91f2bb}
+#status{font-weight:600;font-size:14px;padding:5px 12px;background:#ae445a;color:white}
+#status.live{background:#176648}
+#status.starting{background:#fa932c;color:#241809}
 #hero{background:#2e4f4f;color:white;border:0}
 [data-theme=blue] #hero,[data-theme=dark] #hero{background:#234464}
 [data-theme=redwood] #hero{background:#312d2a}
@@ -125,6 +126,9 @@ th,td{text-align:center;vertical-align:middle}
 #bars+div small{direction:ltr}
 #app[aria-busy=true] main{opacity:.72;cursor:progress}
 @media print{aside,header,button,#weak,#alert,#toast,#history,#usage,#query>.row,#query>small,.tabs{display:none!important}main{margin:0}#results{overflow:visible;max-height:none}article{break-inside:avoid}}
+#ruleTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--panel);padding:4px}
+#ruleTabs button{padding:9px 4px;overflow-wrap:anywhere}
+#ruleTabs [aria-pressed=false]{background:transparent;color:var(--ink)}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="0 0 32 32"><path d="M6.3 23.6a13.5 13.5 0 1 1 19.4 0M10 20a8.4 8.4 0 1 1 12 0M16 15v13m-5 0h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3.5" fill="currentColor"/></symbol>
@@ -154,7 +158,7 @@ th,td{text-align:center;vertical-align:middle}
 </aside>
 <main>
 <header><div class="row"><h1 id="title">نظرة عامة</h1><span id="status"></span></div>
-<div class="row"><button id="reload" class="soft">تحديث</button><button id="exit" class="red">تسجيل الخروج</button></div></header>
+<div class="row"><button id="security" class="soft">تغيير كلمة المرور</button><button id="reload" class="soft">تحديث</button><button id="exit" class="red">تسجيل الخروج</button></div></header>
 <article hidden id="weak">كلمة المرور ضعيفة أو افتراضية. غيّرها من الإعدادات.</article>
 <section id="routing" class="stack" hidden><article class="stack" id="network"></article></section>
 <section id="settings" class="stack" hidden>
@@ -162,6 +166,7 @@ th,td{text-align:center;vertical-align:middle}
 <select id="theme" aria-label="Theme"><option value="redwood">RedWood</option><option value="blue">Blue</option><option value="mint">Mint</option><option value="dark">Dark</option></select></article>
 <form id="change" class="stack"><label>كلمة المرور الحالية<input id="old" type="password" autocomplete="current-password" required></label>
 <label>كلمة المرور الجديدة<input type="password" id="next" autocomplete="new-password" minlength="3" maxlength="128" required></label>
+<label>تأكيد كلمة المرور الجديدة<input type="password" id="confirmPass" autocomplete="new-password" minlength="3" maxlength="128" required></label>
 <button>تغيير كلمة المرور وإنهاء الجلسات</button></form>
 <article class="stack"><button id="listSessions">الجلسات النشطة</button><div id="sessions"></div></article></section>
 <section id="overview" class="stack">
@@ -190,8 +195,13 @@ th,td{text-align:center;vertical-align:middle}
 </section>
 <section id="sites" class="stack" hidden>
 <div class="row between"><h2>فلاتر المواقع</h2><button id="master"></button></div>
-<article id="filters" class="row"></article><form id="add" class="stack">
-<div class="row"><label>نوع القاعدة<select id="kind"><option value="global">الحظر الكلي</option><option value="schedule">جدولة الحظر</option><option value="device">حظر لأجهزة محددة</option></select></label>
+<article id="filters" class="row"></article>
+<div id="ruleTabs" role="group" aria-label="نوع القاعدة">
+<button data-kind="global" aria-pressed="true">الحظر الكلي</button>
+<button data-kind="schedule" aria-pressed="false">جدولة الحظر</button>
+<button data-kind="device" aria-pressed="false">حظر لأجهزة محددة</button>
+</div>
+<form id="add" class="stack"><div class="row">
 <label style="flex:1;min-width:170px">الموقع<input id="domain" placeholder="example.com" required></label></div>
 <div id="scope" class="stack" hidden><p id="chooseHint"></p><input type="search" id="deviceSearch" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث عن جهاز"><div class="row" id="choices"></div></div>
 <div id="hours" class="stack" hidden><label class="row"><input type="checkbox" id="allDays" checked>كل الأيام</label><div class="row" id="days"></div><div class="row"><label>من<input type="time" id="start" value="08:00"></label><label>إلى<input type="time" id="end" value="16:00"></label>بتوقيت الكمبيوتر</div></div>
@@ -209,6 +219,8 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "تغيير كلمة المرور": "Change password",
+ "تأكيد كلمة المرور الجديدة": "Confirm new password",
  "النطاقات الأكثر طلبًا":"Top requested domains","أكثر النطاقات حظرًا":"Top blocked domains",
  "بحث في السجلات":"Search records",
  "RoutePilot · إدارة الشبكة": "RoutePilot · Network management",
@@ -308,12 +320,13 @@ $('deviceSearch').oninput=filterChoices;
 function loginView(on){
  (on?$('langSlot'):$('login')).append(language);
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
-$('login').hidden=on;$('app').hidden=!on;if(!on){drafts.clear();$('add').reset();finishEdit();$('query').reset();
+$('login').hidden=on;$('app').hidden=!on;if(!on){drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
  $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];token='';state=null;$('pass').value=''}}
 async function post(path,data){
  const response=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)});
  if(response.status===401){loginView(false);throw Error(tr("Incorrect credentials or expired session.",'بيانات الدخول غير صحيحة أو انتهت الجلسة.'))}
  if(response.status===429)throw Error(tr("Wait a minute before retrying.",'انتظر دقيقة قبل إعادة المحاولة.'));
+ if(path==='password'&&response.status===400)throw Error(tr('Check your current and new passwords.','راجع كلمة المرور الحالية والجديدة.'));
  if(!response.ok)throw Error(tr("Request failed. Check the values and desktop status.",'لم يكتمل الطلب. راجع القيم وحالة البرنامج على الكمبيوتر.'));
  return response.status===204?null:response.json()
 }
@@ -404,7 +417,8 @@ function render(){
  root.dataset.theme=s.theme||$('theme').value;
  overview(s);
  $('status').classList.toggle('live',s.active);
- $('status').textContent=s.active?tr('Routing active','التوجيه نشط'):tr('Routing off','التوجيه متوقف');$('route').textContent=s.route;$('month').textContent=s.monthly;
+ $('status').classList.toggle('starting',!!s.starting);
+ $('status').textContent=s.starting?tr('Starting…','جارٍ التشغيل…'):s.active?tr('Routing active','التوجيه نشط'):tr('Routing off','التوجيه متوقف');$('route').textContent=s.route;$('month').textContent=s.monthly;
  $('count').textContent=s.clients.filter(c=>c.online).length+' / '+s.clients.length;
  toggle($('sharing'),s.active);if(!s.active)$('sharing').className='soft';$('sharing').textContent+=tr(" sharing",' المشاركة');
  $('sharing').onclick=()=>{
@@ -473,6 +487,7 @@ function render(){
  filterChoices();
  const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
  for(const r of [...s.global,...s.policies]){
+  if(ruleKind(r)!==activeKind)continue;
   const card=node($('rules'),'article','','row between'),info=node(card,'div','');
   card.dataset.search=r.domain.toLowerCase();
   node(info,'small',!r.clients?tr("Full blocking",'الحظر الكلي'):r.days?tr("Scheduled blocking",'جدولة الحظر'):tr("Device blocks",'حظر الأجهزة')).style.display='block';
@@ -505,22 +520,31 @@ function render(){
  }
  if(!s.visits.length)node($('history'),'p',tr("No requests recorded.",'لا توجد طلبات مسجلة.'))
 }
-$('kind').onchange=()=>{
- const k=$('kind').value;
+let activeKind='global';
+const ruleKind=r=>!r.clients?'global':r.days?'schedule':'device';
+for(const tab of $('ruleTabs').children)tab.onclick=()=>{
+ if(tab.dataset.kind===activeKind)return;
+ const draft=editing?'':$('domain').value;
+ $('add').reset();finishEdit();$('domain').value=draft;
+ $('ruleSearch').value='';
+ activeKind=tab.dataset.kind;updateKind();render();
+};
+function updateKind(){
+ const k=activeKind;
+ for(const tab of $('ruleTabs').children)tab.setAttribute('aria-pressed',String(tab.dataset.kind===k));
  $('chooseHint').textContent=k==='device'?tr("Select at least one device.",'اختر جهازًا واحدًا على الأقل.'):tr("Leave empty to schedule for all devices.",'اترك الاختيار فارغًا لتطبيق الجدول على جميع الأجهزة.');
  $('scope').hidden=k==='global';$('hours').hidden=k!=='schedule'
 };
 let editing=null;
 function finishEdit(){
- editing=null;$('domain').value='';$('kind').disabled=false;$('cancelEdit').hidden=true;
+ editing=null;$('domain').value='';$('cancelEdit').hidden=true;
  $('saveRule').textContent=tr('Add rule','إضافة قاعدة');
 }
 $('cancelEdit').onclick=finishEdit;
 function editRule(r){
  editing=r;
  $('domain').value=r.domain;
- $('kind').value=!r.clients?'global':r.days?'schedule':'device';
- $('kind').disabled=true;$('kind').onchange();
+
  for(const c of $('choices').querySelectorAll('input'))c.checked=!!r.clients?.includes(c.value);
  if(r.days){
   dayBoxes.forEach(d=>d.checked=!!(r.days&Number(d.value)));$('days').onchange();
@@ -529,7 +553,7 @@ function editRule(r){
  $('cancelEdit').hidden=false;$('saveRule').textContent=tr('Save changes','حفظ التعديلات');$('domain').focus();
 }
 $('add').onsubmit=e=>{
- e.preventDefault();const kind=$('kind').value,domain=$('domain').value;
+ e.preventDefault();const kind=activeKind,domain=$('domain').value;
  const selected=id=>Array.from($(id).querySelectorAll('input:checked'),x=>x.value);
  const clients=selected('choices'),minutes=id=>$(id).valueAsNumber/60000;
  if(kind==='global')return send({action:editing?'editFull':'global',id:editing?.id||0,domain});
@@ -547,7 +571,7 @@ function updateLanguage(){
  localize();
  dayNames=daysForLanguage();
  document.querySelectorAll('#days bdi').forEach((n,i)=>n.textContent=dayNames[i]);
- $('kind').onchange();
+ updateKind();
  $('title').textContent=document.querySelector('nav [aria-current=page]').textContent;
  if(rows.length)showRecords(pageIndex);
  $('saveRule').textContent=editing?tr('Save changes','حفظ التعديلات'):tr('Add rule','إضافة قاعدة');
@@ -642,9 +666,18 @@ $('listSessions').onclick=async()=>{
   }
  }catch(e){failure(e)}
 };
+$('security').onclick=()=>{navigate('settings');$('old').focus()};
 $('change').onsubmit=async e=>{
  e.preventDefault();
- try{await post('password',{current:$('old').value,next:$('next').value});location.reload()}catch(err){failure(err)}
+ if($('next').value!==$('confirmPass').value){
+  $('alert').textContent=tr('The new passwords do not match.','كلمتا المرور الجديدتان غير متطابقتين.');
+  $('confirmPass').focus();return;
+ }
+ try{
+  await post('password',{current:$('old').value,next:$('next').value});
+  loginView(false);
+  $('alert').textContent=tr('Password changed. Sign in again.','تم تغيير كلمة المرور. سجّل الدخول مجددًا.');
+ }catch(err){failure(err)}
 };
 function localDate(days){
  const d=new Date();d.setDate(d.getDate()-days);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)

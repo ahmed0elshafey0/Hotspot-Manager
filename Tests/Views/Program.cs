@@ -139,6 +139,9 @@ internal static class ViewChecks
             return;
         }
         CheckSingleInstance();
+        var portable=StartupTask.Resolve(Environment.ProcessPath!);
+        if (portable.RunLevel!=0 || !portable.Arguments.Contains("-Verb RunAs"))
+            throw new Exception("Custom path must request UAC");
         StorageChecks.Run();
         Task.Run(WebChecks.Run).GetAwaiter().GetResult();
         var app = new App();
@@ -221,8 +224,8 @@ internal static class ViewChecks
         foreach (var (starting, running, label) in new[] { (true, false, "Starting…"), (false, true, "Routing active"), (false, false, "Routing off") })
         {
             CallRoute("ShowRouteState", starting, running);
-            if (running && ((SolidColorBrush)badge.Background).Color.ToString() != "#FF176648")
-                throw new InvalidOperationException("Active route needs a green badge");
+            if (((SolidColorBrush)badge.Background).Color.ToString() != (starting ? "#FFFA932C" : running ? "#FF176648" : "#FFAE445A"))
+                throw new InvalidOperationException("Unexpected routing indicator color");
             if (stateLabel.Text != label) throw new InvalidOperationException("Routing state: " + stateLabel.Text);
         }
         badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -477,6 +480,17 @@ internal static class ViewChecks
                     nav.SelectedIndex = i;
                     window.UpdateLayout();
                     var view = (Grid)window.FindName(pages[i] + "ContentGrid");
+                    var brandTitle = (TextBlock)window.FindName("BrandTitle");
+                    var icon = (Border)window.FindName("BrandIcon");
+                    if (string.IsNullOrEmpty(((TextBlock)window.FindName("TransferBadge")).Text) &&
+                        Math.Abs(brandTitle.TranslatePoint(new Point(0,brandTitle.ActualHeight/2),icon).Y-icon.ActualHeight/2)>1)
+                        throw new InvalidOperationException("Brand title is not centered");
+                    var exitButton = (Button)window.FindName("ExitButton");
+                    var usagePanel = (Border)window.FindName("MonthlyUsagePanel");
+                    double Center(FrameworkElement element) => element.TranslatePoint(new Point(element.ActualWidth/2,0),window).X;
+                    if (window.FindName("RoutingDot") != null || badge.ActualHeight!=exitButton.ActualHeight ||
+                        badge.ActualHeight!=usagePanel.ActualHeight || (Center(exitButton)-Center(badge))*(Center(usagePanel)-Center(badge))>=0)
+                        throw new InvalidOperationException("Header order or size");
                     if (!badge.IsVisible || badge.ActualWidth < 40) throw new InvalidOperationException("Missing routing indicator");
                     if (!view.IsVisible || view.ActualWidth < 600 || view.ActualHeight < 350)
                         throw new InvalidOperationException(pages[i] + " has no usable layout");

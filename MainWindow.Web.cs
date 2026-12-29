@@ -13,6 +13,17 @@ public partial class MainWindow
     private long _retryWeb;
     private bool _allowLan;
 
+    private void SavePublicCertificate(object sender, RoutedEventArgs e)
+    {
+        if (_webBusy || _web is not { } dashboard) return;
+        var dialog=new Microsoft.Win32.SaveFileDialog {
+            Filter="X.509 (*.cer)|*.cer", DefaultExt=".cer", FileName=$"RoutePilot-{dashboard.Url.Host}.cer"
+        };
+        if (dialog.ShowDialog(this)!=true || _web!=dashboard) return;
+        try { System.IO.File.WriteAllBytes(dialog.FileName,dashboard.ExportPublicCertificate()); }
+        catch (Exception ex) { ThemedMessageDialog.Show(ex.Message,"RoutePilot",MessageBoxButton.OK,MessageBoxImage.Warning); }
+    }
+
     private void CopyWeb(object sender, RoutedEventArgs e)
     {
         if (_webBusy || _web == null) return;
@@ -112,7 +123,7 @@ public partial class MainWindow
     private async Task StartWebAsync()
     {
         _webBusy = true;
-        WebCopy.IsEnabled = WebAllow.IsEnabled = false;
+        ExportCertificate.IsEnabled = WebCopy.IsEnabled = WebAllow.IsEnabled = false;
         try
         {
             var previous = _web;
@@ -138,8 +149,8 @@ public partial class MainWindow
                 }).Task);
             _web = candidate;
             await candidate.StartAsync();
-            WebStatus.Text = candidate.Info + T("\nLocal HTTPS check passed. Connect from ", "\nنجح اختبار HTTPS المحلي. اتصل من شبكة ") + candidate.Subnet;
-            WebCopy.IsEnabled = WebAllow.IsEnabled = true;
+            WebStatus.Text = candidate.Info + "\n" + UiLanguage.Current[candidate.UsesTrustedCertificate ? "TrustedCertificate" : "LocalCertificate"] + T("\nLocal HTTPS check passed. Connect from ", "\nنجح اختبار HTTPS المحلي. اتصل من شبكة ") + candidate.Subnet;
+            ExportCertificate.IsEnabled = WebCopy.IsEnabled = WebAllow.IsEnabled = true;
         }
         catch (Exception ex)
         {
@@ -310,7 +321,7 @@ public partial class MainWindow
             speed = FormatSpeed(_trafficEngine.Devices.Sum(d=>d.DownloadKbps), _trafficEngine.Devices.Sum(d=>d.UploadKbps)),
             events = data.Events,
             hourly = data.Hourly,
-            status = RoutingIndicatorText.Text, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
+            status = RoutingIndicatorText.Text, starting = _startingRoute, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
             clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
                 deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),

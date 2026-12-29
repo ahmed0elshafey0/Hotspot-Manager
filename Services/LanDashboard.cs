@@ -51,6 +51,51 @@ internal sealed class LanDashboard : IAsyncDisposable
     private static byte[] Hash(string password, byte[] salt) =>
         Rfc2898DeriveBytes.Pbkdf2(password,salt,600000,HashAlgorithmName.SHA256,32);
 
+    public bool UsesTrustedCertificate { get; }
+    public byte[] ExportPublicCertificate() => _certificate.Export(X509ContentType.Cert);
+
+    internal static bool MatchesServer(X509Certificate2 candidate, IPAddress ip)
+    {
+        return candidate.HasPrivateKey && candidate.NotBefore <= DateTime.Now &&
+            candidate.NotAfter > DateTime.Now.AddDays(1) &&
+            candidate.Extensions.OfType<X509BasicConstraintsExtension>().All(b=>!b.CertificateAuthority) &&
+            candidate.Extensions.OfType<X509EnhancedKeyUsageExtension>().Any(e=>
+                e.EnhancedKeyUsages.Cast<Oid>().Any(oid=>oid.Value=="1.3.6.1.5.5.7.3.1")) &&
+            candidate.Extensions.OfType<X509SubjectAlternativeNameExtension>().Any(san=>
+                san.EnumerateIPAddresses().Contains(ip));
+    }
+
+    private static X509Certificate2? TrustedCertificate(IPAddress ip)
+    {
+        // Only use an exact IP SAN and a valid server-authentication chain.
+        if (!OperatingSystem.IsWindows() || IPAddress.IsLoopback(ip)) return null;
+        using var store = new X509Store(StoreName.My,StoreLocation.CurrentUser);
+        try
+        {
+            store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+            var candidates=store.Certificates;
+            try
+            {
+                foreach (var cert in candidates.Cast<X509Certificate2>().OrderByDescending(c=>c.NotAfter))
+                {
+                    try
+                    {
+                        if (!MatchesServer(cert,ip)) continue;
+                        using var chain=new X509Chain();
+                        chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+                        chain.ChainPolicy.RevocationMode=X509RevocationMode.Offline;
+                        chain.ChainPolicy.DisableCertificateDownloads=true;
+                        if (chain.Build(cert)) return new X509Certificate2(cert);
+                    }
+                    catch (CryptographicException) { /* Skip invalid certificates in the personal store. */ }
+                }
+            }
+            finally { foreach (var cert in candidates) cert.Dispose(); }
+        }
+        catch (CryptographicException) { /* No personal store available. */ }
+        return null;
+    }
+
     private static X509Certificate2 Certificate(IPAddress ip)
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HotspotManager");
@@ -93,7 +138,9 @@ internal sealed class LanDashboard : IAsyncDisposable
         Subnet = new System.Net.IPNetwork(new IPAddress(network),lan.PrefixLength);
         Url = new Uri($"https://{ip}:{port}");
         var origin = Url.GetLeftPart(UriPartial.Authority);
-        _certificate = Certificate(ip);
+        var trusted = TrustedCertificate(ip);
+        UsesTrustedCertificate = trusted != null;
+        _certificate = trusted ?? Certificate(ip);
         Info = $"{origin}    ·    admin\nSHA-256   {_certificate.GetCertHashString(HashAlgorithmName.SHA256)}";
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
         builder.Configuration.Sources.Clear();

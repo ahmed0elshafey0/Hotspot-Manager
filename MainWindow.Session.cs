@@ -23,12 +23,10 @@ public partial class MainWindow
     private void ShowRouteState(bool starting, bool active)
     {
         RoutingIndicatorText.Message = starting ? "Starting…" : active ? "Routing active" : "Routing off";
-        var live = active && !starting;
-        RoutingIndicator.SetResourceReference(BackgroundProperty, live ? "RouteLive" : "PanelBrush");
-        RoutingIndicator.SetResourceReference(BorderBrushProperty, live ? "RouteLive" : starting ? "ResetBrush" : "EdgeBrush");
-        RoutingIndicator.SetResourceReference(ForegroundProperty, live ? "RouteInk" : "TextBrush");
-        RoutingDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
-            live ? "RoutePulse" : starting ? "ResetBrush" : "DangerBrush");
+        var fill = starting ? "ResetBrush" : active ? "RouteLive" : "NegativeBrush";
+        RoutingIndicator.SetResourceReference(BackgroundProperty, fill);
+        RoutingIndicator.SetResourceReference(BorderBrushProperty, fill);
+        RoutingIndicator.SetResourceReference(ForegroundProperty, starting ? "RoutePendingInk" : "RouteInk");
     }
 
     private async Task ShowRouteStartingAsync()

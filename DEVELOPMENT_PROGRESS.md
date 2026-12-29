@@ -1,3 +1,7 @@
+# RoutePilot 1.0.38
+
+Base 750a85b, feature/routepilot-1038. Updated desktop branding and routing header, logon path handling, dashboard TLS, credential form and rule tabs. Chromium fixtures passed at six widths. Next gate is Windows CI including layout, HTTPS and upgrade tests. No physical network changes. Verify latest release and checksum after successful publication.
+
 # RoutePilot 1.0.37 — release verification
 
 Base v1.0.36, main f420ce4b329f0b7024c05e8c1bde73380b2c6ccf. Work on feature/routepilot-1037.

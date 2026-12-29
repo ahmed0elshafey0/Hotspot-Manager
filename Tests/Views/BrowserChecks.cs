@@ -33,7 +33,8 @@ internal static class BrowserChecks
                       monthly:'500 MB',master:true,global:[{domain:'example.org',enabled:true,id:1}],
                       clients:[{name:'هاتف 1',ip:'192.168.1.161',mac:'02:00:00:00:00:01',online:true,
                       quotaPercent:82,monthly:'8 GB',quota:'10 GB',speed:'12 Mbps',down:1,up:1}],
-                      policies:[],visits:[],usage:[]};
+                      policies:[{domain:'timed.test',clients:[],days:127,start:480,end:960,enabled:true},
+                        {domain:'device.test',clients:['02:01:02:03:04:05'],days:0,enabled:true}],visits:[],usage:[]};
                     render();
                     if (!$('online').querySelector('.high') || !$('devices').querySelector('.high'))
                       throw Error('Missing progress bars');
@@ -41,7 +42,12 @@ internal static class BrowserChecks
                       tab.click();
                       if (tab.dataset.panel==='clients') document.querySelector('details').open=true;
                       if (tab.dataset.panel==='sites') {
-                        $('kind').value='schedule';$('kind').onchange();
+                        for(const [kind,domain] of [['device','device.test'],['global','example.org'],['schedule','timed.test']]){
+                          document.querySelector('[data-kind='+kind+']').click();
+                          if($('rules').children.length!==1||$('rules').firstChild.dataset.search!==domain||
+                             $('hours').hidden!==(kind!=='schedule')||$('scope').hidden!==(kind==='global'))
+                            throw Error('Wrong rule tab '+kind);
+                        }
                         $('allDays').click();$('allDays').click();
                         if (!dayBoxes.every(d=>d.checked)) throw Error('Day selection');
                       }
