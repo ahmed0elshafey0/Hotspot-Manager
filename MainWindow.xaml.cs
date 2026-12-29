@@ -2400,7 +2400,7 @@ public partial class MainWindow : Window
             if (_trafficMonitor?.IsRunning == true)
                 _trafficMonitor.SetDevicePolicy(device.MacAddress, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
 
-            _database.DeleteDevice(device.MacAddress);
+            _trafficEngine.RemoveDevice(device.MacAddress, () => _database.DeleteDevice(device.MacAddress));
             _quotaState.DeviceQuotas.Remove(device.MacAddress);
             _quotaState.DeviceQuotaUnits.Remove(device.MacAddress);
             _quotaState.DeviceQuotaPeriods.Remove(device.MacAddress);
@@ -2413,7 +2413,6 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaPeriodKeys.Remove(device.MacAddress);
             _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
             SaveQuotaState();
-            _trafficEngine.RemoveDevice(device.MacAddress);
             SyncMonitorClientsAndPolicies();
 
             for (var i = _devices.Count - 1; i >= 0; i--)
@@ -2431,6 +2430,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            SyncMonitorClientsAndPolicies();
             ManagementStatusText.Message = "Could not delete device: " + ex.Message;
             ThemedMessageDialog.Show("The device record could not be fully deleted.\n\n" + ex.Message,
                 "Delete failed", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -2460,7 +2460,7 @@ public partial class MainWindow : Window
                     _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
             }
 
-            _database.DeleteAllDevices();
+            _trafficEngine.ClearDevices(_database.DeleteAllDevices);
             _quotaState.DeviceQuotas.Clear();
             _quotaState.DeviceQuotaUnits.Clear();
             _quotaState.DeviceQuotaPeriods.Clear();
@@ -2472,7 +2472,6 @@ public partial class MainWindow : Window
             ReconcileGroups(_quotaState.Policies);
             _quotaState.DeviceQuotaWarningsShown.Clear();
             SaveQuotaState();
-            _trafficEngine.ClearDevices();
             SyncMonitorClientsAndPolicies();
 
             _allDevices.Clear();
@@ -2488,6 +2487,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            SyncMonitorClientsAndPolicies();
             ManagementStatusText.Message = "Could not clear device records: " + ex.Message;
             ThemedMessageDialog.Show("Device records could not be fully cleared.\n\n" + ex.Message,
                 "Clear all failed", MessageBoxButton.OK, MessageBoxImage.Error);

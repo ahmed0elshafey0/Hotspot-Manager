@@ -188,3 +188,7 @@ Removed factory credential prefill. Old factory credentials require a local rese
 ## 1.0.57 candidate
 
 Browser and desktop now use the same review predicate and overview quota calculation. The device list refreshes access buttons and review matches without resetting pending edits. Added a partial access-event index. Build and script syntax checks passed. The first Windows run passed the dashboard authentication and dispatch checks. Cross-surface regression checks are pending.
+
+## Access persistence
+
+Tests/Program.cs covers blocked writes and transaction rollback for device removal. Portable traffic tests passed. The first cross-surface Windows runner passed the new browser review, quota and draft checks. See WEB_FEATURE_PARITY.md for the working inventory.

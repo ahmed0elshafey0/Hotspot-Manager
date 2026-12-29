@@ -298,34 +298,51 @@ public sealed class TrafficEngine
         _devices.TryGetValue(deviceKey, out var device) ? device : null;
 
     /// <summary>Removes one device's saved metering/policy state while preserving global usage totals.</summary>
-    public bool RemoveDevice(string deviceKey)
+    public bool RemoveDevice(string deviceKey) => RemoveDevice(deviceKey, null);
+
+    internal bool RemoveDevice(string deviceKey, Action? deleteRecord)
     {
         if (string.IsNullOrWhiteSpace(deviceKey)) return false;
         lock (_gate)
         {
-            if (!_devices.TryRemove(deviceKey, out var removed)) return false;
-            try { SaveAccess(); }
-            catch { _devices[deviceKey] = removed; throw; }
-            SavePersistentState();
-            return true;
+            var removed = _devices.TryRemove(deviceKey, out var snapshot);
+            if (!removed && deleteRecord == null) return false;
+            CommitRemoval(snapshot == null ? [] : [snapshot], deleteRecord);
+            return removed;
         }
     }
 
     /// <summary>Clears all device snapshots while preserving global lifetime usage and global quota settings.</summary>
-    public void ClearDevices()
+    public void ClearDevices() => ClearDevices(null);
+
+    internal void ClearDevices(Action? deleteRecords)
     {
         lock (_gate)
         {
-            var original = _devices.ToArray();
+            var original = _devices.Values.ToArray();
             _devices.Clear();
-            try { SaveAccess(); }
-            catch
-            {
-                foreach (var pair in original) _devices[pair.Key] = pair.Value;
-                throw;
-            }
-            SavePersistentState();
+            CommitRemoval(original, deleteRecords);
         }
+    }
+
+    // Never discard history while an old approval could still be reloaded.
+    // A failed database transaction keeps the original device policies intact.
+    private void CommitRemoval(DeviceTrafficSnapshot[] removed, Action? deleteRecords)
+    {
+        var revoked = false;
+        try
+        {
+            SaveAccess();
+            revoked = true;
+            deleteRecords?.Invoke();
+        }
+        catch
+        {
+            foreach (var device in removed) _devices[device.DeviceKey] = device;
+            if (revoked) SaveAccess();
+            throw;
+        }
+        SavePersistentState();
     }
 
     private static long SaturatingAdd(long a, long b) =>

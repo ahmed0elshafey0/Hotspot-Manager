@@ -263,6 +263,29 @@ try
     catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { }
     Check(!blockedWrite.EnsureDevice("unwritten").InternetEnabled, "Failed save must roll back an approval");
 
+    var removalFile = Path.Combine(folder.FullName, "removal.json");
+    var removal = new TrafficEngine(removalFile);
+    removal.SetDeviceInternetEnabled("kept", true);
+    removal.SetDeviceInternetEnabled("second", true);
+    void RejectDeletion()
+    {
+        var pending = new TrafficEngine(removalFile);
+        Check(!pending.EnsureDevice("kept").InternetEnabled, "Revoke access before deleting history");
+        throw new IOException("Database unavailable");
+    }
+    try { removal.RemoveDevice("kept", RejectDeletion); throw new Exception("Delete error swallowed"); }
+    catch (IOException) { }
+    try { removal.ClearDevices(RejectDeletion); throw new Exception("Clear error swallowed"); }
+    catch (IOException) { }
+    var reopenedAfterFailure = new TrafficEngine(removalFile);
+    Check(reopenedAfterFailure.Devices.Count == 2 && reopenedAfterFailure.Devices.All(d => d.InternetEnabled),
+        "A failed database delete must restore the approved list");
+    Directory.CreateDirectory(removalFile + ".access.json.tmp");
+    bool deletionStarted = false;
+    try { removal.ClearDevices(() => deletionStarted = true); }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { }
+    Check(!deletionStarted && removal.Devices.Count == 2, "Approval storage failure must preserve history");
+
     var file = Path.Combine(folder.FullName, "state.json");
     var usage = new DeviceCalendarUsage();
     var day = new DateTime(2026, 12, 27);
