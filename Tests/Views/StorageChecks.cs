@@ -36,6 +36,10 @@ internal static class StorageChecks
             db.Initialize();
             if (folder.GetFiles("*.bak").Length!=1 || db.GetDevices().Single().UserAlias!="Legacy")
                 throw new Exception("Migration failed to preserve data or snapshot exactly once");
+            db.UpsertDiscoveredDevice(mac,"192.168.1.5");
+            db.UpsertDiscoveredDevice(mac,"192.168.1.6");
+            db.UpsertDiscoveredDevice(mac,"192.168.1.6");
+            if (db.GetEventReports().Count(e=>e.EventType=="IP_CHANGED")!=1) throw new Exception("IP transition report");
             var start = new DateTime(2026,2,1);
             db.RecordUsageSample(mac,10,12,start.AddSeconds(-1).ToUniversalTime());
             db.RecordUsageSample(mac,17,23,start.ToUniversalTime());

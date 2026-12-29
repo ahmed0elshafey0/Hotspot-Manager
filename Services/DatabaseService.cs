@@ -231,9 +231,22 @@ public sealed class DatabaseService
         using var transaction = connection.BeginTransaction();
         using var find = connection.CreateCommand();
         find.Transaction = transaction;
-        find.CommandText = "SELECT DeviceId FROM Devices WHERE UPPER(MacAddress) = UPPER($mac) LIMIT 1;";
+        find.CommandText = "SELECT DeviceId,COALESCE(IpAddress,'') FROM Devices WHERE UPPER(MacAddress) = UPPER($mac) LIMIT 1;";
         find.Parameters.AddWithValue("$mac", mac);
-        var existingId = find.ExecuteScalar() as string;
+        string? existingId=null;
+        string previous="";
+        using (var row=find.ExecuteReader())
+            if (row.Read()) { existingId=row.GetString(0);previous=row.GetString(1); }
+        if (System.Net.IPAddress.TryParse(previous,out var before) && System.Net.IPAddress.TryParse(ip,out var after) && !before.Equals(after))
+        {
+            using var change=connection.CreateCommand();
+            change.Transaction=transaction;
+            change.CommandText="INSERT INTO AppEvents(TimestampUtc,DeviceMac,EventType,Details) VALUES($now,$mac,'IP_CHANGED',$detail)";
+            change.Parameters.AddWithValue("$now",now);
+            change.Parameters.AddWithValue("$mac",mac);
+            change.Parameters.AddWithValue("$detail",$"{before} → {after}");
+            change.ExecuteNonQuery();
+        }
 
         if (existingId is not null)
         {

@@ -802,6 +802,7 @@
                                 </ComboBox>
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button Content="{Binding [Refresh], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RefreshAdapters_Click" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
+                                    <Button Content="{Binding [NetworkMonitor], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="OpenMonitor" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                     <Button Content="{Binding [SetSource], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SelectAdapter_Click" Padding="10,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                 </WrapPanel>
                                 <ui:StatusLabel x:Name="AdapterDetailsText" Text="{Binding [NoAdapterSelected], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0" TextWrapping="Wrap"/>

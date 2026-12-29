@@ -1,3 +1,7 @@
+# Advanced monitor branch
+
+Based on a090855. M2 interface inventory, IP change events, duplicate address alerts, monitor graphs and redacted diagnostics. Active probes default off and require an explicit click. No physical network tests. Verify Windows CI before integration.
+
 # Advanced development — 1.0.40 candidate
 
 Base 1.0.39 f739d25. M1 stable subset passed 52453521401. M2 groups and speed profiles, monthly shared allowances, renewal, carry, temporary additions, user interface and profile import on feature/advanced-groups. Next verify CI and 1.0.39 publication before considering an independent groups release. Not the full M2.

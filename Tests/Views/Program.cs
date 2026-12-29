@@ -176,6 +176,10 @@ internal static class ViewChecks
         var window = app.MainWindow as MainWindow ?? throw new InvalidOperationException("Application startup did not create a main window");
         if (app.Windows.OfType<MainWindow>().Count() != 1)
             throw new InvalidOperationException("Application startup must create exactly one main window");
+        var monitorCheck=new MonitorWindow(()=>new MeterReading(false,false,null,null,null,"Test",0,0,0,[],[]),()=>[],(_,_)=>throw new Exception("Unexpected outage")) { Owner=window };
+        monitorCheck.Show();
+        if (((CheckBox)monitorCheck.FindName("Probes")).IsChecked!=false) throw new Exception("Probes must start disabled");
+        monitorCheck.Close();
         var groupFixture = new GroupPolicies();
         var groupEditor = new GroupsWindow(()=>groupFixture,()=>new[] { new DeviceRow { DeviceType="Fixture", MacAddress="02:00:00:00:11:22" } },
             edit=>edit(groupFixture)) { Owner=window };

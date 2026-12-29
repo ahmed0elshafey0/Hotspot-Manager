@@ -10,6 +10,12 @@ if (args is ["--native", var nativeRoot])
 }
 
 GroupChecks.Run();
+Check(NetworkHealth.Conflicts([("a","10.0.0.1"),("A","10.0.0.1"),("b","—")]).Length==0,"Duplicate observation");
+Check(NetworkHealth.Conflicts([("a","10.0.0.2"),("b","10.0.0.2")]).Single()=="10.0.0.2","IP conflict");
+Check(NetworkHealth.Statistics([10,null,14,10]) is { Jitter:4,Loss:25 },"Loss and jitter");
+Check(new HealthSample(true,true,true,true,true,null,false).Condition==NetworkCondition.Online,"ICMP refusal alone is not an outage");
+Check(new HealthSample(true,true,false,true,false).Condition==NetworkCondition.SourceDown,"Source failure");
+Check(new HealthSample(true,true,true,true,true,false).Condition==NetworkCondition.DnsError,"DNS failure");
 
 static void Check(bool ok, string message)
 {

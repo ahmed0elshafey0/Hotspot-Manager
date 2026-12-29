@@ -1228,6 +1228,7 @@ public partial class MainWindow : Window
             _trafficMonitor?.Dispose();
             _trafficMonitor = null;
             _ = RefreshWebsiteBlockRulesAsync();
+            _conflicts=[];
             _lastDiscoveredClients.Clear();
             _previousOnlineMacs.Clear();
             _devices.Clear();
@@ -1264,6 +1265,7 @@ public partial class MainWindow : Window
                 var name = _trafficMonitor?.GetClientName(client.MacAddress) ?? LookupClientName(client);
                 if (name != null && IsUsableHostName(name)) found[i] = client with { DeviceName = name };
             }
+            CheckAddressConflicts(found);
             _lastDiscoveredClients = found.Select(x => new HotspotClientAddresses(x.MacAddress, x.IpAddresses)).ToList();
             var currentMacs = new HashSet<string>(found.Select(c => c.MacAddress), StringComparer.OrdinalIgnoreCase);
             var isInitialDeviceScan = !_hasCompletedInitialDeviceScan;
@@ -1886,6 +1888,7 @@ public partial class MainWindow : Window
             _trafficMonitor = null;
             _ = RefreshWebsiteBlockRulesAsync();
             _previousOnlineMacs.Clear();
+            _conflicts=[];
             _lastDiscoveredClients.Clear();
             _devices.Clear();
             LoadManagementDeviceRows(new List<DiscoveredClient>());

@@ -246,6 +246,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["GB"] = ("GB", "ج.ب"),
         ["SetTotal"] = ("Set total", "تعيين الحصة"),
         ["StartASharingModeToEnable"] = ("Start a sharing mode to enable live metering and quota enforcement.", "ابدأ المشاركة لتفعيل القياس المباشر وتطبيق الحصص."),
+        ["NetworkMonitor"] = ("Monitor", "المراقبة"),
         ["ProfilesGroups"] = ("Profiles & groups", "الباقات والمجموعات"),
         ["0Devices"] = ("0 devices", "لا توجد أجهزة"),
         ["PacketMeterOFF"] = ("Packet meter: OFF", "عداد الحزم متوقف"),
