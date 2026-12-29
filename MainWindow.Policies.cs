@@ -60,6 +60,10 @@ public partial class MainWindow
         _deviceQuery = input.Text.Trim();
         view.Refresh();
         if (DevicePicker.IsKeyboardFocusWithin && _deviceQuery.Length > 0) DevicePicker.IsDropDownOpen = true;
+    }
+
+    private void FilterDeviceGroups(object sender, TextChangedEventArgs e)
+    {
         if (DeviceGroupList != null) ShowPolicies();
     }
 
@@ -84,6 +88,7 @@ public partial class MainWindow
         _engineSettings.DeviceBlockGroups.TryAdd(device.MacAddress, true);
         DevicePicker.SelectedIndex = -1;
         DevicePicker.Text = "";
+        AddDeviceTool.SetOpen(false);
         _deviceQuery = "";
         if (DevicePicker.ItemsSource is System.Windows.Data.ListCollectionView view) view.Refresh();
         SaveEngineSettings();
@@ -137,6 +142,7 @@ public partial class MainWindow
         {
             if (_policyMac == null)
             {
+                var filter = GroupSearch.Text.Trim();
                 var deviceRules = _engineSettings.SiteRules.Where(r => RuleTab(r) == 2).ToArray();
                 var groups = _engineSettings.DeviceBlockGroups.Keys.Concat(deviceRules.SelectMany(r => r.Clients))
                     .Distinct(StringComparer.OrdinalIgnoreCase).Select(mac =>
@@ -144,8 +150,8 @@ public partial class MainWindow
                         var device = _allDevices.FirstOrDefault(d => d.MacAddress == mac);
                         return new GroupRow(mac, device?.DeviceType ?? "—", device?.IpAddress ?? "—",
                             deviceRules.Count(r => r.AppliesTo(mac)), _engineSettings.DeviceBlocksEnabled(mac));
-                    }).Where(g => _deviceQuery.Length == 0 || g.Mac.Contains(_deviceQuery,StringComparison.OrdinalIgnoreCase)
-                        || g.Name.Contains(_deviceQuery,StringComparison.OrdinalIgnoreCase) || g.Ip.Contains(_deviceQuery,StringComparison.OrdinalIgnoreCase))
+                    }).Where(g => filter.Length == 0 || g.Mac.Contains(filter,StringComparison.OrdinalIgnoreCase)
+                        || g.Name.Contains(filter,StringComparison.OrdinalIgnoreCase) || g.Ip.Contains(filter,StringComparison.OrdinalIgnoreCase))
                     .OrderBy(g => DeviceRow.UnknownName(g.Name)).ThenBy(g => g.Name).ThenBy(g => g.Mac).ToList();
                 if (DeviceGroupList.ItemsSource is not List<GroupRow> previous || !previous.SequenceEqual(groups))
                     DeviceGroupList.ItemsSource = groups;

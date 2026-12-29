@@ -3,6 +3,7 @@
         xmlns:ui="clr-namespace:HotspotManager.Services"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:HotspotManager.Controls"
+        PreviewMouseWheel="RouteWheel"
         FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True" Title="RoutePilot" Icon="Assets/mobile-hotspot.ico" Width="1366" Height="768" MinWidth="1000" MinHeight="620"
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}">
@@ -18,6 +19,33 @@
         <SolidColorBrush x:Key="RouteInk" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="RoutePendingInk" Color="#241809"/>
         <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
+        <Style x:Key="InlineToolStyle" TargetType="controls:InlineTool">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Margin" Value="6,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="controls:InlineTool">
+                        <Border x:Name="Surface" Background="{DynamicResource RaisedBrush}" BorderThickness="1"
+                                BorderBrush="{DynamicResource EdgeBrush}" CornerRadius="{DynamicResource Radius8}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource LinkBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource OnFillBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ThemeChoice" TargetType="ListBoxItem">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -151,13 +179,20 @@
                             <TextBox x:Name="PART_EditableTextBox" TextChanged="DevicePickerSearchChanged" Visibility="Collapsed" Style="{x:Null}"
                                      Background="Transparent" Foreground="{TemplateBinding Foreground}" BorderThickness="0"
                                      VerticalContentAlignment="Center" Margin="7,1,32,1" IsReadOnly="{TemplateBinding IsReadOnly}"/>
+                            <TextBlock x:Name="EmptySelection" IsHitTestVisible="False" Visibility="Collapsed"
+                                       Margin="9,0,34,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(AutomationProperties.HelpText)}"/>
+                            <TextBlock x:Name="PickerHint" IsHitTestVisible="False" Visibility="Collapsed"
+                                       Margin="9,0,34,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource MutedBrush}" Text="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
                                    Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}"
                                    PopupAnimation="Fade">
                                 <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius8}" Padding="3"
                                         MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
                                     <DockPanel>
-                                        <TextBox x:Name="DeviceQuery" DockPanel.Dock="Top" Visibility="Collapsed" Margin="4" Padding="6"
+                                        <TextBox AutomationProperties.HelpText="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{DynamicResource ThemedTextBoxStyle}" x:Name="DeviceQuery" DockPanel.Dock="Top" Visibility="Collapsed" Margin="4" Padding="6"
                                                  Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}"
                                                  Tag="{Binding RelativeSource={RelativeSource TemplatedParent}}" TextChanged="ReportDeviceQueryChanged"
                                                  ToolTip="{Binding [SearchByDeviceNameIPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
@@ -169,6 +204,20 @@
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsEditable" Value="False"/>
+                                    <Condition Property="SelectedIndex" Value="-1"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="EmptySelection" Property="Visibility" Value="Visible"/>
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsEditable" Value="True"/>
+                                    <Condition SourceName="PART_EditableTextBox" Property="Text" Value=""/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="PickerHint" Property="Visibility" Value="Visible"/>
+                            </MultiTrigger>
                             <Trigger Property="Tag" Value="SearchDevices">
                                 <Setter TargetName="DeviceQuery" Property="Visibility" Value="Visible"/>
                             </Trigger>
@@ -227,9 +276,16 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
                         <Border x:Name="Input" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource Radius10}">
-                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                            <Grid>
+                                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="Watermark" IsHitTestVisible="False" Visibility="Collapsed"
+                                    Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(AutomationProperties.HelpText)}"
+                                    Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                                    Margin="9,0" VerticalAlignment="Center"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value=""><Setter TargetName="Watermark" Property="Visibility" Value="Visible"/></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Input" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -448,7 +504,7 @@
                                 <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
                                 <Setter TargetName="HeaderLabel" Property="TextElement.Foreground" Value="{DynamicResource OnFillBrush}"/>
                             </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <Trigger SourceName="TabBorder" Property="IsMouseOver" Value="True">
                                 <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource LinkBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -609,13 +665,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="Line" Background="{DynamicResource PanelBrush}" Padding="14,10"
+                        <Border x:Name="Line" Background="{DynamicResource PanelBrush}" Padding="4,10" Cursor="Hand"
                                 BorderThickness="0,0,0,3" BorderBrush="Transparent">
                             <ContentPresenter ContentSource="Header" HorizontalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource RaisedBrush}"/>
+                            <Trigger SourceName="Line" Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource LinkBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -758,8 +814,10 @@
                                 </DockPanel>
                                 <Button DockPanel.Dock="Right" Content="{Binding [ManageAll], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="GoToDevices_Click" Padding="10,4" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <TextBox x:Name="HomeDeviceSearch" Height="32" Width="155" Style="{StaticResource ThemedTextBoxStyle}"
+                                    <controls:InlineTool x:Name="HomeTool" PanelName="HomeDeviceSearch" InputName="HomeDeviceSearch"
+                    Content="&#xE721;" Style="{DynamicResource InlineToolStyle}"
+                    AutomationProperties.Name="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" ToolTip="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                                    <TextBox AutomationProperties.HelpText="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" x:Name="HomeDeviceSearch" Height="32" Width="160" Visibility="Collapsed" Style="{StaticResource ThemedTextBoxStyle}"
                                              VerticalContentAlignment="Center" ToolTip="{Binding [SearchByDeviceNameIPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                                 </StackPanel>
                             </DockPanel>
@@ -780,11 +838,11 @@
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Text" Value="{Binding [ON], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource OnlineInk}"/>
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding InternetEnabled}" Value="False">
                                                                         <Setter Property="Text" Value="{Binding [OFF], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
-                                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource OfflineInk}"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -870,7 +928,7 @@
                                                Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 </Grid>
                                 <TextBlock Text="{Binding [ChooseTheAdapterThatReceivesInternet], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8" TextWrapping="Wrap"/>
-                                <ComboBox x:Name="AdapterSelector" SelectionChanged="AdapterSelector_SelectionChanged"
+                                <ComboBox x:Name="AdapterSelector" AutomationProperties.HelpText="{Binding [SourceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SelectionChanged="AdapterSelector_SelectionChanged"
                                           Height="40" MinHeight="40" VerticalContentAlignment="Center"
                                           Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"
                                           Style="{StaticResource ThemedComboBoxStyle}"
@@ -982,7 +1040,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel>
                                 <TextBlock Text="{Binding [TargetAdapter], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}"/>
-                                <ComboBox x:Name="TargetAdapterSelector" SelectionChanged="TargetAdapterSelector_SelectionChanged" Height="39" Margin="0,4,0,7" Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
+                                <ComboBox x:Name="TargetAdapterSelector" AutomationProperties.HelpText="{Binding [TargetHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SelectionChanged="TargetAdapterSelector_SelectionChanged" Height="39" Margin="0,4,0,7" Padding="8" Background="{DynamicResource SelectedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
                                     <ComboBox.ItemTemplate><DataTemplate><TextBlock FlowDirection="LeftToRight" Text="{Binding TargetLabel}" TextTrimming="CharacterEllipsis" ToolTip="{Binding TargetLabel}" Foreground="{DynamicResource TextBrush}"/></DataTemplate></ComboBox.ItemTemplate>
                                     <ComboBox.Resources><SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="{DynamicResource PanelBrushColor}"/><SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="{DynamicResource TextBrushColor}"/></ComboBox.Resources>
                                 </ComboBox>
@@ -1187,9 +1245,9 @@
             </TabControl>
             <ContentControl x:Name="GroupHost" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"
                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-            <Border x:Name="DeviceToolbar" Grid.Row="1" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius19}" Padding="16" Margin="0,0,0,12">
+            <Border x:Name="DeviceToolbar" Grid.Row="1" Grid.RowSpan="2" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius19}" Padding="12">
                 <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="{Binding [Clients], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontSize="16" FontWeight="SemiBold"/>
@@ -1205,9 +1263,11 @@
                     </WrapPanel>
                     <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-                        <DockPanel Grid.Column="0">
-                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="4,0,10,0"/>
-                        <TextBox x:Name="DeviceSearchBox" Style="{StaticResource ThemedTextBoxStyle}" Grid.Column="0" Height="36" Padding="9,6" VerticalContentAlignment="Center"
+                        <DockPanel LastChildFill="True" Grid.Column="0">
+                        <controls:InlineTool x:Name="DevicesTool" PanelName="DeviceSearchBox" InputName="DeviceSearchBox"
+                    Content="&#xE721;" Style="{DynamicResource InlineToolStyle}"
+                    AutomationProperties.Name="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" ToolTip="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                        <TextBox AutomationProperties.HelpText="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" x:Name="DeviceSearchBox" Style="{StaticResource ThemedTextBoxStyle}" Grid.Column="0" Height="36" Visibility="Collapsed" Padding="9,6" VerticalContentAlignment="Center"
                                  TextChanged="DeviceSearchBox_TextChanged" ToolTip="{Binding [SearchByDeviceNameIPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
                                  Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
                         </DockPanel>
@@ -1222,9 +1282,9 @@
                             <ComboBoxItem Tag="Quota exceeded" Content="{Binding [QuotaExceeded], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                         </ComboBox>
                     </Grid>
-                </Grid>
-            </Border>
-            <DataGrid x:Name="AllDevicesGrid" Grid.Row="2" Style="{StaticResource ManagementTable}"
+
+
+            <DataGrid x:Name="AllDevicesGrid" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Style="{StaticResource ManagementTable}"
                       SelectionChanged="AllDevicesGrid_SelectionChanged">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{Binding [DeviceName], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceType}" MinWidth="34" Width="1.7*" ElementStyle="{StaticResource RuleCell}"/>
@@ -1233,13 +1293,13 @@
                     <DataGridTemplateColumn Header="{Binding [Connection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.3*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBlock TextAlignment="Center" TextWrapping="Wrap" Text="{Binding StatusText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" FontWeight="SemiBold">
+                                <TextBlock TextAlignment="Center" TextWrapping="Wrap" Text="{Binding StatusText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" FontWeight="Bold">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource OfflineInk}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsOnline}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource OnlineInk}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1289,6 +1349,8 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
+                </Grid>
+            </Border>
             <Border x:Name="DeviceDetailsPanel" Grid.Row="3" MaxHeight="230" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius14}" Padding="12" Margin="0,12,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -1349,6 +1411,8 @@
             </Border>
         </Grid>
         <Grid x:Name="ReportsContentGrid" Grid.Row="1" Visibility="Collapsed">
+            <Border Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}" Padding="4">
+            <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" CornerRadius="0" Padding="12,8" Margin="0">
                 <Grid>
@@ -1363,7 +1427,7 @@
                             Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"
                             Padding="12,7" Click="ToggleReportFilters" Margin="8,0,0,0">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE71C;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBlock Text="{Binding [ReportFilters], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             <TextBlock Name="FilterCount" FontWeight="Bold" Foreground="{DynamicResource LinkBrush}"/>
                             <TextBlock Name="FilterArrow" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="7,0,0,0" VerticalAlignment="Center"/>
@@ -1397,8 +1461,8 @@
                     <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding [FromDate], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,4"/>
                     <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding [ToDate], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,4"/>
                     <ui:StatusLabel Grid.Row="0" Grid.Column="4" x:Name="ReportValueFilterLabel" Text="{Binding [TypeLevel], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,4"/>
-                    <TextBox Grid.Row="1" Grid.Column="0" x:Name="ReportSearchBox" Height="32" Margin="0,0,8,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="{Binding [SearchDomainNamesDeviceNamesIPs], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" TextChanged="ReportFilters_Changed"/>
-                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ReportDeviceFilterCombo" Tag="SearchDevices" DropDownOpened="OpenReportDeviceSearch" DropDownClosed="CloseReportDeviceSearch" IsTextSearchEnabled="False" Height="32" Margin="0,0,8,0" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}" SelectionChanged="ReportFilters_Changed"/>
+                    <TextBox AutomationProperties.HelpText="{Binding [ReportHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Grid.Row="1" Grid.Column="0" x:Name="ReportSearchBox" Height="32" Margin="0,0,8,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="{Binding [SearchDomainNamesDeviceNamesIPs], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" TextChanged="ReportFilters_Changed"/>
+                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ReportDeviceFilterCombo" AutomationProperties.HelpText="{Binding [RPChooseDevice], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Tag="SearchDevices" DropDownOpened="OpenReportDeviceSearch" DropDownClosed="CloseReportDeviceSearch" IsTextSearchEnabled="False" Height="32" Margin="0,0,8,0" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}" SelectionChanged="ReportFilters_Changed"/>
                     <DatePicker Grid.Row="1" Grid.Column="2" x:Name="ReportFromDatePicker" Height="32" Margin="0,0,8,0" Style="{StaticResource ThemedDatePickerStyle}" SelectedDateChanged="ReportFilters_Changed"/>
                     <DatePicker Grid.Row="1" Grid.Column="3" x:Name="ReportToDatePicker" Height="32" Margin="0,0,8,0" Style="{StaticResource ThemedDatePickerStyle}" SelectedDateChanged="ReportFilters_Changed"/>
                     <ComboBox Grid.Row="1" Grid.Column="4" x:Name="ReportValueFilterCombo" Height="32" Margin="0,0,8,0" Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}" SelectionChanged="ReportFilters_Changed"/>
@@ -1417,6 +1481,17 @@
                 </Grid>
             </Border>
             <TabControl x:Name="ReportsTabs" Grid.Row="3" Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderThickness="0" Padding="8,0,8,8" SelectionChanged="ReportsTabs_SelectionChanged">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <DockPanel Background="{TemplateBinding Background}">
+                            <Border DockPanel.Dock="Top" Margin="8,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+                                <UniformGrid Rows="1" IsItemsHost="True" KeyboardNavigation.TabNavigation="Once"/>
+                            </Border>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </DockPanel>
+                    </ControlTemplate>
+                </TabControl.Template>
                 <TabItem Header="{Binding [Sessions], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Style="{StaticResource ReportTabStyle}">
                     <DataGrid x:Name="SessionsReportGrid" Style="{StaticResource ReportDataGridStyle}" Margin="0,8,0,0">
                         <DataGrid.Columns>
@@ -1461,6 +1536,8 @@
                     </Grid>
                 </TabItem>
             </TabControl>
+            </Grid>
+            </Border>
         </Grid>
         <Grid x:Name="AboutContentGrid" Grid.Row="1" Visibility="Collapsed">
             <TabControl x:Name="AboutTabs" Foreground="{DynamicResource TextBrush}" Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
@@ -1538,7 +1615,7 @@
                                     <WrapPanel Margin="0,8,0,0">
                                         <TextBlock VerticalAlignment="Center" Text="{Binding [RPKeepDays], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                                         <TextBox x:Name="KeepDays" TextAlignment="Center" Width="74" Margin="10,0" VerticalContentAlignment="Center"/>
-                                        <Button  Click="Retention_Click" Style="{StaticResource ThemedButtonStyle}" Padding="10,6" Margin="0,2,6,2" Content="{Binding [RPRetention], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                                            <Button Click="Retention_Click" Style="{StaticResource ThemedButtonStyle}" Padding="10,6" Margin="0,2,6,2" Content="{Binding [RPRetention], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                                     </WrapPanel>
                                     <TextBlock x:Name="HealthResult" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                 </StackPanel>
@@ -1627,7 +1704,7 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="105"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
                                         <StackPanel Margin="0,0,12,0">
                                             <TextBlock FontWeight="SemiBold" Text="IP" Margin="0,0,0,6"/>
-                                            <ComboBox x:Name="WebAddress" Height="40" FlowDirection="LeftToRight" AutomationProperties.Name="IP"/>
+                                            <ComboBox x:Name="WebAddress" AutomationProperties.HelpText="{Binding [AddressHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Height="40" FlowDirection="LeftToRight" AutomationProperties.Name="IP"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="0,0,12,0">
                                             <TextBlock FontWeight="SemiBold" Text="{Binding [RPPort], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,0,0,6"/>
@@ -1785,21 +1862,28 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <DockPanel Margin="0,0,10,0">
                         <TextBlock Text="{Binding [RPSite], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                        <TextBox x:Name="WebsiteDomainBox" FlowDirection="LeftToRight" KeyDown="WebsiteDomain_KeyDown" Grid.Row="0" Grid.Column="0" Height="38" VerticalContentAlignment="Center" Margin="0,0,10,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="{Binding [EnterADomainForExampleExamplecom], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                        <TextBox AutomationProperties.HelpText="{Binding [DomainHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" x:Name="WebsiteDomainBox" FlowDirection="LeftToRight" KeyDown="WebsiteDomain_KeyDown" Grid.Row="0" Grid.Column="0" Height="38" VerticalContentAlignment="Center" Margin="0,0,10,0" Style="{StaticResource ThemedTextBoxStyle}" ToolTip="{Binding [EnterADomainForExampleExamplecom], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                     </DockPanel>
                     <Button Grid.Row="0" Grid.Column="1" Content="{Binding [BlockWebsite], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="AddWebsiteBlockRule_Click" Padding="16,8" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0" Style="{StaticResource ThemedButtonStyle}"/>
                     <Button Grid.Row="0" Grid.Column="2" Content="{Binding [RefreshIPs], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RefreshWebsiteBlockRules_Click" Padding="14,8" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                     <ui:StatusLabel x:Name="WebsiteBlockStatusText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="{Binding [WebsiteRulesAreSavedInThis], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource WarningBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,10,0,0"/>
                 </Grid>
             </Border>
-            <DockPanel Grid.Row="2" Margin="0,0,0,10">
+            <Border Grid.Row="2" Grid.RowSpan="2" Background="{DynamicResource PanelBrush}" Padding="12" CornerRadius="{DynamicResource Radius14}">
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <controls:InlineTool x:Name="SitesTool" PanelName="SiteQueryPanel" InputName="WebsiteSearchBox"
+                    Content="&#xE721;" Style="{DynamicResource InlineToolStyle}"
+                    AutomationProperties.Name="{Binding [SearchSites], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" ToolTip="{Binding [SearchSites], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                 <TextBlock Text="{Binding [SearchSites], Source={x:Static ui:UiLanguage.Current}}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,12,0"/>
-                <Button x:Name="ClearWebsiteSearch" DockPanel.Dock="Right" Content="{Binding [Clear], Source={x:Static ui:UiLanguage.Current}}" Click="ClearWebsiteSearch_Click" Padding="12,6" Margin="10,0,0,0" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
                 <TextBlock x:Name="WebsiteMatchCount" DockPanel.Dock="Right" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                <TextBox x:Name="WebsiteSearchBox" FlowDirection="LeftToRight" Height="34" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}"
+                    <DockPanel x:Name="SiteQueryPanel" Visibility="Collapsed">
+                <Button x:Name="ClearWebsiteSearch" DockPanel.Dock="Right" Content="{Binding [Clear], Source={x:Static ui:UiLanguage.Current}}" Click="ClearWebsiteSearch_Click" Padding="12,6" Margin="10,0,0,0" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}"/>
+                <TextBox AutomationProperties.HelpText="{Binding [SearchSites], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" x:Name="WebsiteSearchBox" FlowDirection="LeftToRight" Height="34" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}"
                          AutomationProperties.Name="{Binding [SearchSites], Source={x:Static ui:UiLanguage.Current}}" TextChanged="WebsiteSearch_Changed"/>
             </DockPanel>
-            <DataGrid x:Name="WebsiteBlockRulesGrid" Grid.Row="3" Style="{StaticResource ManagementTable}" Margin="0,0,0,0">
+                </DockPanel>
+            <DataGrid x:Name="WebsiteBlockRulesGrid" Style="{StaticResource ManagementTable}">
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Header="{Binding [SiteIconHeader], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" CanUserSort="False" CellTemplate="{StaticResource DomainIcon}" Width="0.5*" MinWidth="43" MaxWidth="60"/>
                     <DataGridTemplateColumn Header="{Binding [Domain], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="Domain" CellTemplate="{StaticResource DomainLabel}" MinWidth="34" Width="1.65*"/>
@@ -1821,14 +1905,24 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
+              </DockPanel>
+            </Border>
 
                 </Grid>
                 <Grid x:Name="DeviceGroups" Grid.Row="1" Visibility="Collapsed">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-                    <Border Padding="14,10" Margin="0,0,0,10" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding [SearchByDeviceNameIPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                            <ComboBox x:Name="DevicePicker" IsSynchronizedWithCurrentItem="False" Height="38" SelectionChanged="AddDeviceGroup"
+                    <Border Padding="12" Background="{DynamicResource PanelBrush}" CornerRadius="{DynamicResource Radius16}">
+                      <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><controls:InlineTool x:Name="AddDeviceTool" PeerName="GroupSearchTool" PanelName="DevicePicker" InputName="DevicePicker"
+                    Content="&#xE710;" Style="{DynamicResource InlineToolStyle}"
+                    AutomationProperties.Name="{Binding [AddClient], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" ToolTip="{Binding [AddClient], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><controls:InlineTool x:Name="GroupSearchTool" PeerName="AddDeviceTool" PanelName="GroupSearch" InputName="GroupSearch"
+                    Content="&#xE721;" Style="{DynamicResource InlineToolStyle}"
+                    AutomationProperties.Name="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" ToolTip="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/></StackPanel>
+                            <TextBlock FontWeight="SemiBold" Text="{Binding [RPClients], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,0,10,0"/>
+                            <Grid>
+                                <TextBox x:Name="GroupSearch" Visibility="Collapsed" Height="38" TextChanged="FilterDeviceGroups"
+                                    Style="{StaticResource ThemedTextBoxStyle}" AutomationProperties.HelpText="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                            <ComboBox Visibility="Collapsed" x:Name="DevicePicker" IsSynchronizedWithCurrentItem="False" Height="38" SelectionChanged="AddDeviceGroup"
                                       IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
                                       TextSearch.TextPath="DeviceType" AutomationProperties.Name="{Binding [RPChooseDevice], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
                                       Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
@@ -1836,9 +1930,9 @@
                                         <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding DeviceType, Mode=OneWay}"/> · <Run Text="{Binding IpAddress, Mode=OneWay}"/> · <Run Text="{Binding MacAddress, Mode=OneWay}"/></TextBlock>
                                     </DataTemplate></ComboBox.ItemTemplate>
                             </ComboBox>
-                        </StackPanel>
-                    </Border>
-                    <DataGrid x:Name="DeviceGroupList" Grid.Row="1" Style="{StaticResource ManagementTable}">
+                            </Grid>
+                        </DockPanel>
+                    <DataGrid x:Name="DeviceGroupList" Style="{StaticResource ManagementTable}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding [Device], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CenteredCellTextStyle}"/>
                             <DataGridTextColumn Header="{Binding [IPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding Ip}" Width="*" ElementStyle="{StaticResource AddressCellStyle}"/>
@@ -1851,6 +1945,8 @@
             </Style></Button.Style></Button><Button Content="{Binding [RPEdit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="EditGroup" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="8,4" Margin="2"/></WrapPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                      </DockPanel>
+                    </Border>
                 </Grid>
                 <ScrollViewer x:Name="PolicyEditor" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
@@ -1878,23 +1974,22 @@
                             </Button>
                             <TextBlock x:Name="DeviceRuleTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,4"/>
                         </WrapPanel>
-                        <Grid Margin="4,6">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Grid Margin="6,4,6,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="88"/><ColumnDefinition/></Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding [RPSite], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                            <TextBox Grid.Column="1" x:Name="PolicyDomain" Height="38" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/>
-                            <Button Grid.Column="2" x:Name="SaveSiteRuleButton" Content="{Binding [RPSave], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SavePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="10,0,0,0" Padding="16,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}"/>
-                            <Button Grid.Column="3" Content="{Binding [RPNew], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="NewPolicy" Style="{StaticResource ThemedButtonStyle}" Margin="8,0,0,0" Padding="12,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBox AutomationProperties.HelpText="{Binding [DomainHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Grid.Column="1" x:Name="PolicyDomain" Height="38" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/>
                         </Grid>
                         <StackPanel x:Name="ScheduleFields">
-                            <Border Background="{DynamicResource PageBrush}" Padding="6,4" Margin="4,4" CornerRadius="{DynamicResource Radius12}">
+                            <Border Background="{DynamicResource PageBrush}" Padding="8,6" Margin="4,4" CornerRadius="{DynamicResource Radius12}">
                                 <WrapPanel>
+                                    <TextBlock FontWeight="SemiBold" Text="{Binding [RuleDays], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,0,10,0"/>
                                     <CheckBox x:Name="AllDays" FontWeight="SemiBold" Margin="6" Content="{Binding [RPAllDays], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SelectAllDays"/>
                                     <WrapPanel x:Name="PolicyDays"><CheckBox Click="SyncDays" Content="{Binding [RPDay0], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Click="SyncDays" Content="{Binding [RPDay1], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Click="SyncDays" Content="{Binding [RPDay2], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Click="SyncDays" Content="{Binding [RPDay3], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Click="SyncDays" Content="{Binding [RPDay4], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Click="SyncDays" Content="{Binding [RPDay5], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/><CheckBox Click="SyncDays" Content="{Binding [RPDay6], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" IsChecked="True" Margin="6"/></WrapPanel>
                                 </WrapPanel>
                             </Border>
-                            <WrapPanel><TextBlock Text="{Binding [RPFrom], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyStart" Width="80" Text="08:00" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPUntil], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox x:Name="PolicyEnd" Width="80" Text="16:00" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPClock], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/></WrapPanel>
+                            <WrapPanel Margin="6,6"><TextBlock FontWeight="SemiBold" Text="{Binding [RuleHours], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,0,10,0"/><TextBlock Text="{Binding [RPFrom], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox AutomationProperties.Name="{Binding [RPFrom], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" x:Name="PolicyStart" TextAlignment="Center" MaxLength="5" Width="84" Text="08:00" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPUntil], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/><TextBox AutomationProperties.Name="{Binding [RPUntil], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" x:Name="PolicyEnd" TextAlignment="Center" MaxLength="5" Width="84" Text="16:00" Height="36" Margin="4" VerticalContentAlignment="Center" Style="{StaticResource ThemedTextBoxStyle}" FlowDirection="LeftToRight"/><TextBlock Text="{Binding [RPClock], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" TextWrapping="Wrap"/></WrapPanel>
                         </StackPanel>
-                        <StackPanel x:Name="ScopeFields">
+                        <StackPanel Margin="6,0,6,4" x:Name="ScopeFields">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
@@ -1902,13 +1997,17 @@
                                 </Grid.ColumnDefinitions>
                                 <CheckBox x:Name="EveryClient" Content="{Binding [RPEvery], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="PolicyScopeChanged" VerticalAlignment="Center" Margin="6"/>
                                 <TextBlock x:Name="ScheduleHint" Grid.Column="1" Margin="6,3" VerticalAlignment="Center"
-                                           TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}"
+                                           TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                                            Text="{Binding [RPScheduleHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             </Grid>
                             <StackPanel x:Name="SchedulePicker" Visibility="Collapsed" Margin="4,4">
                                 <DockPanel Margin="0,0,0,6">
+                                    <controls:InlineTool x:Name="ScheduleTool" PanelName="ScheduleSearch" InputName="ScheduleSearch"
+                                            Content="&#xE721;" Style="{DynamicResource InlineToolStyle}"
+                                            AutomationProperties.Name="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
+                                            ToolTip="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                                     <TextBlock Text="{Binding [RPFind], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="0,0,12,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                    <TextBox x:Name="ScheduleSearch" Style="{StaticResource ThemedTextBoxStyle}" Height="36" VerticalContentAlignment="Center" TextChanged="FilterScheduleClients" ToolTip="{Binding [SearchByDeviceNameIPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                                    <TextBox AutomationProperties.HelpText="{Binding [DeviceHint], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" x:Name="ScheduleSearch" Visibility="Collapsed" Style="{StaticResource ThemedTextBoxStyle}" Height="36" VerticalContentAlignment="Center" TextChanged="FilterScheduleClients" ToolTip="{Binding [SearchByDeviceNameIPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                                 </DockPanel>
                                 <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <ItemsControl x:Name="PolicyClients">
@@ -1921,8 +2020,16 @@
                                 </ScrollViewer>
                             </StackPanel>
                         </StackPanel>
-                        <TextBlock x:Name="PolicyNote" FontWeight="SemiBold" Margin="6,0" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="PolicyHealth" TextWrapping="Wrap" Margin="6,3" Foreground="{DynamicResource WarningBrush}"/>
+                        <DockPanel Margin="6,6,6,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="{Binding [RPNew], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="NewPolicy" Style="{StaticResource ThemedButtonStyle}" Margin="8,0,0,0" Padding="12,7" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}"/>
+                                <Button x:Name="SaveSiteRuleButton" Content="{Binding [RPSave], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="SavePolicy" Style="{StaticResource ThemedButtonStyle}" Margin="10,0,0,0" Padding="16,7" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}"/>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="PolicyNote" FontWeight="SemiBold" Margin="6,0" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="PolicyHealth" TextWrapping="Wrap" Margin="6,3" Foreground="{DynamicResource WarningBrush}"/>
+                            </StackPanel>
+                        </DockPanel>
                     </StackPanel></Border>
                     <DataGrid x:Name="PolicyList" MinHeight="88" Margin="0,8" Style="{StaticResource ManagementTable}">
                         <DataGrid.Columns>

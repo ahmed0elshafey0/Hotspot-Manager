@@ -1,3 +1,4 @@
+using HotspotManager.Controls;
 using HotspotManager.Engine;
 using HotspotManager.Services;
 using System.Diagnostics;
@@ -235,6 +236,10 @@ internal static class ViewChecks
         ((CheckBox)groupEditor.FindName("ShareSpeed")).IsChecked=true;
         ((ComboBox)groupEditor.FindName("MemberSearch")).SelectedIndex=0;
         if(((DataGrid)groupEditor.FindName("Members")).Items.Count!=1) throw new Exception("Group member picker");
+        var memberFilter = (TextBox)groupEditor.FindName("MemberFilter");
+        memberFilter.Text = "no-such-member";
+        if (((DataGrid)groupEditor.FindName("Members")).Items.Count != 0)
+            throw new Exception("Member filter did not narrow the results");
         ((Button)groupEditor.FindName("Save")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (groupFixture.For("02:00:00:00:11:22")?.Allowance!=200*1024*1024) throw new Exception("Group editor");
 
@@ -694,6 +699,15 @@ internal static class ViewChecks
                         {
                             tabs.SelectedIndex = tab;
                             window.UpdateLayout();
+                            if (pages[i] == "Reports")
+                            {
+                                var item = (TabItem)tabs.Items[tab];
+                                var line = (Border)item.Template.FindName("Line", item);
+                                if (line.BorderThickness.Bottom <= 0 ||
+                                    ((SolidColorBrush)line.Background).Color != ThemeService.Brush("PanelBrush").Color ||
+                                    tabs.Items.Cast<TabItem>().Any(t => Math.Abs(t.ActualWidth - item.ActualWidth) > 1.1))
+                                    throw new Exception("Uneven or shaded report headers");
+                            }
                             if (pages[i] == "About")
                             {
                                 string[] fields = tab switch { 0 => ["AboutTitle"], 2 => ["WebPasswordHint"], 3 => ["PrivacyBody", "CreditsBody"], _ => [] };
@@ -758,14 +772,30 @@ internal static class ViewChecks
         nav.SelectedIndex = 4;
         ((TabControl)window.FindName("PolicyTabs")).SelectedIndex = 2;
         var picker = (ComboBox)window.FindName("DevicePicker");
+        var addTool = (InlineTool)window.FindName("AddDeviceTool");
+        var searchTool = (InlineTool)window.FindName("GroupSearchTool");
+        var groupSearch = (TextBox)window.FindName("GroupSearch");
+        if (picker.Visibility != Visibility.Collapsed || groupSearch.Visibility != Visibility.Collapsed)
+            throw new Exception("Device tools should start closed");
+        searchTool.SetOpen(true, false);
+        groupSearch.Text = "no-such-device";
+        if (groupSearch.Visibility != Visibility.Visible || picker.Visibility != Visibility.Collapsed)
+            throw new Exception("Searching should not open the add picker");
+        addTool.SetOpen(true, false);
+        window.UpdateLayout();
+        if (groupSearch.Visibility != Visibility.Collapsed || groupSearch.Text != "" || !picker.IsVisible)
+            throw new Exception("Opening the add picker left a hidden filter");
         picker.ApplyTemplate();
         var findDevice = (TextBox)picker.Template.FindName("PART_EditableTextBox",picker);
+        if (picker.Template.FindName("PickerHint",picker) is not TextBlock { Visibility: Visibility.Visible } pickerWatermark ||
+            string.IsNullOrWhiteSpace(pickerWatermark.Text)) throw new Exception("Device picker hint missing");
         if (!picker.IsEditable || findDevice.Visibility!=Visibility.Visible) throw new Exception("Inline device search unavailable");
         if (picker.Items[0] != first || !((DeviceRow)picker.Items[2]).IsUnknown)
             throw new Exception("Device picker must sort named clients first");
         HotspotManager.Services.DevicePickerBehavior.Open(picker,findDevice);
         if(!picker.IsDropDownOpen) throw new Exception("Device picker did not open for editing");
         findDevice.Text = "ahM";
+        if (pickerWatermark.Visibility != Visibility.Collapsed) throw new Exception("Hint covers device input");
         if (picker.Items.Count != 1 || picker.Items[0] != first) throw new Exception($"Device search: {picker.Items.Count} results for {findDevice.Text}, selection {picker.SelectedIndex}");
         picker.IsDropDownOpen=false;
         picker.SelectedItem = first;

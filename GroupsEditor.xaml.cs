@@ -33,7 +33,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
 
         GroupTab.Header=L("Groups","المجموعات");
         ProfileTab.Header=L("Speed profiles","باقات السرعة");
-        Heading.Text=L("Find a group","بحث عن مجموعة");
+        Heading.Text=L("Groups","المجموعات");
         NewProfile.Content=L("+ New profile","باقة جديدة +");
         ProfileHint.Text=L("Set a per-device or shared group speed. Choose the sharing mode in Groups. Enter 0 for unlimited.",
             "حدّد سرعة الباقة واختر طريقة مشاركتها في المجموعات. اكتب صفرًا لسرعة غير محدودة.");
@@ -59,7 +59,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         ExtraLabel.Text=L("Extra this cycle (MB)","إضافي لهذه الدورة (MB)");
         DayLabel.Text=L("Renewal day (1–31)","يوم التجديد (١–٣١)");
         Carry.Content=L("Carry unused base allowance for one cycle","ترحيل المتبقي من الكوتة الأساسية لدورة واحدة");
-        MemberLabel.Text=L("Find members by name, IP or MAC","ابحث بالاسم أو عنوان IP أو MAC");
+        MemberLabel.Text=L("Group members","أعضاء المجموعة");
         Notice.Text=L("Saving moves selected devices and includes existing WAN usage for this cycle. Individual quotas still cut off access.",
             "عند الحفظ ينتقل الجهاز مع استهلاك الإنترنت للدورة الحالية. نفاد الكوتة الفردية يقطع الإنترنت.");
         Save.Content=L("Save group","حفظ المجموعة");
@@ -134,8 +134,18 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         MemberSearch.Text="";
         var devices=_devices().OrderBy(d=>d.IsUnknown).ThenBy(d=>d.DeviceType).ToArray();
         Members.ItemsSource=devices.Where(d=>_selected.Contains(d.MacAddress)).ToArray();
+        ApplyMemberFilter();
         MemberSearch.ItemsSource=devices.Where(d=>!_selected.Contains(d.MacAddress)).ToArray();
     }
+    private void FilterMembers(object sender, TextChangedEventArgs e) => ApplyMemberFilter();
+
+    private void ApplyMemberFilter()
+    {
+        if (Members?.ItemsSource == null) return;
+        var search = MemberFilter.Text.Trim();
+        Members.Items.Filter = search.Length == 0 ? null : item => ((DeviceRow)item).MatchesSearch(search);
+    }
+
     private void MemberQuery(object sender,TextChangedEventArgs e)
     {
         if(MemberSearch?.SelectedItem!=null || e.OriginalSource is not System.Windows.Controls.TextBox box ||

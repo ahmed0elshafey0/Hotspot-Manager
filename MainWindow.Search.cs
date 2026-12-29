@@ -25,6 +25,8 @@ public partial class MainWindow
             {
                 MainTabControl.SelectedIndex=3;
                 ReportsTabs.SelectedIndex=tab;
+                if (filter.Length > 0 && ReportFilterPanel.Visibility != Visibility.Visible)
+                    ToggleReportFilters(this, new RoutedEventArgs());
                 ReportSearchBox.Text=filter;
             }
             void Groups(Guid? group,Guid? profile)
@@ -51,6 +53,7 @@ public partial class MainWindow
                 entries.Add(new(d.DeviceType,d.IpAddress+" · "+d.MacAddress,()=>{
                     MainTabControl.SelectedIndex=2;
                     DeviceTabs.SelectedIndex=0;DeviceFilterComboBox.SelectedIndex=0;
+                    DevicesTool.SetOpen(true, false);
                     DeviceSearchBox.Text=d.MacAddress;
                 },d.DetectedName+" "+d.UserAlias+" device جهاز"));
             foreach(var g in _quotaState.Policies.Groups)
@@ -78,7 +81,9 @@ public partial class MainWindow
                 if(_exiting)return;
                 foreach(var r in records.Rules)
                     entries.Add(new(r.Domain,UiLanguage.Current["RPGlobal"],()=>{
-                        MainTabControl.SelectedIndex=4;PolicyTabs.SelectedIndex=0;WebsiteSearchBox.Text=r.Domain;
+                        MainTabControl.SelectedIndex=4;PolicyTabs.SelectedIndex=0;
+                        SitesTool.SetOpen(true, false);
+                        WebsiteSearchBox.Text=r.Domain;
                     },"rule site حظر موقع"));
                 foreach(var domain in records.Domains)
                     entries.Add(new(domain,UiLanguage.Current["SiteVisits"],()=>Report(2,domain),"domain website سجل موقع"));
