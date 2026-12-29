@@ -113,6 +113,7 @@ public partial class MainWindow : Window
 
     private sealed class QuotaState
     {
+        public GroupPolicies Policies { get; set; } = new();
         public decimal TotalQuotaGb { get; set; } = 20m;
         [System.Text.Json.Serialization.JsonIgnore]
         public long TotalUsedBytes { get; set; }
@@ -1312,7 +1313,7 @@ public partial class MainWindow : Window
                         : "Unknown device";
                     var displayIp = client.IpAddresses.FirstOrDefault(ip => IPAddress.TryParse(ip, out var parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
                         ?? client.IpAddresses.FirstOrDefault() ?? "—";
-                    var approved = _trafficEngine.GetDevice(client.MacAddress) is { InternetEnabled: true, QuotaExceeded: false };
+                    var approved = _trafficEngine.GetDevice(client.MacAddress) is { } existingDevice && _quotaState.Policies.Resolve(existingDevice).Allowed;
                     ShowNotification(NotificationKind.DeviceConnection, "New device connected", $"{name} connected to your hotspot.\nInternet: {(approved ? "allowed" : "OFF — approval required")} · IP: {displayIp}");
                 }
             }
@@ -1342,9 +1343,9 @@ public partial class MainWindow : Window
                     DownloadTotalText = FormatUsage(snapshot.LifetimeReceivedBytes),
                     UploadTotalText = FormatUsage(snapshot.LifetimeSentBytes),
                     SpeedText = _trafficMonitor?.IsRunning == true ? FormatSpeed(snapshot.DownloadKbps, snapshot.UploadKbps) : "—",
-                    InternetEnabled = snapshot.InternetEnabled && !snapshot.QuotaExceeded,
+                    InternetEnabled = _quotaState.Policies.Resolve(snapshot).Allowed,
                     CanControlInternet = _trafficMonitor?.IsRunning == true,
-                    QuotaExceeded = snapshot.QuotaExceeded,
+                    QuotaExceeded = snapshot.QuotaExceeded || _quotaState.Policies.For(snapshot.DeviceKey)?.Spent == true,
                     QuotaText = FormatQuota(snapshot),
                     QuotaPercent = snapshot.QuotaPercent,
                     DownloadLimitMbps = snapshot.DownloadLimitMbps,
@@ -2077,8 +2078,8 @@ public partial class MainWindow : Window
             saved.SpeedText = online && meterOn ? FormatSpeed(snapshot.DownloadKbps, snapshot.UploadKbps) : "—";
             saved.QuotaPercent = snapshot.QuotaPercent;
             saved.QuotaText = FormatQuotaForDevice(snapshot, saved.MacAddress);
-            saved.QuotaExceeded = snapshot.QuotaExceeded;
-            saved.InternetEnabled = snapshot.InternetEnabled && !snapshot.QuotaExceeded;
+            saved.QuotaExceeded = snapshot.QuotaExceeded || _quotaState.Policies.For(snapshot.DeviceKey)?.Spent == true;
+            saved.InternetEnabled = _quotaState.Policies.Resolve(snapshot).Allowed;
             saved.CanControlInternet = meterOn;
             saved.DownloadLimitMbps = snapshot.DownloadLimitMbps;
             saved.UploadLimitMbps = snapshot.UploadLimitMbps;
@@ -2185,6 +2186,7 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaUnits.Remove(device.MacAddress);
             _quotaState.DeviceQuotaPeriods.Remove(device.MacAddress);
             _quotaState.Calendar.Remove(device.MacAddress);
+            _quotaState.Policies.RemoveMember(device.MacAddress);
             foreach (var key in _reportUsageBuffer.Keys.Where(k => string.Equals(k.Mac, device.MacAddress, StringComparison.OrdinalIgnoreCase)).ToArray())
                 _reportUsageBuffer.Remove(key);
             _quotaState.DeviceQuotaPeriodUsedBytes.Remove(device.MacAddress);
@@ -2246,6 +2248,7 @@ public partial class MainWindow : Window
             _reportUsageBuffer.Clear();
             _quotaState.DeviceQuotaPeriodUsedBytes.Clear();
             _quotaState.DeviceQuotaPeriodKeys.Clear();
+            _quotaState.Policies.RemoveMember(null);
             _quotaState.DeviceQuotaWarningsShown.Clear();
             SaveQuotaState();
             _trafficEngine.ClearDevices();
@@ -2486,8 +2489,9 @@ public partial class MainWindow : Window
         foreach (var snapshot in _trafficEngine.Devices)
         {
             var usedBytes = Math.Max(0, _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(snapshot.DeviceKey));
-            _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, snapshot.InternetEnabled, snapshot.QuotaBytes, snapshot.QuotaEnabled,
-                snapshot.DownloadLimitMbps, snapshot.UploadLimitMbps, usedBytes);
+            var effective = _quotaState.Policies.Resolve(snapshot);
+            _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, snapshot.InternetEnabled && effective.Reason!="shared",
+                snapshot.QuotaBytes, snapshot.QuotaEnabled, effective.Down, effective.Up, usedBytes);
         }
         _trafficMonitor.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
         _trafficMonitor.SetClients(_lastDiscoveredClients);
@@ -2850,7 +2854,7 @@ public partial class MainWindow : Window
     {
         if (sender is not ToggleButton toggle || toggle.DataContext is not DeviceRow device) return;
         var snapshot = _trafficEngine.GetDevice(device.MacAddress);
-        if (toggle.IsChecked == true && snapshot?.QuotaExceeded == true)
+        if (toggle.IsChecked == true && (snapshot?.QuotaExceeded == true || _quotaState.Policies.For(device.MacAddress)?.Spent == true))
         {
             device.InternetEnabled = false;
             toggle.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateTarget();
@@ -2885,6 +2889,8 @@ public partial class MainWindow : Window
                 if (loaded != null)
                 {
                     _quotaState = loaded;
+                    _quotaState.Policies ??= new();
+                    _quotaState.Policies.Accrue(DateTime.Now,[]);
                     _quotaState.DeviceQuotas ??= new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
                     _quotaState.DeviceQuotaUnits ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     _quotaState.DeviceQuotaPeriods ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -3269,6 +3275,7 @@ public partial class MainWindow : Window
         var samples = monitor.DrainSamples(elapsed);
         foreach (var sample in samples)
             EnsureDeviceQuotaPeriodForMac(sample.DeviceKey, sampleNow);
+        var groupChanged = _quotaState.Policies.Accrue(sampleNow,samples);
         _trafficEngine.ProcessBatch(samples, _quotaState.DeviceQuotaPeriodUsedBytes);
         foreach (var sample in samples)
         {
@@ -3293,7 +3300,7 @@ public partial class MainWindow : Window
         _quotaState.TotalUsedBytes = _trafficEngine.SessionTotalBytes;
         EnsureCurrentMonthUsage();
         _quotaState.MonthlyUsedBytes = SaturatingAdd(_quotaState.MonthlyUsedBytes, receivedAndSent);
-        if (receivedAndSent > 0) SaveQuotaState();
+        if (receivedAndSent > 0 || groupChanged) SaveQuotaState();
         if (DateTime.UtcNow - _lastReportUsageFlushUtc >= TimeSpan.FromSeconds(10)) FlushReportUsageBuffer();
         UpdateMonthlyUsageFooter();
     }
@@ -3320,8 +3327,8 @@ public partial class MainWindow : Window
             row.QuotaText = _devices.Contains(row) ? FormatQuota(snapshot) : FormatQuotaForDevice(snapshot, row.MacAddress);
             row.DownloadLimitMbps = snapshot.DownloadLimitMbps;
             row.UploadLimitMbps = snapshot.UploadLimitMbps;
-            row.QuotaExceeded = snapshot.QuotaExceeded;
-            row.InternetEnabled = snapshot.InternetEnabled && !snapshot.QuotaExceeded;
+            row.QuotaExceeded = snapshot.QuotaExceeded || _quotaState.Policies.For(snapshot.DeviceKey)?.Spent == true;
+            row.InternetEnabled = _quotaState.Policies.Resolve(snapshot).Allowed;
             row.CanControlInternet = meterOn;
         }
         UpdateSelectedDetails();

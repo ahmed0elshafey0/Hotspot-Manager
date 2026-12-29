@@ -176,6 +176,18 @@ internal static class ViewChecks
         var window = app.MainWindow as MainWindow ?? throw new InvalidOperationException("Application startup did not create a main window");
         if (app.Windows.OfType<MainWindow>().Count() != 1)
             throw new InvalidOperationException("Application startup must create exactly one main window");
+        var groupFixture = new GroupPolicies();
+        var groupEditor = new GroupsWindow(()=>groupFixture,()=>new[] { new DeviceRow { DeviceType="Fixture", MacAddress="02:00:00:00:11:22" } },
+            edit=>edit(groupFixture)) { Owner=window };
+        groupEditor.Show();
+        ((TextBox)groupEditor.FindName("GroupName")).Text="Family";
+        ((TextBox)groupEditor.FindName("Quota")).Text="200";
+        ((CheckBox)groupEditor.FindName("Shared")).IsChecked=true;
+        ((CheckBox)((StackPanel)groupEditor.FindName("Members")).Children[0]).IsChecked=true;
+        ((Button)groupEditor.FindName("Save")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (groupFixture.For("02:00:00:00:11:22")?.Allowance!=200*1024*1024) throw new Exception("Group editor");
+        groupEditor.Close();
+        Console.WriteLine("Group editor saved shared allowance");
         var nav = (ListBox)window.FindName("MainTabControl");
         var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking", "About" };
         if (window.WindowState != WindowState.Maximized || window.FindName("ThemeSelector") is not ListBox themes || themes.Items.Count != 4)

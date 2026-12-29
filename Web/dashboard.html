@@ -181,6 +181,7 @@ th,td{text-align:center;vertical-align:middle}
 <table><thead><tr><th>الجهاز</th><th>عنوان IP</th><th>السرعة</th><th>الحصة المستخدمة</th></tr></thead><tbody id="online"></tbody></table>
 </section>
 <section id="clients" class="stack" hidden>
+<div id="groupStats" class="stack" hidden></div>
 <input type="search" id="clientSearch" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث في الأجهزة">
 <div id="detail" hidden class="stack"></div><div id="devices"></div>
 </section>
@@ -431,6 +432,16 @@ function render(){
  const picked=new Set(Array.from($('choices').querySelectorAll('input:checked'),el=>el.value));
  const expanded=new Set(Array.from(document.querySelectorAll('#devices details[open]'),e=>e.parentElement.dataset.mac));
  for(const id of ['devices','online','choices','rules','history','usage'])$(id).replaceChildren();
+ const membership=new Map();
+ $('groupStats').replaceChildren();$('groupStats').hidden=!s.groups?.length;
+ for(const g of s.groups||[]){
+  const card=node($('groupStats'),'article','');
+  node(card,'strong',g.name+(g.profile?' · '+g.profile:''));
+  for(const mac of g.members)membership.set(mac.toLowerCase(),g);
+  const online=s.clients.filter(c=>c.online&&membership.get(c.mac.toLowerCase())===g).length;
+  node(card,'p',online+'/'+g.members.length+tr(' online · ',' متصل · ')+g.used+(g.shared?' / '+g.limit:'')+tr(' · Renews ',' · التجديد ')+g.renew,g.spent?'blocked':'');
+  if(g.shared)meter(card,g.percent);
+ }
  for(const c of s.clients){
   if(c.online){
    const row=node($('online'),'tr','');
@@ -442,12 +453,14 @@ function render(){
   const description=c.name+' · '+c.ip+' · '+c.mac;
   check($('choices'),description,c.mac,picked.has(c.mac));
   const card=node($('devices'),'article',''),head=node(card,'div','','device-head');
-  card.dataset.search=description.toLowerCase();
+  const group=membership.get(c.mac.toLowerCase());
+  card.dataset.search=(description+' '+(group?.name||'')).toLowerCase();
   card.dataset.mac=c.mac;
   const info=node(head,'div',''),top=node(info,'div','','row');
   node(node(top,'strong',''),'bdi',c.name);
   node(top,'small',c.online?tr("Online",'متصل'):tr("Offline",'غير متصل'),c.online?'pill':'');
   node(info,'small',c.ip+' · '+c.mac).dir='ltr';
+  if(group)node(info,'small',group.name+(group.spent?tr(' · Shared quota reached',' · نفدت الكوتة المشتركة'):''),group.spent?'blocked':'muted');
   const rates=node(head,'div','');
   node(rates,'small',tr("Monthly usage",'استهلاك الشهر'));
   node(rates,'bdi',c.monthly);

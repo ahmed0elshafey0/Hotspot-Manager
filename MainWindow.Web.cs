@@ -209,7 +209,7 @@ public partial class MainWindow
                 });
             case "access":
                 var client = Client();
-                if (c.Enabled && client.QuotaExceeded) throw new InvalidOperationException();
+                if (c.Enabled && (client.QuotaExceeded || _quotaState.Policies.For(client.MacAddress)?.Spent==true)) throw new InvalidOperationException();
                 _trafficEngine.SetDeviceInternetEnabled(client.MacAddress,c.Enabled);
                 RefreshClients();
                 break;
@@ -323,6 +323,11 @@ public partial class MainWindow
             hourly = data.Hourly,
             status = RoutingIndicatorText.Text, starting = _startingRoute, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
+            groups = _quotaState.Policies.Groups.Select(g=>new {
+                g.Name, members=g.Members, g.Shared, g.Spent, used=FormatUsage(g.Used), limit=FormatUsage(g.AvailableBytes),
+                percent=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0,
+                renew=g.Renewal(now).ToString("yyyy-MM-dd"), profile=_quotaState.Policies.Profiles.Find(p=>p.Id==g.ProfileId)?.Name
+            }).ToArray(),
             clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
                 deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),
                 online = d.IsOnline, access = d.InternetEnabled, spent = d.QuotaExceeded, monthly = d.MonthlyUsageText,

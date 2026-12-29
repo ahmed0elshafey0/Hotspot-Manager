@@ -9,6 +9,8 @@ if (args is ["--native", var nativeRoot])
     return;
 }
 
+GroupChecks.Run();
+
 static void Check(bool ok, string message)
 {
     if (!ok) throw new InvalidOperationException(message);

@@ -1,3 +1,7 @@
+# Advanced group work in progress
+
+feature/advanced-groups builds on f739d25. M2 started. Engine/GroupPolicies, GroupsWindow, MainWindow.Groups, metering, web group summary and tests. Test new groups and renewal before integration. Monitor active quota reconciliation and membership changes. Do not merge as 1.0.39.
+
 # Advanced Network Management — checkpoint 1
 
 Baseline v1.0.38 c0921c516fcbdfa0ba7f4de77ab692ec6b68aa9f. Branch feature/advanced-stability. Read the 1708-line brief in /workspace/scratch/advanced.txt before continuing. Last commit via git log -1. No changes to a live network. Keep new network controls opt-in, no separate NAT or site speeds. No main push until stable and tested. Estimate by completed scope, not time.
