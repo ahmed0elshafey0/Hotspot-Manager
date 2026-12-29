@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using HotspotManager.Models;
+using HotspotManager.Engine;
 using HotspotManager.Services;
 using Windows.Networking.NetworkOperators;
 
@@ -14,6 +15,20 @@ public partial class MainWindow
 {
     private readonly SemaphoreSlim _routeGate = new(1, 1);
     private bool _exiting;
+    private bool _restoringRoute;
+    private bool _waitingForRoute;
+
+    private void RouteEdited()
+    {
+        if(_waitingForRoute && !_restoringRoute && !_refreshingAdapters && !_suppressTargetModeSync && !_loadingGateway)
+            _routeRevision++;
+    }
+
+    private void RouteNotice(string message,string caption,MessageBoxButton buttons,MessageBoxImage image)
+    {
+        if(_restoringRoute) RoutingStatusText.Message=message;
+        else ThemedMessageDialog.Show(message,caption,buttons,image);
+    }
     private NetworkOperatorTetheringManager? _managedHotspot;
 
     private bool _routeObserved;
@@ -112,13 +127,17 @@ public partial class MainWindow
     {
         if (!_engineSettings.StartOnLogon) return;
         StartOnLogonToggle.IsEnabled = false;
-        try { await Task.Run(() => StartupTask.Configure(true)); }
-        catch (Exception ex)
+        try
         {
-            StartOnLogonToggle.IsChecked = _engineSettings.StartOnLogon = false;
-            SaveEngineSettings();
-            ThemedMessageDialog.Show(T("Windows startup registration failed. ", "تعذّر إعداد التشغيل مع ويندوز. ") + ex.Message,
-                "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Warning);
+            for(int attempt=0;attempt<3 && !_exiting && _engineSettings.StartOnLogon;attempt++)
+            {
+                try { await Task.Run(() => StartupTask.Configure(true)); return; }
+                catch(Exception ex)
+                {
+                    if(attempt<2) await Task.Delay(3000);
+                    else RoutingStatusText.Message=T("Windows startup registration failed. ", "تعذّر إعداد التشغيل مع ويندوز. ")+ex.Message;
+                }
+            }
         }
         finally { StartOnLogonToggle.IsEnabled = true; }
     }
@@ -164,7 +183,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            ThemedMessageDialog.Show("Could not save settings. Changes may be lost on restart.\n" + ex.Message,
+            RouteNotice("Could not save settings. Changes may be lost on restart.\n" + ex.Message,
                 "Settings", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -181,7 +200,7 @@ public partial class MainWindow
 
     private void ClearResume()
     {
-        if (_exiting || !_engineSettings.ResumeSharing) return;
+        if (_exiting || _restoringRoute || !_engineSettings.ResumeSharing) return;
         _engineSettings.ResumeSharing = false;
         SaveEngineSettings();
     }
@@ -224,65 +243,73 @@ public partial class MainWindow
             }
         }
         if (settings.InternetAdapterId == null) return;
-        if (settings.RestoreRouting && settings.ResumeSharing)
+        AdapterRow? Target() => _targetAdapters.FirstOrDefault(a=>SameAdapterId(a.Id,settings.TargetAdapterId??""));
+        void Select(AdapterRow? source,AdapterRow? target)
         {
-            var revision = _routeRevision;
-            int stable = 0;
-            for (int attempt = 0; attempt < 36; attempt++)
+            if(source!=null)
             {
-                var upstream = FindAdapterById(settings.InternetAdapterId);
-                var output = _targetAdapters.FirstOrDefault(a => SameAdapterId(a.Id, settings.TargetAdapterId ?? ""));
-                bool ready = IsUsableInternetSource(upstream) && (settings.EthernetMode
-                    ? IsEthernetAdapter(output) && output?.Status == "Up"
-                    : settings.TargetAdapterId == null || IsWirelessAdapter(output));
-                if (ready)
+                AdapterSelector.SelectedItem=source;
+                _sourceSelectionExplicit=true;
+            }
+            RestoreRouteSelection(source,target);
+        }
+        if(!settings.RestoreRouting || !settings.ResumeSharing)
+        {
+            Select(FindAdapterById(settings.InternetAdapterId),Target());
+            return;
+        }
+
+        int revision=_routeRevision;
+        bool Pending()=>!_exiting && revision==_routeRevision && ReferenceEquals(settings,_engineSettings) &&
+            settings.RestoreRouting && settings.ResumeSharing && !_ethernetSharingActive && _managedHotspot==null;
+        bool Ready()
+        {
+            if(_routeGate.CurrentCount==0) return false;
+            RefreshAdapters();
+            var source=FindAdapterById(settings.InternetAdapterId);
+            var target=Target();
+            if(!IsUsableInternetSource(source) || (settings.EthernetMode
+                ? !IsEthernetAdapter(target) || target?.Status!="Up" || SameAdapterId(source!.Id,target.Id)
+                : settings.TargetAdapterId!=null && !IsWirelessAdapter(target)))
+            {
+                RoutingStatusText.Message=T("Waiting for the saved network adapters…","في انتظار كروت الشبكة المحفوظة…");
+                return false;
+            }
+            _=CreateManagerForAdapter(source!);
+            return true;
+        }
+        async Task<bool> Attempt()
+        {
+            _restoringRoute=true;
+            try
+            {
+                var source=FindAdapterById(settings.InternetAdapterId);
+                var target=Target();
+                Select(source,target);
+                if(source==null || AdapterSelector.SelectedItem!=source ||
+                   (target!=null && TargetAdapterSelector.SelectedItem!=target) ||
+                   settings.EthernetMode!=IsTargetEthernetSelected()) return false;
+                if(settings.EthernetMode)
                 {
-                    // Windows can report an address and gateway before the connection profile exists.
-                    try { _ = CreateManagerForAdapter(upstream!); }
-                    catch { ready = false; }
+                    if(target==null || OutputModeCombo.SelectedIndex!=1) return false;
+                    // A leftover per-adapter editor file can describe a different, unsaved route.
+                    GatewayIpBox.Text=(settings.GatewayAddress??"").Trim();
+                    var route=WebRoute();
+                    await RunRouteChangeAsync(()=>StartWiredAsync(route));
                 }
-                stable = ready ? stable + 1 : 0;
-                if (stable >= 2) break;
-                await Task.Delay(2500);
-                if (_exiting || revision != _routeRevision || !settings.RestoreRouting ||
-                    !ReferenceEquals(settings,_engineSettings) || HotspotContentGrid.IsKeyboardFocusWithin) return;
-                RefreshAdapters();
+                else await RunRouteChangeAsync(StartHotspotAsync);
+                return _trafficMonitor?.IsRunning==true;
             }
-            if (stable < 2)
-            {
-                RoutingStatusText.Message = T("Saved route unavailable. Connect the original adapters and start sharing.",
-                    "المسار المحفوظ غير متاح. وصّل كروت الشبكة الأصلية وابدأ المشاركة.");
-                return;
-            }
+            finally { _restoringRoute=false; revision=_routeRevision; }
         }
-        var source = FindAdapterById(settings.InternetAdapterId);
-        var target = _targetAdapters.FirstOrDefault(a => SameAdapterId(a.Id, settings.TargetAdapterId ?? ""));
-        if (source != null)
+        _waitingForRoute=true;
+        try
         {
-            AdapterSelector.SelectedItem = source;
-            _sourceSelectionExplicit = true;
+            await RouteRecovery.Run(Pending,Ready,Attempt,
+                error=>RoutingStatusText.Message=T("Retrying saved route. ","إعادة محاولة تشغيل المسار المحفوظ. ")+error.Message,
+                Task.Delay);
         }
-        var resume = settings.ResumeSharing && settings.RestoreRouting;
-        var exactPair = source != null && (settings.EthernetMode ? target != null :
-            settings.TargetAdapterId == null || IsWirelessAdapter(target));
-        var canResume = RestoreRouteSelection(source, target);
-        if (!resume) return;
-        if (settings.EthernetMode && source != null && target != null && IsUsableInternetSource(source) &&
-            AdapterSelector.SelectedItem == source && TargetAdapterSelector.SelectedItem == target &&
-            IsTargetEthernetSelected() && IsEthernetAdapter(target) &&
-            GatewayIpBox.Text.Trim() == (settings.GatewayAddress ?? "").Trim())
-        {
-            var route = WebRoute();
-            try { await RunRouteChangeAsync(() => StartWiredAsync(route)); }
-            catch (Exception ex) { RoutingStatusText.Message = ex.Message; }
-            return;
-        }
-        if (!canResume || !exactPair)
-        {
-            GoToRouting_Click(this, e);
-            return;
-        }
-        if (!settings.EthernetMode) await RunRouteChangeAsync(StartHotspotAsync);
+        finally { _waitingForRoute=false; }
     }
 
     private bool RestoreRouteSelection(AdapterRow? source, AdapterRow? target)
@@ -306,6 +333,7 @@ public partial class MainWindow
             return false;
         }
         if (!wired) return true;
+        if(_restoringRoute) return true;
         RoutingStatusText.Message = "Review Gateway IPv4 and click Start sharing to enable ICS.";
         return false;
     }
@@ -385,7 +413,7 @@ public partial class MainWindow
             var wifiActive = _managedHotspot?.TetheringOperationalState == TetheringOperationalState.On;
             try
             {
-                if (wifiActive || _ethernetSharingActive || !_engineSettings.ResumeSharing)
+                if (!_engineSettings.ResumeSharing || (_trafficMonitor?.IsRunning==true && (wifiActive || _ethernetSharingActive)))
                     RememberSession(wifiActive);
             }
             catch (CryptographicException ex)

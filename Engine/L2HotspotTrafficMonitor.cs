@@ -707,7 +707,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             var packetBytes = data.Length;
             var isUpload = sourceIsClient;
             Sites.Charge(runtime.MacAddress, data.AsSpan(offset + 2), !isUpload, packetBytes, Environment.TickCount64);
-            if (IsRateBlocked(runtime, isUpload, packetBytes)) return;
+            if (IsRateBlocked(runtime, isUpload, NetworkPolicy.RateCharge(data.AsSpan(offset+2),packetBytes))) return;
             lock (runtime.SampleGate)
             {
                 if (ShouldBlock(runtime)) return;
@@ -829,8 +829,14 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         if (IndividualRateBlocked(runtime,isUpload,packetBytes)) return true;
         if(group==null) return false;
         var blocked=group.Observe(isUpload,packetBytes,Environment.TickCount64,out var changed);
-        if(changed) ApplyAllPolicies();
+        if(changed) ApplyGroupRate(group);
         return blocked && runtime.PolicyAttemptFailed==0;
+    }
+
+    private void ApplyGroupRate(GroupRate group)
+    {
+        foreach(var member in Volatile.Read(ref _activeByMac).Values)
+            if(ReferenceEquals(member.Rate,group)) ApplyPolicy(member);
     }
 
     private bool IndividualRateBlocked(ClientRuntime runtime,bool isUpload,int packetBytes)
@@ -861,7 +867,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             if(!group.UpBlocked && !group.DownBlocked) continue;
             group.Observe(true,0,tick,out var upChanged);
             group.Observe(false,0,tick,out var downChanged);
-            if(upChanged || downChanged) ApplyAllPolicies();
+            if(upChanged || downChanged) ApplyGroupRate(group);
         }
         if (tick >= Interlocked.Read(ref _nextAppCleanup))
         {

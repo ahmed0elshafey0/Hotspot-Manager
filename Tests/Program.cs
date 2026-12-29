@@ -262,6 +262,40 @@ using (var meter = new L2HotspotTrafficMonitor())
     Check(meter.DrainSamples(120).Single().IntervalSeconds == 120,"Meter preserves elapsed interval");
     Check(meter.DrainSamples(double.NaN).Single().IntervalSeconds == 2,"Invalid interval fallback");
 }
+{
+    int probes=0,starts=0,errors=0;
+    RouteRecovery.Run(()=>true,()=>++probes>55,()=>{
+        starts++;
+        if(starts==1) throw new IOException("adapter pending");
+        return Task.FromResult(starts==3);
+    },_=>errors++,delay=>Task.CompletedTask).GetAwaiter().GetResult();
+    Check(probes==58 && starts==3 && errors==1,"Late adapter and failed restoration retry");
+    bool pending=true;
+    RouteRecovery.Run(()=>pending,()=>false,()=>throw new Exception("unexpected restart"),_=>errors++,
+        delay=>{pending=false;return Task.CompletedTask;}).GetAwaiter().GetResult();
+    Check(!pending && errors==1,"Cancel pending restore on manual changes");
+}
+{
+    var ip=new byte[1500];ip[0]=0x45;ip[9]=6;ip[32]=0x50;
+    int cost=NetworkPolicy.RateCharge(ip,1514);
+    Check(cost==1460 && NetworkPolicy.RateCharge(ip.AsSpan(0,40),54)==54,"Bulk payload and ACK accounting");
+    foreach(int target in new[]{14,20,25})
+    {
+        var shared=new GroupRate();
+        long rate=target*125000L,total=0;
+        shared.Configure(rate,0,0);
+        for(int ms=0;ms<60000;ms++)
+        {
+            if(ms%25==0) shared.Observe(false,0,ms,out _);
+            if(ms%1000==0) shared.Configure(rate,0,ms);
+            for(int flow=0;flow<3 && !shared.DownBlocked;flow++)
+                for(int frame=0;frame<3 && !shared.DownBlocked;frame++)
+                    if(!shared.Observe(false,cost,ms,out _)) total+=1460;
+        }
+        Check(Math.Abs(1-total/(60d*rate))<0.01,"Shared throughput target");
+        Console.WriteLine($"Synthetic TCP payload: {target} Mbps target, {total/7500000d:F3} Mbps admitted");
+    }
+}
 var simulated = new RateBudget();
 simulated.Configure(100000,0);
 long admitted = 0;
@@ -277,7 +311,8 @@ var bucket = new RateBudget();
 bucket.Configure(100000, 0);
 Check(!bucket.Observe(0, 15000) && bucket.Blocked, "Burst budget");
 bucket.Configure(100000, 25);
-Check(bucket.Observe(50, 1000) && bucket.Blocked, "Refresh must not clear debt");
+Check(bucket.Observe(25, 1000) && bucket.Blocked, "Refresh must not clear debt");
+Check(!bucket.Observe(31,0) && !bucket.Blocked,"Short WAN recovery window");
 Check(!bucket.Observe(125, 0) && !bucket.Blocked, "Idle reopening");
 bucket.Configure(0, 126);
 Check(!bucket.Observe(127, int.MaxValue) && !bucket.Blocked, "Unlimited");

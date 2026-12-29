@@ -23,6 +23,12 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     {
         _read=read;_devices=devices;_write=write;
         InitializeComponent();
+        DevicePickerBehavior.Attach(MemberSearch);
+        Members.Loaded+=(_,_)=>{
+            foreach(var column in Members.Columns.OfType<DataGridTextColumn>())
+                column.ElementStyle=Members.TryFindResource(column.DisplayIndex is 1 or 2 ? "DeviceAddressCell":"RuleCell") as Style;
+        };
+        Members.Columns[4].Header=L("Actions","الإجراءات");
         FlowDirection=UiLanguage.Current.Direction;
 
         GroupTab.Header=L("Groups","المجموعات");
@@ -69,13 +75,14 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     private void RefreshUsage()
     {
         var g=_read().Groups.Find(g=>g.Id==_id);
-        if (g==null) { Summary.Text=L("New group","مجموعة جديدة");Usage.Visibility=Visibility.Collapsed;return; }
+        if (g==null) { Summary.ToolTip=null;Summary.Text=L("New group","مجموعة جديدة");Usage.Visibility=Visibility.Collapsed;return; }
         var online=_devices().Count(d=>d.IsOnline && g.Members.Contains(d.MacAddress,StringComparer.OrdinalIgnoreCase));
         Usage.Visibility=g.Shared ? Visibility.Visible : Visibility.Collapsed;
         Usage.Value=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0;
-        var allowance=g.Shared ? $" / {g.AvailableBytes/(double)Mb:N1}" : "";
+        var allowance=g.Shared ? $" / {MainWindow.FormatUsage(g.AvailableBytes)}  ·  {100d*g.Used/g.AvailableBytes:0.#}%" : "";
+        Summary.ToolTip=$"{g.Used/(decimal)Mb:N1} MB"+(g.Shared?$" / {g.AvailableBytes/(decimal)Mb:N1} MB":"");
         var cycle=g.Shared ? $"{L("Renews","التجديد")} {g.Renewal(DateTime.Today):d}" : L("No shared limit","بدون حد مشترك");
-        Summary.Text=$"{online}/{g.Members.Length} {L("online","متصل")}  ·  {g.Used/(double)Mb:N1}{allowance} MB  ·  {cycle}";
+        Summary.Text=$"{online}/{g.Members.Length} {L("online","متصل")}  ·  {MainWindow.FormatUsage(g.Used)}{allowance}  ·  {cycle}";
         if(g.Spent)
         {
             var profile=_read().Profiles.Find(p=>p.Id==g.ProfileId);

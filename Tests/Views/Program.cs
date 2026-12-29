@@ -239,6 +239,11 @@ internal static class ViewChecks
         if (groupFixture.For("02:00:00:00:11:22")?.Allowance!=200*1024*1024) throw new Exception("Group editor");
 
         if (!groupFixture.Groups.Single().ShareSpeed || groupFixture.Groups.Single().ProfileId!=groupFixture.Profiles.Single().Id) throw new Exception("Profile assignment");
+        var sampleBytes=(long)(3674.4m*1048576m);
+        groupFixture.Groups[0]=groupFixture.Groups[0] with { Used=sampleBytes,Allowance=5000L*1048576 };
+        groupEditor.SelectSearchResult(groupFixture.Groups[0].Id,null);
+        if(!((TextBlock)groupEditor.FindName("Summary")).Text.Contains(MainWindow.FormatUsage(sampleBytes)+" / "+MainWindow.FormatUsage(5000L*1048576)))
+            throw new Exception("Group and device must use identical units");
         groupEditor.SelectSearchResult(null,groupFixture.Profiles.Single().Id);
         if (editorTabs.SelectedIndex!=1 || ((Button)groupEditor.FindName("DeleteProfile")).IsEnabled)
             throw new Exception("Assigned profile search and deletion guard");
@@ -752,8 +757,11 @@ internal static class ViewChecks
         if (!picker.IsEditable || findDevice.Visibility!=Visibility.Visible) throw new Exception("Inline device search unavailable");
         if (picker.Items[0] != first || !((DeviceRow)picker.Items[2]).IsUnknown)
             throw new Exception("Device picker must sort named clients first");
+        HotspotManager.Services.DevicePickerBehavior.Open(picker,findDevice);
+        if(!picker.IsDropDownOpen) throw new Exception("Device picker did not open for editing");
         findDevice.Text = "ahM";
         if (picker.Items.Count != 1 || picker.Items[0] != first) throw new Exception($"Device search: {picker.Items.Count} results for {findDevice.Text}, selection {picker.SelectedIndex}");
+        picker.IsDropDownOpen=false;
         picker.SelectedItem = first;
         var groups = (DataGrid)window.FindName("DeviceGroupList");
         var policyGrid = (DataGrid)window.FindName("PolicyList");

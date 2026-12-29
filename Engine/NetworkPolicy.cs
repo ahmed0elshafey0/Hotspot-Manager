@@ -10,6 +10,9 @@ internal sealed class RateBudget
     private long _rate, _last;
     private double _credit;
     private double Capacity => Math.Max(1536, _rate * 0.15);
+    // At normal link speeds reopen after ~30 ms instead of 120 ms. Leave
+    // enough credit for a full frame at low rates, preserving accumulated debt.
+    private double ReopenAt => Math.Max(1536 * 0.8, _rate * 0.030);
     public bool Blocked { get; private set; }
 
     public void Configure(long bytesPerSecond, long now)
@@ -32,7 +35,7 @@ internal sealed class RateBudget
             _credit = Math.Min(ceiling, _credit + (now - _last) * (_rate / 1000d));
             _last = now;
         }
-        if (Blocked && _credit < Capacity * 0.8) return true;
+        if (Blocked && _credit < ReopenAt) return true;
         _credit -= bytes;
         Blocked = _credit <= 0;
         return false;
@@ -43,6 +46,36 @@ internal readonly record struct ClientFilterPolicy(bool PermitInbound, bool Bloc
 
 internal static class NetworkPolicy
 {
+    // Mbps is useful throughput. Compensate for actual link, IP and transport
+    // headers on bulk traffic, bounded to 6% even for tiny control packets.
+    // The independent usage counters always charge the complete captured frame.
+    internal static int RateCharge(ReadOnlySpan<byte> ip,int frameBytes)
+    {
+        if(ip.Length<20) return frameBytes;
+        int header,protocol;
+        switch(ip[0]>>4)
+        {
+            case 4:
+                header=(ip[0]&15)*4;
+                if(header<20 || (ip[6]&0x3f)!=0 || ip[7]!=0) return frameBytes;
+                protocol=ip[9];
+                break;
+            case 6 when ip.Length>=40:
+                header=40;
+                protocol=ip[6];
+                break;
+            default: return frameBytes;
+        }
+        int transport=protocol switch
+        {
+            6 when ip.Length>=header+20 => (ip[header+12]>>4)*4,
+            17 => 8,
+            _ => 0
+        };
+        if(transport==0 || protocol==6 && transport<20 || ip.Length<=header+transport) return frameBytes;
+        return Math.Max(frameBytes-frameBytes*6/100,ip.Length-header-transport);
+    }
+
     public static bool TryRate(string input, out decimal value)
     {
         var normalized = input.Trim().Replace(',', '.').Replace('٫', '.');

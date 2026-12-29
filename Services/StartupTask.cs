@@ -53,6 +53,13 @@ internal static class StartupTask
         task.Principal.LogonType = 3; // Interactive token only, no stored password.
         task.Settings.MultipleInstances = 2;
         task.Settings.ExecutionTimeLimit = "PT0S";
+        task.Settings.StartWhenAvailable = true;
+        if(launch.RunLevel==1)
+        {
+            // Only the installed task directly owns the process and sees its exit code.
+            task.Settings.RestartInterval = "PT1M";
+            task.Settings.RestartCount = 3;
+        }
         task.Settings.DisallowStartIfOnBatteries = false;
         task.Settings.StopIfGoingOnBatteries = false;
         dynamic trigger = task.Triggers.Create(9);

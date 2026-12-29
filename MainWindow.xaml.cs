@@ -160,6 +160,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DevicePickerBehavior.Attach(DevicePicker);
         DevicePicker.ItemsSource = CreateDeviceView(_allDevices, item =>
             ((DeviceRow)item).MatchesSearch(_deviceQuery));
         LoadUpdatePreferences();
@@ -248,6 +249,9 @@ public partial class MainWindow : Window
         KeepDays.Text = _engineSettings.RetentionDays.ToString();
         Loaded += async (_, _) => await ApplyRetentionAsync(_engineSettings.RetentionDays);
         Loaded += RestoreSession;
+        SsidBox.TextChanged+=(_,_)=>RouteEdited();
+        PasswordBox.PasswordChanged+=(_,_)=>RouteEdited();
+        WifiCompatibility.Click+=(_,_)=>RouteEdited();
         Loaded += (_, _) => { if (_engineSettings.StartInTray && _trayIcon != null) HideToTray(); };
         Loaded += DashboardLoaded;
         Loaded += MainWindow_UpdateLoaded;
@@ -1100,19 +1104,19 @@ public partial class MainWindow : Window
     {
         if (_ethernetSharingActive)
         {
-            ThemedMessageDialog.Show("Ethernet sharing is active. Stop Ethernet sharing before starting the Wi-Fi hotspot; Windows ICS and Mobile Hotspot may conflict.", "Output already active", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice("Ethernet sharing is active. Stop Ethernet sharing before starting the Wi-Fi hotspot; Windows ICS and Mobile Hotspot may conflict.", "Output already active", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (AdapterSelector.SelectedItem is AdapterRow selected) _selectedAdapter = selected;
         if (_selectedAdapter == null)
         {
             AdapterWarningText.Visibility = Visibility.Visible;
-            ThemedMessageDialog.Show("Select the internet source adapter first.", "No source selected", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice("Select the internet source adapter first.", "No source selected", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (OutputModeCombo.SelectedIndex != 0 || IsTargetEthernetSelected())
         {
-            ThemedMessageDialog.Show("The target adapter is Ethernet, so Wi-Fi Hotspot controls are disabled for this route. Choose a wireless/non-Ethernet target for Wi-Fi Hotspot, or use Ethernet Sharing (ICS) to distribute Internet over the cable.", "Ethernet target selected", MessageBoxButton.OK, MessageBoxImage.Information);
+            RouteNotice("The target adapter is Ethernet, so Wi-Fi Hotspot controls are disabled for this route. Choose a wireless/non-Ethernet target for Wi-Fi Hotspot, or use Ethernet Sharing (ICS) to distribute Internet over the cable.", "Ethernet target selected", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (!IsUsableInternetSource(_selectedAdapter))
@@ -1122,7 +1126,7 @@ public partial class MainWindow : Window
                 ? $"The selected source '{_selectedAdapter.Name}' has no IPv4 default gateway (current IP: {_selectedAdapter.IPv4}). No alternative internet adapter with a gateway was found."
                 : $"The selected source '{_selectedAdapter.Name}' has no IPv4 default gateway (current IP: {_selectedAdapter.IPv4}). Your likely internet source is '{candidate.Name}' ({candidate.IPv4}, gateway {candidate.DefaultGatewayIPv4}). Select it and click Set as source first.";
             RoutingStatusText.Message = detail;
-            ThemedMessageDialog.Show(detail, "Invalid Internet source", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice(detail, "Invalid Internet source", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1131,7 +1135,7 @@ public partial class MainWindow : Window
         var password = PasswordBox.Password;
         if (string.IsNullOrWhiteSpace(ssid) || ssid.Length > 32)
         {
-            ThemedMessageDialog.Show("The network name must contain between 1 and 32 characters.", "Invalid network name", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice("The network name must contain between 1 and 32 characters.", "Invalid network name", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (password.Length < 8 || password.Length > 63)
@@ -1153,7 +1157,7 @@ public partial class MainWindow : Window
                 var message = T($"Windows is still sharing to {wired.Name}. Select Ethernet Sharing with that pair, start and stop it in RoutePilot, then retry Wi-Fi. No adapter was changed.",
                     $"ما زالت مشاركة ويندوز تعمل على {wired.Name}. اختر مشاركة الإيثرنت لنفس الكارتين وشغّلها ثم أوقفها من البرنامج قبل تشغيل الواي فاي. لم تتغير إعدادات الكروت.");
                 RoutingStatusText.Message = HotspotStatusText.Message = message;
-                ThemedMessageDialog.Show(message, "Windows ICS", MessageBoxButton.OK, MessageBoxImage.Warning);
+                RouteNotice(message, "Windows ICS", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             var config = _tetheringManager.GetCurrentAccessPointConfiguration();
@@ -1183,7 +1187,7 @@ public partial class MainWindow : Window
                 if (result.Status != TetheringOperationStatus.Success && result.Status != TetheringOperationStatus.AlreadyOn)
                 {
                     HotspotStatusText.Message = $"Failed: {result.Status}";
-                    ThemedMessageDialog.Show($"Windows could not start the hotspot.\nStatus: {result.Status}\n{result.AdditionalErrorMessage}", "Hotspot could not start", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    RouteNotice($"Windows could not start the hotspot.\nStatus: {result.Status}\n{result.AdditionalErrorMessage}", "Hotspot could not start", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
             }
@@ -1228,7 +1232,7 @@ public partial class MainWindow : Window
                 TrafficEngineStatusText.Message = "Packet meter: OFF";
                 TrafficEngineStatusText.Foreground = ThemeService.Brush("DangerBrush");
                 await StopHotspotInternalAsync("Stopped because device approval could not be enforced.");
-                ThemedMessageDialog.Show(
+                RouteNotice(
                     "The device approval engine could not start. RoutePilot requested that the hotspot stop to prevent unmanaged access. Verify that Windows shows the hotspot is off.\n\n" +
                     meterError.Message + "\n\nRun Scripts\\Diagnose-Npcap.cmd to check DLLs and driver services. " +
                     "If Npcap was just installed, restart Windows, then launch the app as Administrator.",
@@ -1243,7 +1247,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             HotspotStatusText.Message = "Hotspot error";
-            ThemedMessageDialog.Show($"Could not start Windows hotspot.\n\n{ex.Message}", "Hotspot error", MessageBoxButton.OK, MessageBoxImage.Error);
+            RouteNotice($"Could not start Windows hotspot.\n\n{ex.Message}", "Hotspot error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -1325,7 +1329,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ThemedMessageDialog.Show($"Could not stop Windows hotspot.\n\n{ex.Message}", "Hotspot error", MessageBoxButton.OK, MessageBoxImage.Error);
+            RouteNotice($"Could not stop Windows hotspot.\n\n{ex.Message}", "Hotspot error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -1530,6 +1534,7 @@ public partial class MainWindow : Window
 
     private void GatewayIpBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        RouteEdited();
         if (_loadingGateway || _ethernetSharingActive || OutputModeCombo == null || OutputModeCombo.SelectedIndex <= 0) return;
         UpdateRoutingSummary();
     }
@@ -1567,6 +1572,7 @@ public partial class MainWindow : Window
 
     private void OutputModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        RouteEdited();
         if (RoutingStatusText == null || OutputModeCombo == null || TargetAdapterSelector == null) return;
         if (!_refreshingAdapters && !_suppressTargetModeSync && !_ethernetSharingActive && !IsWifiHotspotActive())
         {
@@ -1702,7 +1708,7 @@ public partial class MainWindow : Window
     {
         if (OutputModeCombo.SelectedIndex <= 0)
         {
-            ThemedMessageDialog.Show("Select a wired mode as the output mode first.", "Select Ethernet output", MessageBoxButton.OK, MessageBoxImage.Information);
+            RouteNotice("Select a wired mode as the output mode first.", "Select Ethernet output", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -1710,29 +1716,29 @@ public partial class MainWindow : Window
         var target = TargetAdapterSelector.SelectedItem as AdapterRow;
         if (source == null || target == null)
         {
-            ThemedMessageDialog.Show("Select both the source adapter (Internet input) and the target adapter (cable/output).", "Select adapters", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice("Select both the source adapter (Internet input) and the target adapter (cable/output).", "Select adapters", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (source.Id.Equals(target.Id, StringComparison.OrdinalIgnoreCase))
         {
-            ThemedMessageDialog.Show("Source and target must be different network adapters.", "Invalid routing pair", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice("Source and target must be different network adapters.", "Invalid routing pair", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (!IsUsableInternetSource(source))
         {
             var candidate = FindPreferredInternetSourceAdapter();
             var suggestion = candidate == null ? "No alternative adapter with an IPv4 default gateway was found." : $"Likely internet source: {candidate.Name} ({candidate.IPv4}, gateway {candidate.DefaultGatewayIPv4}).";
-            ThemedMessageDialog.Show($"The selected source adapter '{source.Name}' is not a usable upstream source. It must be Up, have an IPv4 address, and have an IPv4 default gateway. The address 192.168.137.1 is commonly assigned to an ICS private/target adapter, not the upstream source.\n\n{suggestion}", "Invalid Internet source", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice($"The selected source adapter '{source.Name}' is not a usable upstream source. It must be Up, have an IPv4 address, and have an IPv4 default gateway. The address 192.168.137.1 is commonly assigned to an ICS private/target adapter, not the upstream source.\n\n{suggestion}", "Invalid Internet source", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (!IsEthernetAdapter(target))
         {
-            ThemedMessageDialog.Show($"Wired sharing requires an Ethernet/USB-Ethernet target. The selected target '{target.Name}' is {target.NetworkType}. Choose an Ethernet target or switch the target selection to a Wi-Fi adapter for Windows Hotspot mode.", "Invalid Ethernet target", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice($"Wired sharing requires an Ethernet/USB-Ethernet target. The selected target '{target.Name}' is {target.NetworkType}. Choose an Ethernet target or switch the target selection to a Wi-Fi adapter for Windows Hotspot mode.", "Invalid Ethernet target", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (_ethernetSharingActive)
         {
-            ThemedMessageDialog.Show("Ethernet sharing is already active.", "Already active", MessageBoxButton.OK, MessageBoxImage.Information);
+            RouteNotice("Ethernet sharing is already active.", "Already active", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -1743,13 +1749,13 @@ public partial class MainWindow : Window
             var manager = CreateManagerForAdapter(source);
             if (manager.TetheringOperationalState == TetheringOperationalState.On)
             {
-                ThemedMessageDialog.Show("Windows Mobile Hotspot is currently ON. Stop it first, then start Ethernet sharing. Windows ICS is shared system-wide and the two output modes can conflict.", "Stop Wi-Fi hotspot first", MessageBoxButton.OK, MessageBoxImage.Warning);
+                RouteNotice("Windows Mobile Hotspot is currently ON. Stop it first, then start Ethernet sharing. Windows ICS is shared system-wide and the two output modes can conflict.", "Stop Wi-Fi hotspot first", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
         }
         catch (Exception ex)
         {
-            ThemedMessageDialog.Show("I couldn't reliably confirm that Windows Mobile Hotspot is off for the selected source. For safety, turn Mobile Hotspot off in Windows, then retry.\n\n" + ex.Message, "Hotspot state unknown", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice("I couldn't reliably confirm that Windows Mobile Hotspot is off for the selected source. For safety, turn Mobile Hotspot off in Windows, then retry.\n\n" + ex.Message, "Hotspot state unknown", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1768,7 +1774,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             RoutingStatusText.Message = ex.Message;
-            ThemedMessageDialog.Show(ex.Message, "Check Ethernet ICS", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RouteNotice(ex.Message, "Check Ethernet ICS", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1862,7 +1868,7 @@ public partial class MainWindow : Window
                 var status = _ethernetSharingActive
                     ? "Could not confirm shutdown. Check sharing in Windows."
                     : "Ethernet sharing stopped.";
-                ThemedMessageDialog.Show(status + "\n\n" + meterError.Message,
+                RouteNotice(status + "\n\n" + meterError.Message,
                     "Ethernet traffic engine unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -1888,7 +1894,7 @@ public partial class MainWindow : Window
             RoutingStatusText.Message = "Ethernet sharing failed: " + ex.Message;
             EthernetSharingStatusText.Message = RoutingStatusText.Message;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
-            ThemedMessageDialog.Show("Could not start sharing.\n\n" + ex.Message, "Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            RouteNotice("Could not start sharing.\n\n" + ex.Message, "Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { UpdateRoutingModeControls(); }
     }
@@ -1962,7 +1968,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                ThemedMessageDialog.Show($"ICS stopped. Check {plan.Address} on {target.Name}. " + ex.Message,
+                RouteNotice($"ICS stopped. Check {plan.Address} on {target.Name}. " + ex.Message,
                     "Check Ethernet address", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -2024,7 +2030,7 @@ public partial class MainWindow : Window
             RoutingStatusText.Message = "Could not stop Ethernet sharing: " + ex.Message;
             EthernetSharingStatusText.Message = RoutingStatusText.Message;
             EthernetSharingStatusText.Foreground = ThemeService.Brush("DangerBrush");
-            ThemedMessageDialog.Show("Windows could not stop sharing. Its current state may still be active.\n\n" + ex.Message, "Stop Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            RouteNotice("Windows could not stop sharing. Its current state may still be active.\n\n" + ex.Message, "Stop Ethernet sharing failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { UpdateRoutingModeControls(); }
     }
@@ -2637,6 +2643,7 @@ public partial class MainWindow : Window
 
     private void AdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        RouteEdited();
         if (AdapterSelector.SelectedItem is not AdapterRow row) return;
         _selectedAdapter = row;
         _tetheringManager = null;
@@ -2663,6 +2670,7 @@ public partial class MainWindow : Window
 
     private void TargetAdapterSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        RouteEdited();
         if (!_refreshingAdapters && !_suppressTargetModeSync && !_ethernetSharingActive && !IsWifiHotspotActive() &&
             TargetAdapterSelector.SelectedItem is AdapterRow target)
         {
@@ -3648,7 +3656,7 @@ public partial class MainWindow : Window
             ? "Not set"
             : $"{FormatUsage(snapshot.QuotaBytes)} / {GetDeviceQuotaPeriod(mac)}";
 
-    private static string FormatUsage(long bytes)
+    internal static string FormatUsage(long bytes)
     {
         if (bytes < 0) bytes = 0;
         var mb = bytes / (1024m * 1024m);
