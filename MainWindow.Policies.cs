@@ -55,10 +55,10 @@ public partial class MainWindow
     private string _deviceQuery = "";
     private void DevicePickerSearchChanged(object sender, TextChangedEventArgs e)
     {
-        if (DevicePicker == null || DevicePicker.SelectedItem != null ||
-            e.OriginalSource is not System.Windows.Controls.TextBox input || input.Name != "PART_EditableTextBox") return;
+        if (sender is not System.Windows.Controls.TextBox input || input.TemplatedParent != DevicePicker ||
+            DevicePicker?.SelectedItem != null || DevicePicker?.ItemsSource is not System.Windows.Data.ListCollectionView view) return;
         _deviceQuery = input.Text.Trim();
-        DevicePicker.Items.Refresh();
+        view.Refresh();
         if (DevicePicker.IsKeyboardFocusWithin && _deviceQuery.Length > 0) DevicePicker.IsDropDownOpen = true;
         if (DeviceGroupList != null) ShowPolicies();
     }
@@ -85,7 +85,7 @@ public partial class MainWindow
         DevicePicker.SelectedIndex = -1;
         DevicePicker.Text = "";
         _deviceQuery = "";
-        DevicePicker.Items.Refresh();
+        if (DevicePicker.ItemsSource is System.Windows.Data.ListCollectionView view) view.Refresh();
         SaveEngineSettings();
         ShowPolicies();
     }

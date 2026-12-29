@@ -148,7 +148,7 @@
                                 <TextBlock Text="▼" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}" FontSize="10"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </ToggleButton>
-                            <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Style="{x:Null}"
+                            <TextBox x:Name="PART_EditableTextBox" TextChanged="DevicePickerSearchChanged" Visibility="Collapsed" Style="{x:Null}"
                                      Background="Transparent" Foreground="{TemplateBinding Foreground}" BorderThickness="0"
                                      VerticalContentAlignment="Center" Margin="7,1,32,1" IsReadOnly="{TemplateBinding IsReadOnly}"/>
                             <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
@@ -1823,7 +1823,7 @@
                         <StackPanel>
                             <TextBlock Text="{Binding [SearchByDeviceNameIPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" FontWeight="SemiBold" Margin="0,0,0,5"/>
                             <ComboBox x:Name="DevicePicker" IsSynchronizedWithCurrentItem="False" Height="38" SelectionChanged="AddDeviceGroup"
-                                      IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True" TextBoxBase.TextChanged="DevicePickerSearchChanged"
+                                      IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
                                       TextSearch.TextPath="DeviceType" AutomationProperties.Name="{Binding [RPChooseDevice], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
                                       Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
                                     <ComboBox.ItemTemplate><DataTemplate>

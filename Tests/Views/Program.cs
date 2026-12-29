@@ -751,7 +751,7 @@ internal static class ViewChecks
         if (picker.Items[0] != first || !((DeviceRow)picker.Items[2]).IsUnknown)
             throw new Exception("Device picker must sort named clients first");
         findDevice.Text = "ahM";
-        if (picker.Items.Count != 1 || picker.Items[0] != first) throw new Exception("Device search");
+        if (picker.Items.Count != 1 || picker.Items[0] != first) throw new Exception($"Device search: {picker.Items.Count} results for {findDevice.Text}, selection {picker.SelectedIndex}");
         picker.SelectedItem = first;
         var groups = (DataGrid)window.FindName("DeviceGroupList");
         var policyGrid = (DataGrid)window.FindName("PolicyList");
