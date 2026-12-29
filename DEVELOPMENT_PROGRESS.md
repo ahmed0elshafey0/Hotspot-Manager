@@ -1,3 +1,7 @@
+# RoutePilot 1.0.51 · main
+
+Release of 8327436 on top of v1.0.50. See [release notes](ReleaseNotes/1.0.51.md) for table tools, schedule controls, scrolling and visual changes.
+
 # RoutePilot 1.0.50 · feature/reliable-resume
 
 Windows run 52543360606 passed synthetic network checks, browser tests, WPF and upgrade. Follow-up changes retain the last successful adapter pair across shutdown. Update cards use collapsible release notes. Local icons and domain initials cover the screenshot hosts. WPF checks include the red back arrow, inline schedule guidance and centered history retention value. Verify the final head again before publishing.
