@@ -1,4 +1,20 @@
-# RoutePilot 1.0.64
+# RoutePilot 1.0.65
+
+### العربية
+- يتوزع الاستهلاك على اليوم الصحيح عند منتصف الليل، ويظل التصفير الشهري منفصلًا عن سجل التقارير ودورات المجموعات المختلفة.
+- تتطابق حدود السرعة المشتركة والفردية مع السرعة المعروضة بعد نفاد الحصة.
+- يستطيع مسؤول الويب تصفير استهلاك المجموعة وحذف المجموعة أو الباقة غير المستخدمة. يمكن تعديل الرصيد الإضافي للدورة من الويب.
+- يمنع البرنامج حفظ تعديلات الحساب القديمة ويعيد فحص الجلسة قبل حفظ الصلاحيات وكلمات المرور.
+- تستبعد فلاتر المواقع عناوين الشبكة المحلية من حظر عناوين الإنترنت.
+
+### English
+- Split usage at local midnight and preserve monthly resets across report writes and custom group cycles.
+- Use the same post-quota speed calculation for shared limits and device displays.
+- Web admins can reset group usage and delete groups or unused profiles. Group editors can set extra data for this cycle.
+- Reject stale account changes and recheck sessions before saving permissions and passwords.
+- Exclude private DNS results from website IP blocks.
+
+## 1.0.64
 
 - تتغير عروض الأعمدة وأحجام النصوص مع عرض جداول ويندوز، وتظل حالة الاتصال والحصة على سطر واحد. يحتفظ الجدول بترتيبك أثناء التحديث حتى تغادر الشاشة.
 - يقرأ اكتشاف الأجهزة جدول الجيران مباشرة من ويندوز حسب كارت الشبكة المحدد، بدون تشغيل arp.exe.
