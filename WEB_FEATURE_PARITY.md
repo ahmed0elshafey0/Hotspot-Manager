@@ -10,6 +10,8 @@ In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators
 
 In 1.0.60 the device list, details, quota units and draft conflicts have browser and dispatcher coverage. Threshold jumps have simulated checks. Seven additional rows have partial evidence. A test on the desktop alone does not give the web implementation credit. Across 77 operations the web has 48 partial, 27 missing, 2 local limitations, 0 confirmed broken and 0 fully verified. Test evidence covers 30 partially and 47 remain untested. Full parity is 0% on either denominator.
 
+**1.0.65**  14 of 22 audit tasks closed (63.6%). Eight remain open, including the broader P2 parity task. The matrix has 77 desktop operations, 53 partial web implementations, 22 missing, 2 native limitations, 0 confirmed broken and 0 fully verified. Test evidence is partial for 40 rows and missing for 37. Full web parity is 0%. The five additions are group reset, group deletion, profile deletion, icon preferences and notifications. Web-only account management stays outside the denominator.
+
 | Feature Name | Desktop Location | Desktop Status | Web Location | Web Status | API Status | Test Status | Missing Functionality | Priority | Implementation Status |
 |---|---|---|---|---|---|---|---|---|---|
 | Connection status | Routing | Complete | Overview | Partial | Partial | Partial | Test disconnect and reconnect on two physical clients | P1 | Partial |

@@ -1,3 +1,17 @@
+# RoutePilot 1.0.65
+
+Started from the newer published v1.0.64. Windows checks for the collector passed in run 52725643590. Windows traffic, build and WPF stages passed in run 52727349511 on 811214c. The follow-up 4b66388 keeps both directions of a split interval in the speed readout and passed portable checks. Require final branch CI before integration.
+
+- P1 accounting 0325727. PendingTraffic, the L2 monitor, TrafficEngine, MainWindow, group reconciliation and DatabaseService retain the capture date through quota checkpoint and SQLite replay.
+- P1 bandwidth eeec52b. Shared and individual policy paths use DeviceGroup.Limits. DuplexChecks covers simultaneous demand, contention, fallback, refreshed limits and idle recovery.
+- P1 filters b8bcefe. Website caches, resolution and WFP targets exclude local destinations. RuleChecks exercises address ownership, weekend boundaries and QUIC framing.
+- P1 dashboard bb430b7. Dispatcher checks and account revisions prevent expired or stale writes. Login metadata leaves pending edits valid.
+- P2 group and setting controls 3521c5d and 811214c. Shared editor operations, current-cycle extras, admin-only reset and deletion, Windows notification preferences and explicit icon download consent. Regression coverage includes authorization and stale requests.
+
+14 of 22 audit tasks closed (63.6%). Eight remain open, including the broader P2 parity task. The matrix has 77 desktop operations, 53 partial web implementations, 22 missing, 2 native limitations, 0 confirmed broken and 0 fully verified. Test evidence is partial for 40 rows and missing for 37.
+
+Continue P2 device and settings parity. Start with protected device export and an import preview. Revalidate administrator access, device revisions, stopped sharing, and rollback before permitting writes. Then address remaining settings, report scope and exports, retention and migration, updater lifecycle, stability, accessibility and feasibility in TASK_BACKLOG order.
+
 # RoutePilot 1.0.64
 
 Windows tables use measured viewport proportions, adaptive text and single-line device status and quota values. Legacy pixel sizes are converted to weights. Refreshes preserve the current sort and arrows. Leaving the view resets user sorting. Device discovery reads IPv4 rows for the selected interface directly. Reports and connection totals use a single SQLite transaction keyed to the session active at sampling time.

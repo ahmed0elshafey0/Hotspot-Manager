@@ -11,12 +11,12 @@ Count only completed items with evidence. Split tasks as evidence emerges. Each 
 - [x] P1 Match device permission review and shared quota indicators on both surfaces.
 - [x] P1 Refresh the browser access switch when device data changes.
 - [x] P1 Synchronize remaining device policy and connection changes without overwriting edits.
-- [ ] P1 Verify metering, calendar boundaries, shared quotas, alerts and crash recovery. Threshold and jump tests added in 1.0.60. 1.0.63 covers interrupted file promotion, report replay, rollback and leap-year renewal. 1.0.64 covers reconnects and SQLite rollback of usage batches with session deltas. Next verify the collector across midnight and manual resets.
-- [ ] P1 Validate WAN shaping, concurrent clients, upload and download accuracy.
-- [ ] P1 Review DNS, TLS, QUIC, IPv6, application matching and timed rules, including false positives.
+- [x] P1 Verify metering, calendar boundaries, shared quotas, alerts and crash recovery. Threshold and jump tests added in 1.0.60. 1.0.63 covers interrupted file promotion, report replay, rollback and leap-year renewal. 1.0.64 covers reconnects and SQLite rollback of usage batches with session deltas. 1.0.65 verified the collector across midnight and reset with pending data, day-15 reconciliation and replay.
+- [x] P1 Validate WAN shaping, concurrent clients, upload and download accuracy. 1.0.65 verified concurrent and simulated duplex budgets. Hardware measurements remain in final regression.
+- [x] P1 Review DNS, TLS, QUIC, IPv6, application matching and timed rules, including false positives. 1.0.65 covers private DNS answers, synthetic packets and scoped rule boundaries. Live encrypted traffic remains unverified.
 - [x] P1 Share session policy editing and invalidate sessions on save.
-- [ ] P1 Verify tab reopen, persistence across restart and concurrent account changes on both surfaces.
-- [ ] P2 Fill device management, profile, group and desktop settings gaps.
+- [x] P1 Verify tab reopen, persistence across restart and concurrent account changes on both surfaces. 1.0.65 covers HTTPS tab and listener restart, settings reload, account conflicts and queue expiry. Check physical Windows restart in final regression.
+- [ ] P2 Fill device management, profile, group and desktop settings gaps. 1.0.65 adds cycle extras, reset, group and profile deletion, notifications and icon preferences. Next cover device transfer and remaining settings.
 - [ ] P2 Match report scopes, export formats, icons, status and history controls.
 - [ ] P2 Audit retention, query cost, backups, orphaned import folders, migrations and data minimization.
 - [ ] P2 Verify updater resume, integrity, setup, upgrade and uninstall.

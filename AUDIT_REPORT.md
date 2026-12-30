@@ -1,3 +1,13 @@
+# 1.0.65 audit findings
+
+- P1. One drain timestamp assigned earlier traffic to the next day. A UTC hour can contain a local date boundary. Split client counters by local date and UTC hour under the capture lock, store a sample time in each new report row, and continue reading older rows without that field. Finish the old cycle before carry. Compare non-first group seeds with the same time bounds in SQLite and memory. Reset and rollover now use the paired meter save.
+- P1. Two places calculated post-quota speed. Use one limit calculation and preserve a lower individual cap. Real throughput also depends on capture, timer latency, TCP and WFP packet drops.
+- P1. Global website targets could retain a private DNS answer even though scoped DNS learning excluded it. Reuse the public destination filter for caches and target installation. Local DNS name policy still applies. Shared public CDN addresses can affect unrelated hosts.
+- P1. A second account editor could undo a disable. Require an account revision and recheck session validity on the desktop dispatcher before password or account persistence. Stale forms reload the list without resubmission. A listener restart deliberately invalidates sessions.
+- P2. Missing web controls now reuse group and Windows preference logic. A reset changes the group revision. Removing a group drops its archived cycles and keeps device policies. Assigned profiles cannot be deleted. Only administrators can reset, delete or change host preferences. Icon fetching requires confirmation when enabled.
+
+Outstanding risks include packet loss before checkpoint publication, real capture overhead, shared IP filtering, unsupported encrypted names and the lack of full physical restart and upgrade evidence.
+
 # RoutePilot audit
 
 ## 1.0.64 findings
