@@ -294,8 +294,9 @@ public sealed class TrafficEngine
             _sessionTotalBytes = SaturatingAdd(_sessionTotalBytes, SaturatingAdd(received, sent));
             _lifetimeTotalBytes = SaturatingAdd(_lifetimeTotalBytes, SaturatingAdd(received, sent));
             var seconds = double.IsFinite(sample.IntervalSeconds) ? Math.Max(sample.IntervalSeconds, 0.1) : 2.0;
-            device.DownloadKbps = received * 8.0 / seconds / 1000.0;
-            device.UploadKbps = sent * 8.0 / seconds / 1000.0;
+            var (down, up) = sample.IntervalBytes ?? (received, sent);
+            device.DownloadKbps = down * 8.0 / seconds / 1000.0;
+            device.UploadKbps = up * 8.0 / seconds / 1000.0;
             deviceQuotaReachedNow = !wasDeviceQuotaExceeded && device.QuotaExceeded;
             var isTotalQuotaExceeded = _totalQuotaEnabled && _totalSessionQuotaBytes > 0 && _sessionTotalBytes >= _totalSessionQuotaBytes;
             totalReachedNow = !wasTotalQuotaExceeded && isTotalQuotaExceeded;

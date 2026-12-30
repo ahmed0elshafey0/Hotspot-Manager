@@ -8,4 +8,8 @@ public sealed record TrafficSample(
     long BytesReceived,
     long BytesSent,
     DateTimeOffset Timestamp,
-    double IntervalSeconds = 2.0);
+    double IntervalSeconds = 2.0)
+{
+    // Only for the speed readout. Each calendar slice is still charged once.
+    internal (long Down, long Up)? IntervalBytes { get; init; }
+}

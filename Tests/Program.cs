@@ -409,6 +409,17 @@ try
         && reopened.GetDevice("daily") is { LifetimeTotalBytes: 0, QuotaExceeded: true, InternetEnabled: false },
         "Reset state and approvals survive reload");
 
+    var splitEngine = new TrafficEngine(Path.Combine(folder.FullName,"split.json"));
+    var splitWindow = new PendingTraffic();
+    var edge = new DateTimeOffset(2030,4,1,0,0,0,TimeSpan.Zero);
+    splitWindow.Add(edge.AddSeconds(-1),false,1500);
+    splitWindow.Add(edge,true,500);
+    var slices = new List<TrafficSample>();
+    splitWindow.Drain(slices,"a","",2);
+    foreach(var slice in slices) splitEngine.ProcessBatch([slice],null,persist:false);
+    Check(slices.Count==2 && splitEngine.GetDevice("a") is { DownloadKbps:6, UploadKbps:2, LifetimeTotalBytes:2000 },
+        "Hour split preserves full interval speed without double charging");
+
     var batch = new TrafficEngine(Path.Combine(folder.FullName,"batch.json"));
     batch.SetDeviceQuota("first",100,true);
     var reached = 0;

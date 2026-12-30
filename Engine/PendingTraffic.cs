@@ -26,8 +26,10 @@ internal sealed class PendingTraffic
     internal void Drain(List<TrafficSample> samples, string mac, string ip, double seconds)
     {
         if (_parts.Count == 0) samples.Add(new(mac, ip, mac, 0, 0, DateTimeOffset.Now, seconds));
+        (long Down, long Up)? interval = _parts.Count > 1
+            ? (_parts.Sum(p => p.Down), _parts.Sum(p => p.Up)) : null;
         foreach (var part in _parts)
-            samples.Add(new(mac, ip, mac, part.Down, part.Up, part.At, seconds));
+            samples.Add(new(mac, ip, mac, part.Down, part.Up, part.At, seconds) { IntervalBytes=interval });
         Clear();
     }
 
