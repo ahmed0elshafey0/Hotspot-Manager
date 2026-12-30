@@ -622,7 +622,7 @@ function toast(message){
 }
 function editPolicy(profile,existing=null){
  const form=$('policyForm'),revision=state.policyRevision;
- form.replaceChildren();form.hidden=false;form.dataset.revision=revision||'';
+ form.replaceChildren();delete form.dataset.members;form.hidden=false;form.dataset.revision=revision||'';
  const notice=node(form,'p',tr('Group settings changed. Reopen this editor before saving.','تغيّرت إعدادات المجموعات. أعد فتح المحرر قبل الحفظ.'),'blocked');
  notice.hidden=true;form.syncMembers=null;
  node(form,'h2',profile?tr('Speed profile','باقة السرعة'):tr('Device group','مجموعة الأجهزة'));
@@ -660,18 +660,32 @@ function editPolicy(profile,existing=null){
   const selected=new Set((existing?.members||[]).map(m=>m.toUpperCase()));
   const picker=node(form,'select',''),list=node(form,'table','');
   searchableDevices(picker);
+  const header=node(list,'tr',''),memberRows=new Map();
+  for(const h of [tr('Device','الجهاز'),'IP / MAC',tr('Monthly','شهري'),''])node(header,'th',h);
   function refreshMembers(){
-   picker.replaceChildren(new Option(tr('Add device…','إضافة جهاز…'),''));
-   list.replaceChildren();
-   const header=node(list,'tr','');
-   for(const h of [tr('Device','الجهاز'),'IP / MAC',tr('Monthly','شهري'),''])node(header,'th',h);
+   const options=[],live=new Set();
    for(const c of state.clients){
-    const mac=c.mac.toUpperCase(),label=[c.name,c.ip,c.mac].join(' · ');
-    if(selected.has(mac)){
-     const item=node(list,'tr','');
-     node(item,'td',c.name);node(item,'td',c.ip+' '+c.mac).dir='ltr';node(item,'td',c.monthly);
+    const mac=c.mac.toUpperCase();
+    live.add(mac);
+    if(!selected.has(mac)){options.push([[c.name,c.ip,c.mac].join(' · '),mac]);continue}
+    let item=memberRows.get(mac);
+    if(!item){
+     item=node(list,'tr','');memberRows.set(mac,item);
+     node(item,'td','');node(item,'td','').dir='ltr';node(item,'td','');
      button(node(item,'td',''),tr('Remove','إزالة'),()=>{selected.delete(mac);refreshMembers()},'soft');
-    }else picker.add(new Option(label,mac));
+    }
+    [c.name,c.ip+' '+c.mac,c.monthly].forEach((v,i)=>{
+     if(item.cells[i].textContent!==v)item.cells[i].textContent=v;
+    });
+   }
+   for(const [mac,item] of memberRows)if(!live.has(mac)||!selected.has(mac)){
+    selected.delete(mac);item.remove();memberRows.delete(mac);
+   }
+   const key=JSON.stringify(options);
+   if(picker.dataset.options!==key){
+    picker.replaceChildren(new Option(tr('Add device…','إضافة جهاز…'),''));
+    for(const [label,mac] of options)picker.add(new Option(label,mac));
+    picker.dataset.options=key;
    }
   }
   form.syncMembers=refreshMembers;
@@ -1439,15 +1453,20 @@ function refreshDeviceCards(next){
   if(expanded&&card.querySelector('details'))card.querySelector('details').open=true;
   }
   card.client=c;
-  card.dataset.search=[c.name,c.ip,c.mac,g?.name,g?.profile].join(' ').toLowerCase();
-  card.dataset.review=String(!!c.reviewAccess);
+  const search=[c.name,c.ip,c.mac,g?.name,g?.profile].join(' ').toLowerCase();
+  if(card.dataset.search!==search)card.dataset.search=search;
+  if(card.dataset.review!==String(!!c.reviewAccess))card.dataset.review=String(!!c.reviewAccess);
   patchHead(card.firstChild,c,g);
   const access=card.querySelector('[data-access]');
   if(access){
-   showAccess(access,c);
-   const b=card.querySelector('[data-rules]');
-   b.textContent=c.deviceBlocks?tr("Disable device rules",'إيقاف قواعد الجهاز'):tr("Enable device rules",'تفعيل قواعد الجهاز');
-   b.className=c.deviceBlocks?'red':'green';
+   const flags=[c.access,c.spent,c.deviceBlocks,root.dir].join('/');
+   if(access.dataset.flags!==flags){
+    access.dataset.flags=flags;
+    showAccess(access,c);
+    const b=card.querySelector('[data-rules]');
+    b.textContent=c.deviceBlocks?tr("Disable device rules",'إيقاف قواعد الجهاز'):tr("Enable device rules",'تفعيل قواعد الجهاز');
+    b.className=c.deviceBlocks?'red':'green';
+   }
    refreshEditor(card,c);
   }
   if(detailMac===c.mac)patchDetail(c,g);

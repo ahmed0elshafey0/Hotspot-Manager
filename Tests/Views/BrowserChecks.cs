@@ -50,7 +50,11 @@ internal static class BrowserChecks
                     state.observed=true;render();
                     editPolicy(false,state.groups[0]);
                     const form=$('policyForm'),picker=form.querySelectorAll('select')[1];
-                    form.querySelector('table button').click();
+                    const removeMember=form.querySelector('table button');
+                    state.clients[0].monthly='9 GB';refreshDeviceCards(state);
+                    if(!removeMember.isConnected||!form.querySelector('table').textContent.includes('9 GB'))
+                      throw Error('Member table replaced during usage refresh');
+                    removeMember.click();
                     picker.dispatchEvent(new MouseEvent('mousedown',{button:0,cancelable:true}));
                     const popup=$('devicePopup'),query=popup.querySelector('input');
                     if(document.activeElement!==query)throw Error('Picker should focus search');
