@@ -297,6 +297,12 @@ public partial class MainWindow
             limits=snapshot==null?(EffectiveAccess?)null:_quotaState.Policies.Resolve(snapshot) };
     }
 
+    private readonly DeviceEdits _deviceEdits = new();
+    private Guid DeviceToken(DeviceRow row) => _trafficEngine.GetDevice(row.MacAddress) is { } device
+        ? _deviceEdits.Version(device, row.UserAlias, GetDeviceQuotaPeriod(row.MacAddress),
+            _engineSettings.DeviceBlocksEnabled(row.MacAddress), _quotaState.Policies.For(row.MacAddress)?.Id)
+        : Guid.Empty;
+
     private async Task<object> DashboardAction(WebCommand c)
     {
         if (!_databaseReady) throw new InvalidOperationException();
@@ -305,6 +311,12 @@ public partial class MainWindow
         {
             SyncMonitorClientsAndPolicies();
             UpdateDeviceRowsFromEngine();
+        }
+        // Check against the live editor on the WPF thread immediately before writing.
+        if (c.Action is "access" or "limits" or "quota" or "rename" or "resetSession" or "group")
+        {
+            var row = _allDevices.SingleOrDefault(d => d.MacAddress == c.Mac) ?? throw new DashboardConflictException();
+            DeviceEdits.Require(c.DeviceToken, DeviceToken(row), HasDesktopDraft(row.MacAddress, c.Action));
         }
         switch (c.Action)
         {
@@ -325,12 +337,13 @@ public partial class MainWindow
             }
             case "saveProfile":
             case "saveGroup":
-                if (c.Policy==null || GroupHost.Content is GroupsEditor)
-                    throw new InvalidOperationException();
+                if (c.Policy==null) throw new ArgumentException();
+                if (GroupHost.Content is GroupsEditor || c.Policy.Revision != DashboardPolicyEdit.Version(_quotaState.Policies))
+                    throw new DashboardConflictException();
                 CommitGroupPolicy(p=>c.Policy.Apply(p,c.Action=="saveProfile"));
                 break;
             case "resetSession":
-                ResetClientSession(Client());
+                ResetClientSession(Client(), selectDevice: false);
                 break;
             case "editFull":
                 _database.EditFullRule(c.Id,NormalizeWebsiteDomain(c.Domain ?? ""));
@@ -340,6 +353,12 @@ public partial class MainWindow
                 var device = Client();
                 if (c.Alias is not { Length: <= 64 } || c.Alias.Any(char.IsControl)) throw new ArgumentException();
                 _database.SaveDeviceName(device.MacAddress, c.Alias.Trim());
+                foreach (var connected in _devices.Where(d => d.MacAddress == device.MacAddress))
+                {
+                    connected.UserAlias = c.Alias.Trim();
+                    connected.DeviceType = connected.UserAlias.Length > 0 ? connected.UserAlias :
+                        string.IsNullOrWhiteSpace(connected.DetectedName) ? "Unknown" : connected.DetectedName;
+                }
                 LoadManagementDeviceRows(_lastDiscoveredClients.Select(x => new DiscoveredClient(x.MacAddress,x.IpAddresses,string.Empty)).ToList());
                 break;
             case "reports":
@@ -370,12 +389,15 @@ public partial class MainWindow
                 if (!NetworkPolicy.TryRate(c.Down ?? "",out var down) || !NetworkPolicy.TryRate(c.Up ?? "",out var up))
                     throw new ArgumentException();
                 _trafficEngine.SetDeviceBandwidth(Client().MacAddress,(double)down,(double)up);
+                if (_editingMac == c.Mac) LoadSpeedEditor(_trafficEngine.GetDevice(Client().MacAddress));
                 RefreshClients();
                 break;
             case "quota":
                 if (c.Value is <= 0 or > 100000000 || c.Period is not ("Session" or "Daily" or "Weekly" or "Monthly"))
                     throw new ArgumentException();
-                ApplyQuota(Client(),c.Value,"MB",c.Period);
+                if (c.Unit is not (null or "MB" or "GB")) throw new ArgumentException();
+                ApplyQuota(Client(),c.Value,c.Unit ?? "MB",c.Period);
+                if (_editingMac == c.Mac) LoadQuotaEditor(Client());
                 break;
             case "filter":
                 var toggle = c.Domain switch
@@ -449,14 +471,15 @@ public partial class MainWindow
         }
         if (c.Action != "state")
             _database.RecordEvent(c.Action is "resetSession" or "rename" or "access" or "limits" or "quota" or "group" ? c.Mac : null,"WEB_ADMIN",c.Action);
-        var data = await Task.Run(() => new {
-            AccessHistory = _database.LastAllowedDevices(),
+        bool compact = c.Action == "state" && c.DevicesOnly;
+        var accessHistory = await Task.Run(_database.LastAllowedDevices);
+        var data = compact ? null : await Task.Run(() => new {
             Rules = _database.GetWebsiteBlockRules(),
             Events = _database.GetEventReports(5).Select(e=>new {e.Timestamp,e.EventType}).ToArray(),
             Hourly = _database.GetHourlyUsage(24).Select(h=>new { h.HourLabel,h.DownloadBytes,h.UploadBytes }).ToArray(),
             Visits = _database.GetSiteVisitReports(60), Usage = _database.GetUsageByDevice(30)
         });
-        var full = data.Rules;
+
         var adapter = AdapterSelector.SelectedItem as AdapterRow;
         var mapSource=FindAdapterById(_ethernetSharingActive?_icsSourceAdapterId:_selectedAdapter?.Id);
         var mapOutput=_ethernetSharingActive?FindAdapterById(_icsTargetAdapterId)?.TargetLabel:
@@ -469,6 +492,35 @@ public partial class MainWindow
         }
         catch { /* Windows can return no connectivity information during transitions. */ }
         var now = DateTime.Now;
+        _deviceEdits.Retain(_allDevices.Select(d => d.MacAddress));
+        var devices = new {
+            policyRevision = DashboardPolicyEdit.Version(_quotaState.Policies),
+            profiles = _quotaState.Policies.Profiles.ToArray(),
+            groups = _quotaState.Policies.Groups.Select(g=>new {
+                g.Id,g.ProfileId,g.ShareSpeed,g.AfterDown,g.AfterUp,g.CarryOver,g.RenewalDay,allowanceMb=g.Allowance/1048576m,
+                g.Name, members=g.Members, g.Shared, g.Spent, used=FormatUsage(g.Used), limit=FormatUsage(g.AvailableBytes),
+                percent=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0,
+                renew=g.Renewal(now).ToString("yyyy-MM-dd"), profile=_quotaState.Policies.Profiles.Find(p=>p.Id==g.ProfileId)?.Name
+            }).ToArray(),
+            clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
+                deviceToken = DeviceToken(d), period = GetDeviceQuotaPeriod(d.MacAddress),
+                amount = _quotaState.DeviceQuotas.GetValueOrDefault(d.MacAddress),
+                unit = _quotaState.DeviceQuotaUnits.GetValueOrDefault(d.MacAddress,"MB"),
+                effective = _quotaState.Policies.For(d.MacAddress)!=null && _trafficEngine.GetDevice(d.MacAddress) is { } snap ?
+                    _quotaState.Policies.Resolve(snap) : (EffectiveAccess?)null,
+                reviewAccess = NeedsAccessReview(d, accessHistory),
+                overviewPercent = OverviewPercent(d.QuotaPercent, _quotaState.Policies.For(d.MacAddress)),
+                deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),
+                online = d.IsOnline, access = d.InternetEnabled, spent = d.QuotaExceeded, monthly = d.MonthlyUsageText,
+                quota = d.QuotaText, d.QuotaPercent, down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText }).ToArray(),
+        };
+        if (data == null) return new {
+            language = _engineSettings.InterfaceLanguage, accessLoadFailed = _trafficEngine.AccessLoadFailed,
+            waiting = WaitingForSavedRoute, observed = _routeObserved, starting = _startingRoute,
+            active = _ethernetSharingActive || _managedHotspot != null,
+            devices.policyRevision, devices.profiles, devices.groups, devices.clients
+        };
+        var full = data.Rules;
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
             accessLoadFailed = _trafficEngine.AccessLoadFailed,
@@ -488,22 +540,7 @@ public partial class MainWindow
             waiting = WaitingForSavedRoute, routeToken = CurrentRouteToken(),
             observed = _routeObserved, conflicts=_conflicts, status = RoutingIndicatorText.Text, starting = _startingRoute, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
-            policyRevision = DashboardPolicyEdit.Version(_quotaState.Policies),
-            profiles = _quotaState.Policies.Profiles.ToArray(),
-            groups = _quotaState.Policies.Groups.Select(g=>new {
-                g.Id,g.ProfileId,g.ShareSpeed,g.AfterDown,g.AfterUp,g.CarryOver,g.RenewalDay,allowanceMb=g.Allowance/1048576m,
-                g.Name, members=g.Members, g.Shared, g.Spent, used=FormatUsage(g.Used), limit=FormatUsage(g.AvailableBytes),
-                percent=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0,
-                renew=g.Renewal(now).ToString("yyyy-MM-dd"), profile=_quotaState.Policies.Profiles.Find(p=>p.Id==g.ProfileId)?.Name
-            }).ToArray(),
-            clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
-                effective = _quotaState.Policies.For(d.MacAddress)!=null && _trafficEngine.GetDevice(d.MacAddress) is { } snap ?
-                    _quotaState.Policies.Resolve(snap) : (EffectiveAccess?)null,
-                reviewAccess = NeedsAccessReview(d, data.AccessHistory),
-                overviewPercent = OverviewPercent(d.QuotaPercent, _quotaState.Policies.For(d.MacAddress)),
-                deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),
-                online = d.IsOnline, access = d.InternetEnabled, spent = d.QuotaExceeded, monthly = d.MonthlyUsageText,
-                quota = d.QuotaText, d.QuotaPercent, down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText }).ToArray(),
+            devices.policyRevision, devices.profiles, devices.groups, devices.clients,
             global = full.Select(r => new {r.Id,r.Domain,enabled=r.IsEnabled}).ToArray(),
             policies = _engineSettings.SiteRules.Where(r => !r.Limited).Select(r => new {
                 r.Id, r.Domain, r.Enabled, r.Clients, r.Days, r.Start, r.End,

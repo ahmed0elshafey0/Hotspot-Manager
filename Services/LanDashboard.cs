@@ -15,7 +15,8 @@ namespace HotspotManager.Services;
 
 internal sealed record WebCommand(string Action, string? Mac = null, string? Domain = null, long Id = 0,
     bool Enabled = false, string? Down = null, string? Up = null, decimal Value = 0, string? Period = null,
-    string? Route = null, Guid Rule = default, string[]? Clients = null, int Days = 0, int Start = 0, int End = 0, string? Alias = null, DateTime? From = null, DateTime? To = null, DashboardPolicyEdit? Policy = null, Guid RouteToken = default);
+    string? Route = null, Guid Rule = default, string[]? Clients = null, int Days = 0, int Start = 0, int End = 0, string? Alias = null, DateTime? From = null, DateTime? To = null, DashboardPolicyEdit? Policy = null, Guid RouteToken = default,
+    Guid DeviceToken = default, bool DevicesOnly = false, string? Unit = null);
 
 internal sealed record SessionOptions(int IdleMinutes=10,int MaxHours=12,bool AllowRemember=true,bool Renew=true,bool LogoutOnIdle=true)
 {
@@ -427,6 +428,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                 RequireLiveSession();
                 await res.WriteAsJsonAsync(response);
             }
+            catch (DashboardConflictException) when (!res.HasStarted) { res.StatusCode=409; }
             catch (SessionEndedException) when (!res.HasStarted) { res.StatusCode=401; }
             catch (Exception) when (!res.HasStarted) { res.StatusCode=400; }
         });

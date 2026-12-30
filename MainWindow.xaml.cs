@@ -2327,6 +2327,19 @@ public partial class MainWindow : Window
     }
 
     private string? _editingMac;
+    private (string Down, string Up) SpeedInputs => (ManagementDownloadLimitBox.Text, ManagementUploadLimitBox.Text);
+    private (string Amount, int Unit, int Cycle) QuotaInputs =>
+        (ManagementDeviceQuotaBox.Text, ManagementDeviceQuotaUnitCombo.SelectedIndex, ManagementQuotaPeriodCombo.SelectedIndex);
+    private (string Down, string Up) _savedSpeedInputs;
+    private (string Amount, int Unit, int Cycle) _savedQuotaInputs;
+    private string? _renamingMac;
+    private bool HasDesktopDraft(string mac, string action)
+    {
+        if (action == "rename") return _renamingMac == mac;
+        if (_editingMac != mac) return false;
+        return (action == "limits" && SpeedInputs != _savedSpeedInputs) ||
+            (action == "quota" && QuotaInputs != _savedQuotaInputs);
+    }
     private void DeviceTabChanged(object sender, SelectionChangedEventArgs e)
     {
         if (AccessColumn == null || DeviceDetailsPanel == null || e.Source != DeviceTabs) return;
@@ -2354,6 +2367,12 @@ public partial class MainWindow : Window
         UpdateSelectedDetails();
         if (string.Equals(_editingMac, device.MacAddress, StringComparison.OrdinalIgnoreCase)) return;
         _editingMac = device.MacAddress;
+        LoadQuotaEditor(device);
+        LoadSpeedEditor(snapshot);
+    }
+
+    private void LoadQuotaEditor(DeviceRow device)
+    {
         if (_quotaState.DeviceQuotas.TryGetValue(device.MacAddress, out var quotaValue))
         {
             ManagementDeviceQuotaBox.Text = quotaValue.ToString("0.###", System.Globalization.CultureInfo.CurrentCulture);
@@ -2373,8 +2392,14 @@ public partial class MainWindow : Window
             "Monthly" => 3,
             _ => 0
         };
+        _savedQuotaInputs = QuotaInputs;
+    }
+
+    private void LoadSpeedEditor(DeviceTrafficSnapshot? snapshot)
+    {
         ManagementDownloadLimitBox.Text = (snapshot?.DownloadLimitMbps ?? 0).ToString("0.##", System.Globalization.CultureInfo.CurrentCulture);
         ManagementUploadLimitBox.Text = (snapshot?.UploadLimitMbps ?? 0).ToString("0.##", System.Globalization.CultureInfo.CurrentCulture);
+        _savedSpeedInputs = SpeedInputs;
     }
 
     private void DeleteSelectedDevice_Click(object sender, RoutedEventArgs e)
@@ -2404,6 +2429,8 @@ public partial class MainWindow : Window
                 _trafficMonitor.SetDevicePolicy(device.MacAddress, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
 
             _trafficEngine.RemoveDevice(device.MacAddress, () => _database.DeleteDevice(device.MacAddress));
+            _deviceEdits.Invalidate(device.MacAddress);
+            if (_editingMac == device.MacAddress) _editingMac = null;
             _quotaState.DeviceQuotas.Remove(device.MacAddress);
             _quotaState.DeviceQuotaUnits.Remove(device.MacAddress);
             _quotaState.DeviceQuotaPeriods.Remove(device.MacAddress);
@@ -2464,6 +2491,8 @@ public partial class MainWindow : Window
             }
 
             _trafficEngine.ClearDevices(_database.DeleteAllDevices);
+            _editingMac = null;
+            _deviceEdits.Retain(Array.Empty<string>());
             _quotaState.DeviceQuotas.Clear();
             _quotaState.DeviceQuotaUnits.Clear();
             _quotaState.DeviceQuotaPeriods.Clear();
@@ -2505,7 +2534,9 @@ public partial class MainWindow : Window
             return;
         }
         var dialog = new RenameDeviceWindow(device.MacAddress, device.UserAlias) { Owner = this };
-        if (dialog.ShowDialog() != true) return;
+        _renamingMac = device.MacAddress;
+        try { if (dialog.ShowDialog() != true) return; }
+        finally { _renamingMac = null; }
         try
         {
             _database.SaveDeviceName(device.MacAddress, dialog.DeviceName);
@@ -2868,6 +2899,7 @@ public partial class MainWindow : Window
         var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "MB";
         var selectedPeriod = managementSelected ? GetSelectedManagementQuotaPeriod() : GetDeviceQuotaPeriod(device.MacAddress);
         ApplyQuota(device,value,unit,selectedPeriod);
+        if (managementSelected) _savedQuotaInputs = QuotaInputs;
         if (managementSelected) LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
     }
 
@@ -3033,7 +3065,7 @@ public partial class MainWindow : Window
         ResetClientSession(device);
     }
 
-    private void ResetClientSession(DeviceRow device)
+    private void ResetClientSession(DeviceRow device, bool selectDevice = true)
     {
         var period = GetDeviceQuotaPeriod(device.MacAddress);
         CollectTrafficSamples();
@@ -3043,6 +3075,7 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaPeriodUsedBytes[device.MacAddress] = 0;
             _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
         }
+        _deviceEdits.Invalidate(device.MacAddress);
         _trafficEngine.ResetDeviceSession(device.MacAddress, resetQuota);
         _trafficMonitor?.ResetDeviceUsageCounters(device.MacAddress, resetQuota);
         SaveQuotaState();
@@ -3052,7 +3085,7 @@ public partial class MainWindow : Window
         ManagementStatusText.Message = $"Session reset for {device.DeviceType}. Calendar usage is unchanged.";
         QuotaStatusText.Message = ManagementStatusText.Message;
         LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
-        AllDevicesGrid.SelectedItem = _allDevices.FirstOrDefault(d => d.MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase));
+        if (selectDevice) AllDevicesGrid.SelectedItem = _allDevices.FirstOrDefault(d => d.MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase));
     }
 
     private void ApplyDeviceBandwidth_Click(object sender, RoutedEventArgs e)
@@ -3074,6 +3107,7 @@ public partial class MainWindow : Window
         {
             _ = EnsureDeviceSnapshot(device.MacAddress);
             _trafficEngine.SetDeviceBandwidth(device.MacAddress, (double)download, (double)upload);
+            _savedSpeedInputs = SpeedInputs;
             if (_databaseReady) _database.RecordEvent(device.MacAddress, "BANDWIDTH_CHANGED", $"Download limit: {download:0.##} Mbps; upload limit: {upload:0.##} Mbps.");
             SyncMonitorClientsAndPolicies();
             UpdateDeviceRowsFromEngine();

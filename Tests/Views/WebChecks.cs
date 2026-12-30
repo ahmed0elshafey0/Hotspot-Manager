@@ -30,6 +30,29 @@ internal static class WebChecks
             LanDashboard.ValidPassword(new string('a',129)))
             throw new Exception("Web password limits");
         var password = "123";
+        var versions = new DeviceEdits();
+        var snapshot = new HotspotManager.Engine.DeviceTrafficSnapshot { DeviceKey = "fixture" };
+        Guid Version() => versions.Version(snapshot,"Alias","Monthly",true,null);
+        var original = Version();
+        snapshot.DownloadKbps = 45;
+        snapshot.SessionReceivedBytes = 120;
+        DeviceEdits.Require(original,Version(),false);
+        snapshot.UploadLimitMbps = 5;
+        var current = Version();
+        void Conflict(Guid supplied, bool editing)
+        {
+            try { DeviceEdits.Require(supplied,current,editing); }
+            catch (DashboardConflictException) { return; }
+            throw new Exception("Unprotected dashboard edit");
+        }
+        Conflict(original,false);
+        Conflict(current,true);
+        Conflict(Guid.Empty,false);
+        snapshot = new() { DeviceKey = "fixture", UploadLimitMbps = 5 };
+        if (current == Version()) throw new Exception("Reused token after rediscovery");
+        current = Version();
+        versions.Retain(Array.Empty<string>());
+        if (current == Version()) throw new Exception("Removed device retained a token");
         int actions = 0;
         string saved = null;
         SessionOptions savedOptions = null;
@@ -57,6 +80,7 @@ internal static class WebChecks
             {
                 if (command.Action=="delayed") Interlocked.Add(ref tick,600000);
                 requireSession();
+                if(command.Action=="limits") DeviceEdits.Require(command.DeviceToken,current,false);
                 return Task.FromResult<object>(new { count = ++actions });
             }, () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
             persistOptions:(options,validate)=>{ validate(); savedOptions=options; return Task.CompletedTask; },
@@ -200,7 +224,12 @@ internal static class WebChecks
                 var mutation=await client.PostAsJsonAsync("/api",new {action});
                 if (mutation.IsSuccessStatusCode!=(role=="Operator"))throw new Exception("Operator boundary "+action);
             }
-            var state=await client.PostAsJsonAsync("/api",new {action="state",mac="unrelated"});
+            var stale=await client.PostAsJsonAsync("/api",new {action="limits",deviceToken=original});
+            var acceptedLimit=await client.PostAsJsonAsync("/api",new {action="limits",deviceToken=current});
+            if(stale.StatusCode!=(role=="Operator"?HttpStatusCode.Conflict:HttpStatusCode.Forbidden) ||
+                acceptedLimit.StatusCode!=(role=="Operator"?HttpStatusCode.OK:HttpStatusCode.Forbidden))
+                throw new Exception("Device edit authorization or conflict " + role);
+            var state=await client.PostAsJsonAsync("/api",new {action="state",mac="unrelated",devicesOnly=true});
             state.EnsureSuccessStatusCode();
             if(role=="Client" && ((await state.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("own").GetString()!=fixtureMac ||
                 (await client.PostAsJsonAsync("/api",new {action="reports"})).StatusCode!=HttpStatusCode.Forbidden))
