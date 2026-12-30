@@ -176,7 +176,7 @@ public partial class MainWindow
             var dashboard = _web;
             _web = null;
             ClearImport();
-            _review = null;
+            ClearReview();
             if (dashboard != null) await dashboard.DisposeAsync();
         }
         catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
@@ -191,7 +191,7 @@ public partial class MainWindow
             var previous = _web;
             _web = null;
             ClearImport();
-            _review = null;
+            ClearReview();
             if (previous != null) await previous.DisposeAsync();
             CloseWebFirewall();
             WebStatus.Text = T("Web dashboard off","لوحة الويب متوقفة");
@@ -270,7 +270,7 @@ public partial class MainWindow
             var failed = _web;
             _web = null;
             ClearImport();
-            _review = null;
+            ClearReview();
             if (failed != null)
             {
                 try { await failed.DisposeAsync(); }

@@ -17,6 +17,10 @@ internal static class DeviceSyncChecks
         JsonElement Request(WebCommand command)
         {
             var task = window.Dispatcher.InvokeAsync(() => (Task<object>)action.Invoke(window,[command])).Task.Unwrap();
+            return Pump(task);
+        }
+        JsonElement Pump(Task<object> task)
+        {
             var frame = new DispatcherFrame();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var registration = timeout.Token.Register(() => frame.Continue=false);
@@ -136,6 +140,25 @@ internal static class DeviceSyncChecks
         if(Request(period with {Period="hourly"}).GetProperty("hourly").GetArrayLength()!=24)
             throw new Exception("Incomplete hourly scope");
         var session=Guid.NewGuid();
+        var oldDays=Request(new("state")).GetProperty("retentionDays").GetInt32();
+        var testDays=oldDays==3650 ? 3649 : 3650;
+        var daysInput=(System.Windows.Controls.TextBox)window.FindName("KeepDays");
+        daysInput.Text=oldDays.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        JsonElement Maintain(DeviceTransfer command,Action validate) => Pump(window.Dispatcher.InvokeAsync(
+            ()=>window.ReviewMaintenance(command,validate)).Task.Unwrap());
+        var reviewDays=Maintain(new("review",session,Scope:new("retention",Days:testDays)),()=>{});
+        var ticketDays=reviewDays.GetProperty("ticket").GetGuid();
+        try
+        {
+            Maintain(new("maintain",session,Ticket:ticketDays),()=>{
+                if(!window.Dispatcher.CheckAccess()) throw new DashboardConflictException();
+            });
+            throw new Exception("Cancelled retention applied");
+        }
+        catch(DashboardConflictException) { }
+        if(!daysInput.IsEnabled || Request(new("state")).GetProperty("retentionDays").GetInt32()!=oldDays)
+            throw new Exception("Cancelled retention remained armed");
+        Console.WriteLine("Cancelled maintenance restored prior retention settings");
         foreach(var kind in new[]{"totals","month"})
         {
             var review=window.ReviewMaintenance(new("review",session,Scope:new(kind)),()=>{}).GetAwaiter().GetResult();

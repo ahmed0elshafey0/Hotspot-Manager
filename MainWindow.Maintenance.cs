@@ -170,13 +170,17 @@ public partial class MainWindow
 
     private async void Retention_Click(object sender, RoutedEventArgs e)
     {
+        if (_applyingRetention) return;
         if (!int.TryParse(KeepDays.Text,out var days) || days is <0 or >3650)
         { HealthResult.Text=T("Enter 0–3650 days.","أدخل عددًا من ٠ إلى ٣٦٥٠ يومًا."); return; }
         if (days>0 && ThemedMessageDialog.Show(T($"Delete report history older than {days} days now and on each launch? Quota counters stay unchanged.",
             $"هل تريد حذف سجلات التقارير الأقدم من {days} يومًا الآن وعند كل تشغيل؟ لن تتغير عدادات الحصة."),
             "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if (_applyingRetention) return;
+        _applyingRetention=true;
         try { SaveRetention(days); await ApplyRetentionAsync(days); }
         catch(Exception ex) { HealthResult.Text=ex.Message; }
+        finally { _applyingRetention=false; }
     }
 
     private void SaveRetention(int days)
