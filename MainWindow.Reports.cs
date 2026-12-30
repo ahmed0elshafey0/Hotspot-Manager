@@ -60,7 +60,26 @@ public partial class MainWindow : Window
         catch (Exception ex) { ThemedMessageDialog.Show(ex.Message, "Could not clear visits", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
-    private void RefreshReports_Click(object sender, RoutedEventArgs e) => RefreshReportsData();
+    // Compare the actual instant, even during a DST overlap or two events within a second.
+    internal static void NewestRequestsFirst(DataGrid grid)
+    {
+        if (!grid.Items.CanSort || grid.Columns.Count==0) return;
+        using (grid.Items.DeferRefresh())
+        {
+            grid.Items.SortDescriptions.Clear();
+            grid.Items.SortDescriptions.Add(new(nameof(SiteVisitReportRow.RequestedUtc), ListSortDirection.Descending));
+            grid.Items.SortDescriptions.Add(new(nameof(SiteVisitReportRow.Id), ListSortDirection.Descending));
+        }
+        foreach (var column in grid.Columns)
+            column.SortDirection = column.SortMemberPath==nameof(SiteVisitReportRow.RequestedUtc)
+                ? ListSortDirection.Descending : null;
+    }
+
+    private void RefreshReports_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReportsTabs.SelectedIndex==2) NewestRequestsFirst(SiteVisitsReportGrid);
+        RefreshReportsData();
+    }
 
     private void RefreshReportsData()
     {
@@ -290,6 +309,7 @@ public partial class MainWindow : Window
         Controls.TableRows.Replace(SessionsReportGrid, _filteredSessionReportRows);
         Controls.TableRows.Replace(EventsReportGrid, _filteredEventReportRows);
         Controls.TableRows.Replace(SiteVisitsReportGrid, _filteredSiteVisitReportRows);
+        if (SiteVisitsReportGrid.Items.SortDescriptions.Count==0) NewestRequestsFirst(SiteVisitsReportGrid);
         Controls.TableRows.Replace(QuotaAlertsReportGrid, _filteredQuotaAlertReportRows);
         Controls.TableRows.Replace(UsageByDeviceReportGrid, _filteredUsageByDeviceReportRows);
         Controls.TableRows.Replace(TopDomainsReportGrid, BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows));

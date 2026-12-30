@@ -1041,7 +1041,19 @@ internal static class ViewChecks
         if (attempt.IpAddress!="192.0.2.44" || attempt.Outcome != "Blocked" || attempt.DetectionMethod != "Local DNS refusal")
             throw new InvalidOperationException("Lost refusal during visit merge");
         Console.WriteLine("Routing indicator and blocked visit merge passed");
-        db.RecordSiteVisit(clientB, "two.example", DateTime.UtcNow);
+        db.RecordSiteVisit(clientB, "two.example", visitTime.AddMilliseconds(10));
+        var chronological = db.GetSiteVisitReports();
+        if(chronological[0].Domain!="two.example" || chronological[1].Outcome!="Blocked")
+            throw new Exception("Older blocked request pinned above newer request");
+        var requestGrid=(DataGrid)window.FindName("SiteVisitsReportGrid");
+        HotspotManager.Controls.TableRows.Replace(requestGrid,chronological.AsEnumerable().Reverse().ToList());
+        requestGrid.Items.SortDescriptions.Clear();
+        requestGrid.Items.SortDescriptions.Add(new("Outcome",System.ComponentModel.ListSortDirection.Ascending));
+        MainWindow.NewestRequestsFirst(requestGrid);
+        if (((SiteVisitReportRow)requestGrid.Items[0]).Domain!="two.example" ||
+            requestGrid.Items.SortDescriptions[0].PropertyName!="RequestedUtc")
+            throw new Exception("Site request time ordering did not replace status sort");
+        Console.WriteLine("Site requests newest first, independent of outcome and display precision");
         var date = visitTime.ToLocalTime().Date;
         if (db.GetSiteVisitReports(1, date.AddDays(-1), date.AddDays(1), clientA).Single().MacAddress != clientA ||
             db.GetSiteVisitReports(1, date.AddDays(-3), date.AddDays(-2), clientA).Count != 0)

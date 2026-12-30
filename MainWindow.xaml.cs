@@ -253,7 +253,9 @@ public partial class MainWindow : Window
         RestoreColumns();
         foreach (var table in ManagedGrids())
         {
-            Controls.TableRows.ResetOnLeave(table);
+            if (table == SiteVisitsReportGrid)
+                table.IsVisibleChanged += (_, e) => { if (e.NewValue is true) NewestRequestsFirst(table); };
+            else Controls.TableRows.ResetOnLeave(table);
             _layouts[table] = new Controls.TableLayout(table);
         }
         LanguageSelector.SelectionChanged += (_, _) =>

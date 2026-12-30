@@ -27,6 +27,8 @@ public sealed class EventReportRow
 
 public sealed class SiteVisitReportRow
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime RequestedUtc { get; set; }
     public long Id { get; set; }
     public string Timestamp { get; set; } = "";
     public string DeviceName { get; set; } = "";

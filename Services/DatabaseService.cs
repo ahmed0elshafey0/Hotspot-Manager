@@ -877,7 +877,7 @@ public sealed partial class DatabaseService
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 10000));
         command.Parameters.AddWithValue("$blocked",blockedOnly);
         using var reader=command.ExecuteReader(); var rows=new List<SiteVisitReportRow>();
-        while(reader.Read()) rows.Add(new SiteVisitReportRow { Id=reader.GetInt64(0), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), Domain=reader.GetString(4), DetectionMethod=reader.GetString(5), Outcome=reader.GetString(6), IpAddress=reader.GetString(7) });
+        while(reader.Read()) rows.Add(new SiteVisitReportRow { Id=reader.GetInt64(0), RequestedUtc=ParseUtc(reader.GetString(1)), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), Domain=reader.GetString(4), DetectionMethod=reader.GetString(5), Outcome=reader.GetString(6), IpAddress=reader.GetString(7) });
         return rows;
     }
 
