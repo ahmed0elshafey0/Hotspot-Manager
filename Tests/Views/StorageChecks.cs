@@ -115,6 +115,26 @@ internal static class StorageChecks
             try { Apply(()=>{}); throw new Exception("Stale history deletion accepted"); }
             catch(DashboardConflictException) { }
             db.ClearSiteVisits(mac);
+            using (var batch=new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                batch.Open();
+                using var insert=batch.CreateCommand();
+                insert.CommandText="""
+                    WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM rows WHERE n<10003)
+                    INSERT INTO SiteVisits(TimestampUtc,DeviceMac,Domain,Outcome)
+                    SELECT $date,$mac,CASE WHEN n<=3 THEN 'first.example' ELSE 'test'||n||'.example' END,
+                        CASE WHEN n=1 THEN 'Blocked' ELSE 'Observed' END FROM rows;
+                    """;
+                insert.Parameters.AddWithValue("$date",stamp.ToUniversalTime().ToString("O"));
+                insert.Parameters.AddWithValue("$mac",mac);
+                insert.ExecuteNonQuery();
+            }
+            if(db.GetSiteVisitReports(10000,null,null,mac).Any(r=>r.Domain=="first.example") ||
+               db.RankedDomains(null,null,mac).First() is not {Domain:"first.example",QueryCount:3,DeviceCount:1} ||
+               db.RankedDomains(null,null,mac,true).Single().QueryCount!=1 ||
+               db.RequestedDomains(stamp.AddDays(-1),stamp.AddDays(1),mac,false).Count!=100)
+                throw new Exception("Domain ranks truncated at the detail limit");
+            db.ClearSiteVisits(mac);
             Console.WriteLine("Bounded dispatcher, shutdown flush and batched history passed");
             db.UpsertDiscoveredDevice(mac,"192.168.1.5");
             db.UpsertDiscoveredDevice(mac,"192.168.1.6");

@@ -152,6 +152,9 @@ public partial class MainWindow : Window
         ApplyReportFilters();
     }
 
+    private List<TopDomainReportRow>? _uncappedDomainRanks;
+    private List<TopDomainReportRow> _visibleDomainRanks = new();
+
     private void ReloadDateSensitiveReportData()
     {
         if (!_databaseReady || ReportDeviceFilterCombo is null) return;
@@ -162,6 +165,7 @@ public partial class MainWindow : Window
         _allSessionReportRows = _database.GetSessionReports(5000, from, to, mac);
         _allEventReportRows = _database.GetEventReports(10000, from, to, mac);
         _allSiteVisitReportRows = _database.GetSiteVisitReports(10000, from, to, mac);
+        _uncappedDomainRanks = _allSiteVisitReportRows.Count == 10000 ? _database.RankedDomains(from,to,mac) : null;
         _allQuotaAlertReportRows = _database.GetQuotaAlertReports(5000, from, to, mac);
         _allUsageByDeviceReportRows = _database.GetUsageByDevice(30, mac, from, to);
         _hourlyUsageReportRows = _database.GetHourlyUsage(24, mac, from, to);
@@ -312,7 +316,17 @@ public partial class MainWindow : Window
         if (SiteVisitsReportGrid.Items.SortDescriptions.Count==0) NewestRequestsFirst(SiteVisitsReportGrid);
         Controls.TableRows.Replace(QuotaAlertsReportGrid, _filteredQuotaAlertReportRows);
         Controls.TableRows.Replace(UsageByDeviceReportGrid, _filteredUsageByDeviceReportRows);
-        Controls.TableRows.Replace(TopDomainsReportGrid, BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows));
+        // Text and method filters match localized detail rows. Never replace a filtered set with unfiltered ranks.
+        bool detailFilter = search.Length>0 || (ReportsTabs.SelectedIndex==2 && valueFilter.Length>0);
+        _visibleDomainRanks = !detailFilter && _uncappedDomainRanks!=null
+            ? _uncappedDomainRanks : BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows);
+        Controls.TableRows.Replace(TopDomainsReportGrid, _visibleDomainRanks);
+        if (detailFilter && _uncappedDomainRanks!=null)
+        {
+            ReportFilterStatusText.Message = T("Search covers the latest 10,000 site requests in this period.",
+                "يشمل البحث أحدث ١٠٬٠٠٠ طلب موقع خلال الفترة المحددة.");
+            ReportFilterStatusText.Visibility = Visibility.Visible;
+        }
         DrawUsageChart();
     }
 
@@ -326,11 +340,11 @@ public partial class MainWindow : Window
                 Domain = g.OrderBy(v => v.Domain, StringComparer.OrdinalIgnoreCase).First().Domain,
                 QueryCount = g.Count(),
                 DeviceCount = g.Select(v => v.MacAddress).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
-                LastSeen = g.OrderByDescending(v => v.Timestamp, StringComparer.Ordinal).First().Timestamp
+                LastSeen = g.OrderByDescending(v => v.RequestedUtc).ThenByDescending(v=>v.Id).First().Timestamp
             })
             .OrderByDescending(r => r.QueryCount)
             .ThenBy(r => r.Domain, StringComparer.OrdinalIgnoreCase)
-            .Take(20)
+            .Take(100)
             .ToList();
     }
 
@@ -474,7 +488,7 @@ public partial class MainWindow : Window
                     break;
                 case "Most visited domains":
                     lines.Add(Fields("Domain", "Request count", "Distinct devices", "Last seen"));
-                    lines.AddRange(BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows).Select(r => Fields(r.Domain, r.QueryCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.DeviceCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.LastSeen)));
+                    lines.AddRange(_visibleDomainRanks.Select(r => Fields(r.Domain, r.QueryCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.DeviceCount.ToString(System.Globalization.CultureInfo.InvariantCulture), r.LastSeen)));
                     break;
                 default:
                     lines.Add(Fields("Device", "IP address", "MAC", "Started", "Ended", "Duration", "Download", "Upload", "Total", "Result"));

@@ -871,23 +871,35 @@ public sealed partial class DatabaseService
         return found.ToArray();
     }
 
-    public List<object> RequestedDomains(DateTime from, DateTime to, string? mac, bool blockedOnly)
+    public List<object> RequestedDomains(DateTime from, DateTime to, string? mac, bool blockedOnly) =>
+        RankedDomains(from,to,mac,blockedOnly).Select(r => (object)new {
+            domain=r.Domain, requests=r.QueryCount, devices=r.DeviceCount, lastSeen=r.LastSeen
+        }).ToList();
+
+    // Rank the whole requested period before applying the display limit.
+    internal List<TopDomainReportRow> RankedDomains(DateTime? from, DateTime? to, string? mac,
+        bool blockedOnly=false, int limit=100)
     {
         using var connection=Open();
         using var command=connection.CreateCommand();
-        command.CommandText="""
-            SELECT Domain,COUNT(*),COUNT(DISTINCT UPPER(DeviceMac))
+        var deviceClause=string.IsNullOrWhiteSpace(mac) ? "" : " AND UPPER(DeviceMac)=UPPER($device)";
+        var statusClause=blockedOnly ? " AND Outcome='Blocked'" : "";
+        command.CommandText=$"""
+            SELECT MIN(TRIM(Domain)),COUNT(*),COUNT(DISTINCT NULLIF(UPPER(DeviceMac),'')),MAX(TimestampUtc)
             FROM SiteVisits
-            WHERE TimestampUtc >= $start AND TimestampUtc < $end
-              AND ($device IS NULL OR UPPER(DeviceMac)=UPPER($device))
-              AND ($blocked=0 OR Outcome='Blocked')
-            GROUP BY Domain COLLATE NOCASE ORDER BY COUNT(*) DESC,Domain LIMIT 100;
+            WHERE TimestampUtc >= $start AND TimestampUtc < $end AND TRIM(Domain)<>''
+              {deviceClause}{statusClause}
+            GROUP BY TRIM(Domain) COLLATE NOCASE
+            ORDER BY COUNT(*) DESC,MIN(TRIM(Domain)) COLLATE NOCASE LIMIT $limit;
             """;
         BindReportRange(command,from,to,mac);
-        command.Parameters.AddWithValue("$blocked",blockedOnly);
+        command.Parameters.AddWithValue("$limit",Math.Clamp(limit,1,100));
         using var reader=command.ExecuteReader();
-        var result=new List<object>();
-        while(reader.Read())result.Add(new { domain=reader.GetString(0), requests=reader.GetInt64(1), devices=reader.GetInt64(2) });
+        var result=new List<TopDomainReportRow>();
+        while(reader.Read()) result.Add(new() {
+            Domain=reader.GetString(0), QueryCount=reader.GetInt64(1), DeviceCount=reader.GetInt32(2),
+            LastSeen=FormatTimestamp(reader.GetString(3))
+        });
         return result;
     }
 
@@ -1076,37 +1088,8 @@ public sealed partial class DatabaseService
 
     public List<TopDomainReportRow> GetTopDomains(int days = 1, int limit = 10)
     {
-        var sinceLocal = DateTime.Now.Date.AddDays(-Math.Clamp(days, 1, 365) + 1);
-        var untilLocal = DateTime.Now.Date.AddDays(1);
-        var fromUtc = sinceLocal.ToUniversalTime();
-        var untilUtc = untilLocal.ToUniversalTime();
-        using var connection = Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT MIN(Domain), COUNT(*), COUNT(DISTINCT DeviceMac), MAX(TimestampUtc)
-              FROM SiteVisits
-             WHERE TimestampUtc >= $from AND TimestampUtc < $until
-               AND TRIM(Domain) <> ''
-             GROUP BY LOWER(Domain)
-             ORDER BY COUNT(*) DESC, LOWER(MIN(Domain)) ASC
-             LIMIT $limit;
-            """;
-        command.Parameters.AddWithValue("$from", fromUtc.ToString("O"));
-        command.Parameters.AddWithValue("$until", untilUtc.ToString("O"));
-        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 100));
-        using var reader = command.ExecuteReader();
-        var rows = new List<TopDomainReportRow>();
-        while (reader.Read())
-        {
-            rows.Add(new TopDomainReportRow
-            {
-                Domain = reader.GetString(0),
-                QueryCount = reader.GetInt64(1),
-                DeviceCount = reader.GetInt32(2),
-                LastSeen = FormatTimestamp(reader.GetString(3))
-            });
-        }
-        return rows;
+        var today=DateTime.Today;
+        return RankedDomains(today.AddDays(1-Math.Clamp(days,1,365)),today,null,limit:limit);
     }
 
     public long GetEventCountSince(DateTime sinceUtc)
