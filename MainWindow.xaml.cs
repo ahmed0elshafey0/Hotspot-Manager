@@ -293,14 +293,13 @@ public partial class MainWindow : Window
                 "تعذر تحميل البيانات المحفوظة. راجع ملفات %LOCALAPPDATA%\\HotspotManager قبل إعادة تشغيل المشاركة.");
         }
         else Loaded += RestoreSession;
-        SsidBox.TextChanged+=(_,_)=>RouteEdited();
-        PasswordBox.PasswordChanged+=(_,_)=>RouteEdited();
-        WifiCompatibility.Click+=(_,_)=>RouteEdited();
+        SsidBox.TextChanged+=(_,_)=>{ _wifiDraft=true; _routeRevision++; RouteEdited(); };
+        PasswordBox.PasswordChanged+=(_,_)=>{ _wifiDraft=true; _routeRevision++; RouteEdited(); };
+        WifiCompatibility.Click+=(_,_)=>{ _routeRevision++; RouteEdited(); };
         Loaded += (_, _) => { if (_engineSettings.StartInTray && _trayIcon != null) HideToTray(); };
         Loaded += DashboardLoaded;
         Loaded += MainWindow_UpdateLoaded;
-        TotalQuotaBox.Text = (_quotaState.TotalQuotaGb * 1024m).ToString("0.##");
-        TotalQuotaUnitCombo.SelectedIndex = 0;
+        DisplaySessionLimit();
         DeviceQuotaUnitCombo.SelectedIndex = 1;
         _trafficEngine.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
         UpdateMonthlyUsageFooter();
@@ -1680,6 +1679,7 @@ public partial class MainWindow : Window
         WifiHotspotOutputPanel.Visibility = showEthernetControls ? Visibility.Collapsed : Visibility.Visible;
         WifiHotspotOutputPanel.IsEnabled = hotspotControlsAvailable;
         SsidBox.IsEnabled = PasswordBox.IsEnabled = !wifiHotspotActive;
+        SaveNetworkButton.IsEnabled = !wifiHotspotActive && !_ethernetSharingActive;
         RepairDhcpButton.IsEnabled = wifiModeSelected && !outputActive;
         WifiCompatibility.IsEnabled = !wifiHotspotActive && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
         StartHotspotButton.IsEnabled = hotspotControlsAvailable && !wifiHotspotActive && IsUsableInternetSource(selectedSourceForRoute);
@@ -2850,6 +2850,7 @@ public partial class MainWindow : Window
             if (target != null) TargetAdapterSelector.SelectedItem = target;
             SsidBox.Text = "XLR";
             PasswordBox.Clear();
+            _wifiDraft = false;
         }
         finally { _suppressTargetModeSync = false; }
 
@@ -2877,19 +2878,14 @@ public partial class MainWindow : Window
     private void SetTotalQuota_Click(object sender, RoutedEventArgs e)
     {
         var unit = (TotalQuotaUnitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "GB";
-        if (!decimal.TryParse(TotalQuotaBox.Text, System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.CurrentCulture, out var value) || value <= 0 || value > 100000000 || QuotaToBytes(value, unit) < 1)
+        try
         {
-            QuotaStatusText.Message = "Enter a valid total quota greater than zero.";
-            return;
+            if (!decimal.TryParse(TotalQuotaBox.Text, System.Globalization.NumberStyles.AllowDecimalPoint,
+                    System.Globalization.CultureInfo.CurrentCulture, out var value)) throw new ArgumentException();
+            SaveSessionLimit(SessionLimitBytes(value,unit), false);
         }
-        _quotaState.TotalQuotaGb = QuotaToBytes(value, unit) / (1024m * 1024m * 1024m);
-        _quotaStopRequested = false;
-        _trafficEngine.SetTotalQuota((long)QuotaToBytes(value, unit), !_ethernetSharingActive);
-        _trafficMonitor?.SetTotalQuota((long)QuotaToBytes(value, unit), !_ethernetSharingActive);
-        SaveQuotaState();
-        if (_databaseReady) _database.RecordEvent(null, "GLOBAL_QUOTA_CHANGED", $"Global hotspot quota set to {value:0.###} {unit}.");
-        UpdateQuotaStatus($"Total quota set to {value:0.###} {unit}.");
+        catch (ArgumentException) { QuotaStatusText.Message = T("Enter a valid limit or 0 to disable it.", "اكتب حدًا صالحًا أو صفرًا لإلغائه."); }
+        catch { QuotaStatusText.Message = T("Could not apply the session limit.", "تعذر تطبيق حد الجلسة."); }
     }
 
     private void SetDeviceQuota_Click(object sender, RoutedEventArgs e)
@@ -3879,6 +3875,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_exiting || _quotaStopRequested || sender is not L2HotspotTrafficMonitor { IsWifi:true } || !ReferenceEquals(sender, _trafficMonitor)) return;
+            if (!SessionStillExceeded()) return;
             _quotaStopRequested = true;
             if (_databaseReady)
             {
@@ -3893,13 +3890,16 @@ public partial class MainWindow : Window
         }));
     }
 
+    private bool SessionStillExceeded() => !_ethernetSharingActive && _trafficMonitor is { IsWifi:true } meter &&
+        L2HotspotTrafficMonitor.SessionExceeded(true,true,(long)QuotaToBytes(_quotaState.TotalQuotaGb,"GB"),meter.SessionTotalBytes);
+
     private async Task StopAtQuotaAsync(object? monitor)
     {
         await _routeGate.WaitAsync();
         try
         {
             if (_exiting || !ReferenceEquals(monitor, _trafficMonitor)) return;
-            if (!_ethernetSharingActive && _trafficMonitor?.IsWifi==true)
+            if (_quotaStopRequested && SessionStillExceeded())
                 await StopHotspotInternalAsync("Total hotspot quota reached — hotspot stopped automatically.");
         }
         finally { _routeGate.Release(); _routeRevision++; RefreshRouteState(true); }
@@ -3910,6 +3910,7 @@ public partial class MainWindow : Window
         var usedBytes = _trafficEngine.SessionTotalBytes;
         var limitBytes = (long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB");
         var text = _ethernetSharingActive ? $"Ethernet · WAN {FormatUsage(usedBytes)}" :
+            limitBytes == 0 ? T($"Wi-Fi · {FormatUsage(usedBytes)} · Unlimited",$"واي فاي · {FormatUsage(usedBytes)} · بلا حد") :
             $"{FormatUsage(usedBytes)} / {FormatUsage(limitBytes)} used this hotspot session";
         if (!string.IsNullOrWhiteSpace(prefix)) text = prefix + "  •  " + text;
         QuotaStatusText.Message = text;

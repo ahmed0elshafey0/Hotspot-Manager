@@ -209,6 +209,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <article class="stack"><bdi id="version"></bdi><div id="langSlot"></div>
 <select id="theme" aria-label="Theme"><option value="redwood">RedWood</option><option value="blue">Blue</option><option value="mint">Mint</option><option value="dark">Dark</option></select></article>
 <article id="webUpdates" class="stack" hidden></article>
+<article id="hotspotSettings" class="stack" hidden></article>
 <article id="hostPreferences" class="stack" hidden></article>
 <article id="accounts" class="stack">
 <div class="row between"><h2>المستخدمون والصلاحيات</h2><button id="loadUsers" class="soft">عرض الحسابات</button></div>
@@ -461,6 +462,7 @@ function filterChoices(){
 }
 $('deviceSearch').oninput=filterChoices;
 function loginView(on){
+ if(!on)renderHotspot(null,true);
  $('devicePopup')?.remove();
  if(!on&&signedIn&&location.protocol==='https:'){
   signedIn=false;sessionSerial++;state=null;actor={};rows=[];filtered=[];drafts.clear();
@@ -855,7 +857,73 @@ function renderUpdate(u,action){
  panel.querySelector('[data-status]').textContent=lines.join(' · ');
  if(action==='install')toast(tr('Continue on the PC','أكمل على الكمبيوتر'));
 }
+function renderHotspot(s,reset=false){
+ const panel=$('hotspotSettings'),h=s?.hotspot;
+ panel.hidden=actor.role!=='Administrator'||!h||!h.wifi;
+ if(panel.hidden){panel.replaceChildren();delete panel.dataset.key;return}
+ const key=JSON.stringify([s.routeToken,h.name,h.limitMb,h.busy,root.lang]);
+ if(!reset&&panel.dataset.key===key)return;
+ if(!reset&&panel.dataset.dirty==='yes'&&panel.firstChild){
+  panel.querySelector('form').inert=true;
+  panel.querySelector('small').textContent=tr('Settings changed. Reload to review the latest values.','تغيّرت الإعدادات. أعد التحميل لمراجعة القيم الجديدة.');
+  panel.querySelectorAll('input[type=password]').forEach(x=>x.value='');
+  return;
+ }
+ panel.dataset.key=key;delete panel.dataset.dirty;panel.replaceChildren();
+ node(panel,'h2',tr('Wi-Fi hotspot','نقطة اتصال واي فاي'));
+ node(panel,'bdi',h.name+' · '+(h.limitMb?Number(h.limitMb.toFixed(6))+' MB':tr('Unlimited','بلا حد')));
+ node(panel,'small',h.busy?tr('Stop sharing and cancel any pending retry before editing.','أوقف المشاركة وألغِ أي محاولة معلقة قبل التعديل.'):
+  tr('Changes apply to the next Wi-Fi session. Ethernet is unaffected.','تُطبّق التغييرات على جلسة الواي فاي التالية فقط. لن تتأثر مشاركة الإيثرنت.'));
+ if(h.busy)return;
+ const form=node(panel,'form','','stack');
+ form.autocomplete='off';
+ const field=(container,label,type,max)=>{
+  const l=node(container,'label',label,'stack'),x=node(l,'input','');
+  x.type=type;x.required=true;x.dir='auto';if(max)x.maxLength=max;
+  return x;
+ };
+ const choice=node(form,'select','');choice.setAttribute('aria-label',tr('Hotspot settings','إعدادات نقطة الاتصال'));
+ node(choice,'option',tr('One session quota','كوتة الجلسة')).value='wifiLimit';
+ node(choice,'option',tr('Network name and password','اسم الشبكة وكلمة المرور')).value='wifiCredentials';
+ const quota=node(form,'div','','stack'),net=node(form,'div','','stack');
+ const amount=field(quota,tr('Limit per session · enter 0 to turn it off','حد الجلسة · اكتب صفرًا لإلغائه'),'number');
+ amount.step='any';amount.min='0';amount.max='100000000';
+ const unit=node(quota,'select','');unit.setAttribute('aria-label',tr('Unit','الوحدة'));
+ for(const u of ['MB','GB'])node(unit,'option',u).value=u;
+ unit.value=h.limitMb>=1024?'GB':'MB';amount.value=h.limitMb/(unit.value==='GB'?1024:1);
+ const ssid=field(net,tr('Network name · up to 32 UTF-8 bytes','اسم الشبكة · حتى 32 بايت'),'text',32);ssid.value=h.name;
+ const pass=field(net,tr('New Wi-Fi password · 8–63 characters','كلمة مرور الواي فاي الجديدة · 8 إلى 63 حرفًا'),'password',63);
+ pass.minLength=8;pass.autocomplete='new-password';
+ const current=field(form,tr('Dashboard password','كلمة مرور لوحة التحكم'),'password',128);
+ current.autocomplete='current-password';
+ choice.onchange=()=>{
+  net.hidden=ssid.disabled=pass.disabled=choice.value!=='wifiCredentials';
+  quota.hidden=amount.disabled=unit.disabled=!net.hidden;
+  current.value=pass.value='';
+ };
+ choice.onchange();
+ form.oninput=()=>panel.dataset.dirty='yes';
+ node(form,'button',tr('Save','حفظ')).type='submit';
+ button(panel,tr('Reload settings','إعادة تحميل الإعدادات'),()=>renderHotspot(state,true));
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(busy||form.inert||!signedIn)return;
+  const network=choice.value==='wifiCredentials';
+  if(network&&new TextEncoder().encode(ssid.value.trim()).length>32){
+   toast(tr('Network name exceeds 32 bytes.','اسم الشبكة أطول من 32 بايت.'));return;
+  }
+  if(!confirm(network?tr('Replace the saved Wi-Fi name and password?','تغيير اسم الواي فاي وكلمة مروره المحفوظين؟'):
+    amount.valueAsNumber===0?tr('Remove the Wi-Fi session limit?','إلغاء حد جلسة الواي فاي؟'):
+    tr('Wi-Fi sharing will stop at this limit. Save?','ستتوقف مشاركة الواي فاي عند بلوغ الحد. حفظ؟')))return;
+  const edit=network?{ssid:ssid.value,passphrase:pass.value}:{sessionAmount:amount.valueAsNumber,unit:unit.value};
+  const command={action:choice.value,routeToken:s.routeToken,consent:true,current:current.value,...edit};
+  current.value=pass.value='';
+  const saved=await send(command);
+  if(signedIn)renderHotspot(state,!!saved);
+ };
+}
 function renderPreferences(s){
+ renderHotspot(s);
  const panel=$('hostPreferences'),prefs=s?.preferences;
  panel.hidden=actor.role!=='Administrator'||!prefs;
  if(panel.hidden){panel.replaceChildren();delete panel.dataset.key;return}

@@ -1050,6 +1050,7 @@
                             </Grid>
                             <Button x:Name="RepairDhcpButton" Click="RepairDhcp_Click" Content="{Binding [RepairDhcp], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" HorizontalAlignment="Left" Style="{StaticResource ThemedButtonStyle}" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" Padding="12,6" Margin="0,7,0,5"/>
                             <TextBlock x:Name="WifiDhcpStatus" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                            <Button x:Name="SaveNetworkButton" HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource ThemedButtonStyle}" Click="SaveNetwork_Click" Content="{Binding [SaveNetwork], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             <CheckBox x:Name="WifiCompatibility" Margin="0,6,0,0" Foreground="{DynamicResource TextBrush}" Content="{Binding [WifiCompatibility], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                             <TextBlock x:Name="PasswordWarningText" Text="{Binding [Use863CharactersRepeatedDigitsAre], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Visibility="Collapsed" Foreground="{DynamicResource DangerBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             <UniformGrid Columns="2" Margin="0,9,0,0">

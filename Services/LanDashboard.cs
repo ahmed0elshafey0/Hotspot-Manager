@@ -17,7 +17,11 @@ internal sealed record WebCommand(string Action, string? Mac = null, string? Dom
     bool Enabled = false, string? Down = null, string? Up = null, decimal Value = 0, string? Period = null,
     string? Route = null, Guid Rule = default, string[]? Clients = null, int Days = 0, int Start = 0, int End = 0, string? Alias = null, DateTime? From = null, DateTime? To = null, DashboardPolicyEdit? Policy = null, Guid RouteToken = default,
     Guid DeviceToken = default, bool DevicesOnly = false, string? Unit = null,
-    HostPreferences? ExpectedPreferences = null, string? Preference = null, bool? PreferenceValue = null, bool Consent = false);
+    HostPreferences? ExpectedPreferences = null, string? Preference = null, bool? PreferenceValue = null, bool Consent = false,
+    string? Ssid = null, string? Passphrase = null, string? Current = null, decimal? SessionAmount = null)
+{
+    public override string ToString() => Action;
+}
 
 internal sealed record SessionOptions(int IdleMinutes=10,int MaxHours=12,bool AllowRemember=true,bool Renew=true,bool LogoutOnIdle=true)
 {
@@ -533,6 +537,27 @@ internal sealed class LanDashboard : IAsyncDisposable
                     if(clientSummary==null || current.User.Device==null) { res.StatusCode=403;return; }
                     await res.WriteAsJsonAsync(await clientSummary(current.User.Device,RequireLiveSession));
                     return;
+                }
+                if (command.Action is "wifiCredentials" or "wifiLimit")
+                {
+                    if (current.User.Role!="Administrator" || !command.Consent || !ValidPassword(command.Current))
+                    { res.StatusCode=400; return; }
+                    lock (_attempts)
+                    {
+                        while (_attempts.TryPeek(out var t) && now-t > 60000) _attempts.Dequeue();
+                        if (_attempts.Count >= 8) { res.StatusCode=429; return; }
+                        _attempts.Enqueue(now);
+                    }
+                    await _credentialGate.WaitAsync(context.RequestAborted);
+                    try
+                    {
+                        RequireLiveSession();
+                        if (!CryptographicOperations.FixedTimeEquals(Hash(command.Current!,secret[..16]),secret[16..]))
+                        { res.StatusCode=400; return; }
+                        RequireLiveSession();
+                        command = command with { Current=null };
+                    }
+                    finally { _credentialGate.Release(); }
                 }
                 var response = await execute(command,RequireLiveSession);
                 if(command.Action is not ("state" or "reports" or "icons" or "updateStatus")) Log(current.User.Username,command.Action);

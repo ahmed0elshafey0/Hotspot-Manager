@@ -105,6 +105,7 @@ internal static class WebChecks
             {
                 if (command.Action=="delayed") Interlocked.Add(ref tick,600000);
                 requireSession();
+                if(command.Current!=null || command.ToString().Contains("wifi-test-secret")) throw new Exception("Credential forwarded to dispatcher or log");
                 if(command.Action=="limits") DeviceEdits.Require(command.DeviceToken,current,false);
                 return Task.FromResult<object>(new { count = ++actions });
             }, () => "redwood", () => "en", (value,validate) => { BeforeSave(validate); saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
@@ -229,6 +230,18 @@ internal static class WebChecks
         client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
         await DeviceTransferChecks.Loopback(client);
         Interlocked.Add(ref tick,61000);
+        foreach (var action in new[]{"wifiCredentials","wifiLimit"})
+        {
+            var before=actions;
+            var command=new WebCommand(action, Consent:true, Current:"wrong-password",Passphrase:"wifi-test-secret");
+            if ((await client.PostAsJsonAsync("/api",command)).StatusCode!=HttpStatusCode.BadRequest || actions!=before)
+                throw new Exception("Missing hotspot reauthentication");
+            var accepted=await client.PostAsJsonAsync("/api",command with { Current="new-password" });
+            accepted.EnsureSuccessStatusCode();
+            if(actions!=before+1 || (await accepted.Content.ReadAsStringAsync()).Contains("wifi-test-secret"))
+                throw new Exception("Hotspot command dispatch or response");
+        }
+        Interlocked.Add(ref tick,61000);
         foreach (var role in new[]{"Viewer","Operator","Client"})
         {
             client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
@@ -261,7 +274,7 @@ internal static class WebChecks
             foreach (var endpoint in new[]{"devices/profile-preview","devices/profile-export","maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
-            foreach (var action in new[]{"updateStatus","updateControl","start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})
+            foreach (var action in new[]{"wifiCredentials","wifiLimit","updateStatus","updateControl","start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})
                 if ((await client.PostAsJsonAsync("/api",new {action})).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted command "+action);
             foreach (var action in new[]{"access","saveGroup","saveProfile"})

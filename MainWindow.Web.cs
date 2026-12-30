@@ -338,6 +338,10 @@ public partial class MainWindow
         switch (c.Action)
         {
             case "state": break;
+            case "wifiCredentials":
+            case "wifiLimit":
+                ChangeHotspot(c);
+                break;
             case "updateStatus": return DashboardUpdate(c);
             case "updateControl":
                 var updated=DashboardUpdate(c);
@@ -592,6 +596,8 @@ public partial class MainWindow
             lanMbps=_trafficMonitor?.LanMbps??0,lanTotal=FormatUsage(_trafficMonitor?.LanBytes??0),
             events = data.Events,
             hourly = data.Hourly,
+            hotspot = new { wifi = OutputModeCombo.SelectedIndex == 0, busy = HotspotBusy,
+                name = SsidBox.Text.Trim(), limitMb = _quotaState.TotalQuotaGb * 1024m },
             waiting = WaitingForSavedRoute, routeToken = CurrentRouteToken(),
             observed = _routeObserved, conflicts=_conflicts, status = RoutingIndicatorText.Text, starting = _startingRoute, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),

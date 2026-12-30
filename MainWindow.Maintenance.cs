@@ -119,8 +119,7 @@ public partial class MainWindow
         NdpiToggle.IsChecked=next.UseNdpi;
         LocalDnsToggle.IsChecked=next.LocalDnsEnabled;
         _trafficEngine.SetTotalQuota((long)QuotaToBytes(profile.TotalGb,"GB"),true);
-        TotalQuotaBox.Text=(profile.TotalGb*1024).ToString("0.##");
-        TotalQuotaUnitCombo.SelectedIndex=0;
+        DisplaySessionLimit();
         LoadManagementDeviceRows([]);
         PoliciesChanged();
     }

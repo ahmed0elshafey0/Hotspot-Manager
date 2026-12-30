@@ -266,8 +266,8 @@ public partial class MainWindow
         // A Wi-Fi credential failure must not prevent saving an Ethernet route.
         try
         {
-            settings.ProtectedPassword = Convert.ToBase64String(ProtectedData.Protect(
-                Encoding.UTF8.GetBytes(PasswordBox.Password), null, DataProtectionScope.CurrentUser));
+            settings.ProtectedPassword = ProtectNetwork(PasswordBox.Password);
+            _wifiDraft = false;
         }
         catch(CryptographicException) when(settings.EthernetMode) { settings.ProtectedPassword=null; }
         SaveEngineSettings();
@@ -289,10 +289,12 @@ public partial class MainWindow
             catch (Exception ex) when (ex is CryptographicException or FormatException)
             {
                 PasswordBox.Clear();
+                _wifiDraft = false;
                 RoutingStatusText.Message = "Re-enter the hotspot password before starting Wi-Fi sharing.";
                 if (!settings.EthernetMode) return;
             }
         }
+        _wifiDraft = false;
         if (settings.InternetAdapterId == null) return;
         AdapterRow? Target() => _targetAdapters.FirstOrDefault(a=>SameAdapterId(a.Id,settings.TargetAdapterId??""));
         void Select(AdapterRow? source,AdapterRow? target)

@@ -31,6 +31,43 @@ internal static class DeviceSyncChecks
         }
         JsonElement Client(JsonElement message) => message.GetProperty("clients").EnumerateArray()
             .Single(c => c.GetProperty("mac").GetString()==saved.Mac);
+        var output = (System.Windows.Controls.ComboBox)window.FindName("OutputModeCombo");
+        var previousMode=output.SelectedIndex;
+        output.SelectedIndex=0;
+        var sessionBox=(System.Windows.Controls.TextBox)window.FindName("TotalQuotaBox");
+        var passBox=(System.Windows.Controls.PasswordBox)window.FindName("PasswordBox");
+        var status=Request(new("state"));
+        var beforeLimit=status.GetProperty("hotspot").GetProperty("limitMb").GetDecimal();
+        var editLimit=new WebCommand("wifiLimit",RouteToken:status.GetProperty("routeToken").GetGuid(),Consent:true,SessionAmount:1.25m,Unit:"GB");
+        var initialText=sessionBox.Text;
+        sessionBox.Text="77";
+        try { Request(editLimit);throw new Exception("Desktop limit draft overwritten"); }
+        catch(DashboardConflictException) { }
+        sessionBox.Text=initialText;
+        var limited=Request(editLimit);
+        if(limited.GetProperty("hotspot").GetProperty("limitMb").GetDecimal()!=1280)throw new Exception("Wi-Fi limit units");
+        try { Request(editLimit);throw new Exception("Stale session limit"); }
+        catch(DashboardConflictException) { }
+        var unlimited=Request(editLimit with {RouteToken=limited.GetProperty("routeToken").GetGuid(),SessionAmount=0});
+        if(unlimited.GetProperty("hotspot").GetProperty("limitMb").GetDecimal()!=0)throw new Exception("Wi-Fi unlimited");
+        var restored=Request(editLimit with { RouteToken=unlimited.GetProperty("routeToken").GetGuid(),SessionAmount=beforeLimit,Unit="MB" });
+        var change=new WebCommand("wifiCredentials",RouteToken:restored.GetProperty("routeToken").GetGuid(),Consent:true,
+            Ssid:"Test Wi-Fi",Passphrase:"fixture-wifi-67");
+        typeof(MainWindow).GetField("_wifiDraft",flags).SetValue(window,false);
+        var resultWifi=Request(change);
+        if(passBox.Password!=change.Passphrase || resultWifi.GetRawText().Contains(change.Passphrase) ||
+            resultWifi.GetProperty("hotspot").GetProperty("name").GetString()!=change.Ssid)
+            throw new Exception("Wi-Fi save or password leak");
+        passBox.Password="local-draft";
+        try { Request(change with {RouteToken=Request(new("state")).GetProperty("routeToken").GetGuid()});throw new Exception("Password draft overwritten"); }
+        catch(DashboardConflictException) { }
+        output.SelectedIndex=1;
+        try { Request(editLimit with {RouteToken=Request(new("state")).GetProperty("routeToken").GetGuid()});throw new Exception("Ethernet limit accepted"); }
+        catch(DashboardConflictException) { }
+        output.SelectedIndex=previousMode;
+        try { MainWindow.ValidateNetwork(new string('ش',17),"fixture-wifi-67");throw new Exception("Overlong SSID"); }
+        catch(ArgumentException) { }
+        Console.WriteLine("Hotspot credentials, draft protection, Wi-Fi quota and Ethernet exclusion passed");
         var stored = typeof(MainWindow).GetField("_quotaState",flags).GetValue(window);
         var units = (Dictionary<string,string>)stored.GetType().GetProperty("DeviceQuotaUnits").GetValue(stored);
         units.Remove(saved.Mac);

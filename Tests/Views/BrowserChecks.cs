@@ -298,6 +298,20 @@ internal static class BrowserChecks
                      $('webUpdates').querySelectorAll('button').length!==2)throw Error('Web update progress');
                   stopUpdatePoll();
                   if(!$('webUpdates').hidden||$('webUpdates').children.length)throw Error('Update panel left open');
+                  actor={role:'Administrator'};
+                  const hs={routeToken:'first',hotspot:{name:'fixture',wifi:true,busy:false,limitMb:2048}};
+                  renderHotspot(hs);
+                  const hp=$('hotspotSettings'),amt=hp.querySelector('input[type=number]');
+                  if(hp.hidden||amt.value!=='2')throw Error('Wi-Fi editor');
+                  amt.value='7';amt.dispatchEvent(new Event('input',{bubbles:true}));
+                  renderHotspot(hs);
+                  if(!amt.isConnected||amt.value!=='7')throw Error('Lost session draft');
+                  renderHotspot({...hs,routeToken:'second'});
+                  if(!hp.querySelector('form').inert)throw Error('Stale Wi-Fi form');
+                  renderHotspot({...hs,hotspot:{...hs.hotspot,wifi:false}});
+                  if(!hp.hidden||hp.children.length)throw Error('Hotspot shown on Ethernet');
+                  actor={role:'Viewer'};renderHotspot(hs);
+                  if(!hp.hidden||hp.children.length)throw Error('Hotspot shown for viewer');
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
                 })();
