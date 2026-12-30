@@ -50,8 +50,8 @@ internal static class DeviceSyncChecks
         catch(DashboardConflictException) { }
         var unlimited=Request(editLimit with {RouteToken=limited.GetProperty("routeToken").GetGuid(),SessionAmount=0});
         if(unlimited.GetProperty("hotspot").GetProperty("limitMb").GetDecimal()!=0)throw new Exception("Wi-Fi unlimited");
-        var restored=Request(editLimit with { RouteToken=unlimited.GetProperty("routeToken").GetGuid(),SessionAmount=beforeLimit,Unit="MB" });
-        var change=new WebCommand("wifiCredentials",RouteToken:restored.GetProperty("routeToken").GetGuid(),Consent:true,
+        var restoredWifi=Request(editLimit with { RouteToken=unlimited.GetProperty("routeToken").GetGuid(),SessionAmount=beforeLimit,Unit="MB" });
+        var change=new WebCommand("wifiCredentials",RouteToken:restoredWifi.GetProperty("routeToken").GetGuid(),Consent:true,
             Ssid:"Test Wi-Fi",Passphrase:"fixture-wifi-67");
         typeof(MainWindow).GetField("_wifiDraft",flags).SetValue(window,false);
         var resultWifi=Request(change);
