@@ -263,6 +263,26 @@ try
     catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { }
     Check(!blockedWrite.EnsureDevice("unwritten").InternetEnabled, "Failed save must roll back an approval");
 
+    var stale = Path.Combine(folder.FullName, "stale.json");
+    var permissions = stale + ".access.json";
+    File.WriteAllText(stale, """{"Devices":{"old":{"InternetEnabled":true}}}""");
+    File.WriteAllText(permissions, "{");
+    var damagedAccess = new TrafficEngine(stale);
+    Check(damagedAccess.LoadFailed && !damagedAccess.EnsureDevice("old").InternetEnabled &&
+        File.ReadAllText(permissions) == "{", "A corrupt list must not revive legacy approvals");
+    damagedAccess.SetDeviceInternetEnabled("chosen", true);
+    File.Copy(permissions, permissions + ".tmp");
+    File.Copy(permissions, permissions + ".bak");
+    File.Delete(permissions);
+    var missing = new TrafficEngine(stale);
+    Check(missing.LoadFailed && !missing.EnsureDevice("chosen").InternetEnabled,
+        "Missing independent permissions must not fall back to counters or temporary files");
+    File.WriteAllText(permissions, """{"Allowed":[]}""");
+    var denied = new TrafficEngine(stale);
+    Check(!denied.LoadFailed && !denied.EnsureDevice("chosen").InternetEnabled,
+        "An explicit empty list overrides an older counter snapshot");
+    Console.WriteLine("Damaged, missing and empty device approval checks passed");
+
     var removalFile = Path.Combine(folder.FullName, "removal.json");
     var removal = new TrafficEngine(removalFile);
     removal.SetDeviceInternetEnabled("kept", true);

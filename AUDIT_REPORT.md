@@ -19,3 +19,7 @@ The dashboard now requires a locally chosen first password. A saved factory pass
 The admin session editor and local settings use SessionOptions. Idle timeout defaults to 10 minutes. Saving through the dashboard requires the current password. Unsaved local policy edits prevent a remote overwrite. Successful changes end all sessions. Check real browser restart and unattended cookie expiration next.
 
 The dashboard now shows previous approvals for manual review and distinguishes group allowances from individual quotas. Polling can lag a desktop action. Verify full event propagation with two independent clients before marking parity complete.
+
+## Access recovery after 1.0.57
+
+A malformed or locked access file could leave permissions from the older traffic snapshot active. Both interfaces now see denied access in that case. An independent-access marker distinguishes saved modern snapshots from legacy migration. A valid empty list is authoritative. Before the first marked save, an unmarked old snapshot whose independent list has already disappeared remains indistinguishable from a legacy install. Keep backups and review old permissions manually.

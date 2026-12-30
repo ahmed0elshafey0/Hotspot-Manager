@@ -18,7 +18,9 @@ public sealed class TrafficEngine
     private readonly StateFile _file = new();
     private readonly StateFile _accessFile = new();
     private string AccessPath => _statePath + ".access.json";
-    internal bool LoadFailed => _file.LoadFailed || _accessFile.LoadFailed;
+    private bool _independentAccess;
+    private bool _missingAccess;
+    internal bool LoadFailed => _file.LoadFailed || _accessFile.LoadFailed || _missingAccess;
     internal bool AccessSaveFailed { get; private set; }
     private sealed class AccessList
     {
@@ -137,10 +139,17 @@ public sealed class TrafficEngine
         });
         if (list.Allowed == null)
         {
-            // Migrate pre-1.0.56 choices only from an intact traffic file.
+            // Only an unmarked legacy snapshot can seed a missing access list.
+            // A damaged or locked list must never resurrect an old approval.
+            if (_accessFile.LoadFailed || _independentAccess)
+            {
+                _missingAccess = true;
+                foreach (var device in _devices.Values) device.InternetEnabled = false;
+                return;
+            }
             if (!LoadFailed && _devices.Count > 0)
             {
-                try { SaveAccess(); }
+                try { SaveAccess(); SavePersistentState(); }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
             }
             return;
@@ -150,6 +159,9 @@ public sealed class TrafficEngine
         foreach (var device in _devices.Values)
             device.InternetEnabled = allowed.Contains(device.DeviceKey);
         foreach (var key in allowed) EnsureDevice(key).InternetEnabled = true;
+        var markSnapshot = !_independentAccess && !_file.LoadFailed && File.Exists(_statePath);
+        _independentAccess = true;
+        if (markSnapshot) SavePersistentState();
     }
 
     // Only policy edits, imports and deletions change this file. The traffic
@@ -167,6 +179,7 @@ public sealed class TrafficEngine
             stream.Flush(true);
         }
         File.Move(AccessPath + ".tmp", AccessPath, true);
+        _independentAccess = true;
         AccessSaveFailed = false;
     }
 
@@ -350,6 +363,7 @@ public sealed class TrafficEngine
 
     private sealed class PersistentState
     {
+        public bool IndependentAccess { get; set; }
         public long LifetimeTotalBytes { get; set; }
         public Dictionary<string, PersistentDevice> Devices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -373,6 +387,7 @@ public sealed class TrafficEngine
             if (data.Devices == null || data.Devices.Values.Any(device => device == null))
                 throw new InvalidDataException("Invalid saved devices.");
         });
+        _independentAccess = state.IndependentAccess;
         _lifetimeTotalBytes = Math.Max(0, state.LifetimeTotalBytes);
         foreach (var (key, saved) in state.Devices)
         {
@@ -424,6 +439,7 @@ public sealed class TrafficEngine
             Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
             var state = new PersistentState
             {
+                IndependentAccess = _independentAccess,
                 LifetimeTotalBytes = _lifetimeTotalBytes,
                 Devices = _devices.ToDictionary(
                     x => x.Key,
