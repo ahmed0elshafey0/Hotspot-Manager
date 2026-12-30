@@ -208,6 +208,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <section id="settings" class="stack" hidden>
 <article class="stack"><bdi id="version"></bdi><div id="langSlot"></div>
 <select id="theme" aria-label="Theme"><option value="redwood">RedWood</option><option value="blue">Blue</option><option value="mint">Mint</option><option value="dark">Dark</option></select></article>
+<article id="webUpdates" class="stack" hidden></article>
 <article id="hostPreferences" class="stack" hidden></article>
 <article id="accounts" class="stack">
 <div class="row between"><h2>المستخدمون والصلاحيات</h2><button id="loadUsers" class="soft">عرض الحسابات</button></div>
@@ -469,7 +470,7 @@ function loginView(on){
  (on?$('langSlot'):$('login')).append(language);
  $('accountForm').reset();delete $('accountForm').dataset.revision;$('ownDevice').replaceChildren();$('accountName').readOnly=false;$('userList').replaceChildren();$('clientOnly').replaceChildren();
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('xlsx').disabled=$('csv').disabled=true;
-$('login').hidden=on;$('app').hidden=!on;if(!on){for(const id of ['counterTools','historyTools']){$(id).replaceChildren();$(id).open=false}$('deviceTransfer').replaceChildren();$('deviceTransfer').open=false;$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
+$('login').hidden=on;$('app').hidden=!on;if(!on){stopUpdatePoll();for(const id of ['counterTools','historyTools']){$(id).replaceChildren();$(id).open=false}$('deviceTransfer').replaceChildren();$('deviceTransfer').open=false;$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
  $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];signedIn=false;sessionSerial++;state=null;actor={};$('pass').value=''}}
 async function post(path,data){
  const serial=sessionSerial;
@@ -577,6 +578,7 @@ function navigate(id){
   if(current)$('title').textContent=item.textContent;
  }
  window.scrollTo(0,0);
+ if(id==='settings'&&actor.role==='Administrator')webUpdate();else stopUpdatePoll();
  if((id==='clients'||wasClients)&&signedIn&&!busy)schedulePoll();
 }
 for(const b of document.querySelectorAll('[data-panel],[data-go]'))b.onclick=()=>navigate(b.dataset.panel||b.dataset.go);
@@ -797,6 +799,61 @@ function renderRouteStatus(s){
  $('status').classList.toggle('live',s.observed??s.active);
  $('status').classList.toggle('starting',!!(s.starting||s.waiting));
  $('status').textContent=s.waiting?tr('Waiting to retry…','في انتظار المحاولة…'):s.starting?tr('Starting…','جارٍ التشغيل…'):s.active&&s.observed===false?tr('Check connection','راجع الاتصال'):(s.observed??s.active)?tr('Routing active','التوجيه نشط'):tr('Routing off','التوجيه متوقف');
+}
+let updateTimer,updateSequence=0;
+function stopUpdatePoll(){
+ $('webUpdates').inert=false;clearTimeout(updateTimer);updateSequence++;
+ $('webUpdates').hidden=true;$('webUpdates').replaceChildren();
+}
+async function webUpdate(action,token){
+ if(!signedIn||actor.role!=='Administrator'||$('settings').hidden){stopUpdatePoll();return}
+ clearTimeout(updateTimer);
+ const sequence=++updateSequence,panel=$('webUpdates');
+ if(action)panel.inert=true;
+ let delay=15000;
+ try{
+  const u=await post('api',action?{action:'updateControl',preference:action,deviceToken:token,consent:true}:{action:'updateStatus'});
+  if(sequence!==updateSequence||!signedIn)return;
+  renderUpdate(u,action);
+  if(u.active||u.checking)delay=1500;
+ }catch(e){if(sequence===updateSequence)failure(e)}
+ finally{
+  if(sequence===updateSequence){
+   panel.inert=false;
+   if(signedIn&&!$('settings').hidden)updateTimer=setTimeout(()=>webUpdate(),delay);
+  }
+ }
+}
+function renderUpdate(u,action){
+ const panel=$('webUpdates');
+ panel.hidden=actor.role!=='Administrator';
+ if(panel.hidden)return;
+ const key=JSON.stringify([root.lang,u.token,u.canCheck,u.failed]);
+ if(panel.dataset.key!==key||!panel.childElementCount){
+  panel.dataset.key=key;panel.replaceChildren();
+  node(panel,'h2',tr('Software update','تحديث البرنامج')+' · '+u.current);
+  node(panel,'div','').dataset.status='yes';
+  const actions=node(panel,'div','','row');
+  function control(name,en,ar,prompt){
+   button(actions,tr(en,ar),()=>{if(!prompt||confirm(prompt))webUpdate(name,u.token)},name==='discard'?'red':'soft');
+  }
+  if(!u.active&&!u.checking&&u.canCheck)control('check','Check for updates','البحث عن تحديثات');
+  if(u.canDownload)control('download',u.partial?'Resume':'Download',u.partial?'استكمال':'تنزيل',
+   tr('Download on the Windows PC?','تنزيل التحديث على الكمبيوتر؟')+' '+u.size);
+  if(u.active&&!u.cancelling)control('pause','Pause','إيقاف مؤقت');
+  if((u.active||u.partial)&&!u.cancelling)control('discard','Discard download','حذف التنزيل',tr('Discard the partial download?','حذف الجزء المنزّل؟'));
+  if(u.ready&&!u.checking&&!u.active)control('install','Open installer on PC','عرض التحديث على الكمبيوتر',
+   tr('Show the update on the PC? Installation requires confirmation there.','عرض التحديث على الكمبيوتر؟ التثبيت يتطلب التأكيد هناك.'));
+ }
+ const lines=[];
+ if(u.ready)lines.push(tr('Ready to install on PC','جاهز للتثبيت على الكمبيوتر')+' '+u.ready);
+ if(u.checking)lines.push(tr('Checking…','جارٍ البحث…'));
+ else if(u.active)lines.push([u.available,u.percent+'%',u.received||'—',u.speed?u.speed+'/s':'',u.remaining].filter(Boolean).join(' · '));
+ else if(u.canDownload)lines.push([u.available,u.size].join(' · '));
+ else if(!u.ready&&!u.failed&&u.checkedForUpdate)lines.push(tr('Up to date','أحدث إصدار'));
+ if(u.failed)lines.push(tr('Update failed. See details on the PC.','تعذّر التحديث. راجع التفاصيل على الكمبيوتر.'));
+ panel.querySelector('[data-status]').textContent=lines.join(' · ');
+ if(action==='install')toast(tr('Continue on the PC','أكمل على الكمبيوتر'));
 }
 function renderPreferences(s){
  const panel=$('hostPreferences'),prefs=s?.preferences;

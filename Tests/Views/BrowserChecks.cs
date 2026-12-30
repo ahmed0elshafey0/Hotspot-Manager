@@ -293,6 +293,11 @@ internal static class BrowserChecks
                   if(reportCells().length!==2||reportCells()[1][0]!=='second.example'||$('xlsx').disabled)throw Error('Filtered workbook');
                   $('category').dispatchEvent(new Event('change'));
                   if(!$('xlsx').disabled||!$('csv').disabled||rows.length)throw Error('Stale report export');
+                  renderUpdate({token:'check',current:'1.0',active:true,percent:40,speed:'100 KB',remaining:'00:01:05'});
+                  if(!$('webUpdates').textContent.includes('100 KB/s')||!$('webUpdates').textContent.includes('00:01:05')||
+                     $('webUpdates').querySelectorAll('button').length!==2)throw Error('Web update progress');
+                  stopUpdatePoll();
+                  if(!$('webUpdates').hidden||$('webUpdates').children.length)throw Error('Update panel left open');
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
                 })();

@@ -83,12 +83,13 @@ public partial class MainWindow
         try
         {
             GitHubUpdateService.Discard(release);
+            _updateFailed=false;
             TransferReadout.Visibility = TransferBar.Visibility = CancelUpdateButton.Visibility = Visibility.Collapsed;
             TransferBadge.Text = _pendingUpdate==null?"":$"✓ {_pendingUpdate.Version}";
             UpdateStatusText.Message = UiLanguage.Current["CancelledTransfer"];
             DownloadUpdateButton.Content = UiLanguage.Current["DownloadUpdate"];
         }
-        catch (Exception ex) { UpdateStatusText.Message = ex.Message; }
+        catch (Exception ex) { _updateFailed=true; UpdateStatusText.Message = ex.Message; }
     }
 
     private async void DownloadUpdate_Click(object sender, RoutedEventArgs e) => await DownloadUpdateAsync();
@@ -98,6 +99,8 @@ public partial class MainWindow
         if (_availableUpdate is not { } release || _transfer != null || _updateCheckInProgress) return;
         using var cancellation = new CancellationTokenSource();
         _transfer = cancellation;
+        _webProgress=null;
+        _updateFailed=false;
         _discard = false;
         DownloadUpdateButton.Visibility = Visibility.Collapsed;
         CheckForUpdatesButton.IsEnabled = InstallUpdateButton.IsEnabled = false;
@@ -110,6 +113,7 @@ public partial class MainWindow
         var progress = new Progress<GitHubUpdateService.Transfer>(p =>
         {
             if (_transfer != cancellation || cancellation.IsCancellationRequested) return;
+            _webProgress=p;
             TransferBar.Value = p.Percent;
             TransferBadge.Text = $"↓ {p.Percent}%";
             var size = GitHubUpdateService.Amount(p.Received)+" / "+GitHubUpdateService.Amount(p.Total);
@@ -127,6 +131,7 @@ public partial class MainWindow
         {
             DownloadUpdateButton.Visibility = Visibility.Visible;
             bool paused = cancellation.IsCancellationRequested;
+            _updateFailed=!paused;
             DownloadUpdateButton.Content = UiLanguage.Current[paused ? "ResumeTransfer" : "RetryTransfer"];
             TransferBadge.Text = paused ? "Ⅱ" : "!";
             UpdateStatusText.Message = paused ? UiLanguage.Current["PauseTransfer"] : "Update download failed: " + ex.Message;

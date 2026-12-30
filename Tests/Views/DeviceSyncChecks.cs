@@ -112,6 +112,11 @@ internal static class DeviceSyncChecks
         try { Request(toggle with { Preference="startOnLogon", PreferenceValue=true }); throw new Exception("Missing startup consent"); }
         catch(ArgumentException) { }
         Console.WriteLine("Host settings synchronization, icon consent and concurrent preference checks passed");
+        var update=Request(new("updateStatus"));
+        if(update.TryGetProperty("path",out _) || update.GetProperty("token").GetGuid()==Guid.Empty)
+            throw new Exception("Update status leaked a path or missed its token");
+        try {Request(new("updateControl",Preference:"download",Consent:true));throw new Exception("Stale update request");}
+        catch(DashboardConflictException) { }
         var period=new WebCommand("reports",saved.Mac,Period:"requests",From:DateTime.Today,To:DateTime.Today);
         var requests=Request(period);
         if(!requests.TryGetProperty("requests",out _) || requests.TryGetProperty("events",out _))

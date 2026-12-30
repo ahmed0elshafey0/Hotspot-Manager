@@ -338,6 +338,11 @@ public partial class MainWindow
         switch (c.Action)
         {
             case "state": break;
+            case "updateStatus": return DashboardUpdate(c);
+            case "updateControl":
+                var updated=DashboardUpdate(c);
+                _database.RecordEvent(null,"WEB_ADMIN","update "+c.Preference);
+                return updated;
             case "preference":
                 await ChangePreference(c);
                 break;

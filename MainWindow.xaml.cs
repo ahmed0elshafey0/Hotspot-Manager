@@ -406,10 +406,11 @@ public partial class MainWindow : Window
     private async void CheckForUpdates_Click(object sender, RoutedEventArgs e) =>
         await CheckForUpdatesAsync(silent: false);
 
-    private async Task CheckForUpdatesAsync(bool silent)
+    private async Task CheckForUpdatesAsync(bool silent,bool webCheck=false)
     {
         if (_transfer != null || _updateCheckInProgress) return;
         _updateCheckInProgress = true;
+        _updateFailed=false;
         var automatic=false;
         TransferReadout.Visibility=Visibility.Collapsed;
         TransferBadge.Text = "";
@@ -424,6 +425,7 @@ public partial class MainWindow : Window
         try
         {
             var release = await _updateService.GetLatestReleaseAsync();
+            _checkedForUpdate=true;
             if (_pendingUpdate is { } pending && _downloadedUpdatePath is { } path &&
                 (release==null || pending.Version>release.Version ||
                  pending.Version==release.Version && pending.Sha256==release.Sha256))
@@ -443,7 +445,7 @@ public partial class MainWindow : Window
             else
             {
                 _availableUpdate = release;
-                automatic=silent && _autoDownloadUpdates && _autoCheckUpdates && !_exiting;
+                automatic=silent && !webCheck && _autoDownloadUpdates && _autoCheckUpdates && !_exiting;
                 if (silent && !automatic) ShowNotification(NotificationKind.SoftwareUpdate, "Update available", $"Open About to download RoutePilot {release.Version}.");
                 DownloadUpdateButton.Visibility = Visibility.Visible;
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
@@ -457,6 +459,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            _updateFailed=true;
             if (_pendingUpdate is { } cached && _downloadedUpdatePath is { } savedPath)
             {
                 ShowVerifiedUpdate(cached,savedPath);

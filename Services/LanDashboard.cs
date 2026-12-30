@@ -535,7 +535,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                     return;
                 }
                 var response = await execute(command,RequireLiveSession);
-                if(command.Action is not ("state" or "reports" or "icons")) Log(current.User.Username,command.Action);
+                if(command.Action is not ("state" or "reports" or "icons" or "updateStatus")) Log(current.User.Username,command.Action);
                 RequireLiveSession();
                 await res.WriteAsJsonAsync(response);
             }
