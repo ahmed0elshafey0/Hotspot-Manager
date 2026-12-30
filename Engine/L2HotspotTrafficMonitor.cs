@@ -459,7 +459,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             // when switching cycles or applying a new limit to the same device.
             if (quotaPeriodUsedBytes >= 0)
             {
-                var pending = runtime.PendingReceivedBytes + runtime.PendingSentBytes;
+                var pending = runtime.Pending.Total;
                 Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes,
                     Math.Min(long.MaxValue - pending, quotaPeriodUsedBytes) + pending);
             }
@@ -505,17 +505,19 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         if (resetQuotaUsage)
         {
             lock (runtime.SampleGate)
-                Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes, runtime.PendingReceivedBytes + runtime.PendingSentBytes);
+                Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes, runtime.Pending.Total);
         }
         Interlocked.Exchange(ref runtime.QuotaNotified, 0);
         ApplyPolicy(runtime);
     }
 
     /// <summary>Reset only the quota-cycle counter after a daily/weekly/monthly rollover.</summary>
-    public void ResetDeviceQuotaUsage(string macAddress)
+    public void ResetDeviceQuotaUsage(string macAddress, long restored = 0)
     {
         if (!TryNormalizeMac(macAddress, out var mac) || !_runtimeByMac.TryGetValue(mac, out var runtime)) return;
-        Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes, 0);
+        lock (runtime.SampleGate)
+            Interlocked.Exchange(ref runtime.QuotaPeriodUsedBytes,
+                Math.Min(long.MaxValue - runtime.Pending.Total, restored) + runtime.Pending.Total);
         Interlocked.Exchange(ref runtime.QuotaNotified, 0);
         ApplyPolicy(runtime);
     }
@@ -534,8 +536,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             Interlocked.Exchange(ref runtime.SessionReceivedBytes, 0);
             Interlocked.Exchange(ref runtime.SessionSentBytes, 0);
             Interlocked.Exchange(ref runtime.SessionUsedBytes, 0);
-            Interlocked.Exchange(ref runtime.PendingReceivedBytes, 0);
-            Interlocked.Exchange(ref runtime.PendingSentBytes, 0);
+            lock (runtime.SampleGate) runtime.Pending.Clear();
             Interlocked.Exchange(ref runtime.QuotaNotified, 0);
         }
         ApplyAllPolicies();
@@ -550,14 +551,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         var samples = new List<TrafficSample>();
         foreach (var runtime in _runtimeByMac.Values)
         {
-            long received, sent;
             lock (runtime.SampleGate)
-            {
-                received = Interlocked.Exchange(ref runtime.PendingReceivedBytes, 0);
-                sent = Interlocked.Exchange(ref runtime.PendingSentBytes, 0);
-            }
-            samples.Add(new TrafficSample(runtime.MacAddress, runtime.LastKnownIp, runtime.MacAddress,
-                received, sent, DateTimeOffset.UtcNow, intervalSeconds));
+                runtime.Pending.Drain(samples, runtime.MacAddress, runtime.LastKnownIp, intervalSeconds);
         }
         return samples;
     }
@@ -719,7 +714,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                     Interlocked.Add(ref runtime.SessionSentBytes, packetBytes);
                     Interlocked.Add(ref runtime.SessionUsedBytes, packetBytes);
                     Interlocked.Add(ref runtime.QuotaPeriodUsedBytes, packetBytes);
-                    Interlocked.Add(ref runtime.PendingSentBytes, packetBytes);
+                    runtime.Pending.Add(DateTimeOffset.Now, true, packetBytes);
                     Interlocked.Add(ref _uploadBytes, packetBytes);
                 }
                 else
@@ -727,7 +722,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                     Interlocked.Add(ref runtime.SessionReceivedBytes, packetBytes);
                     Interlocked.Add(ref runtime.SessionUsedBytes, packetBytes);
                     Interlocked.Add(ref runtime.QuotaPeriodUsedBytes, packetBytes);
-                    Interlocked.Add(ref runtime.PendingReceivedBytes, packetBytes);
+                    runtime.Pending.Add(DateTimeOffset.Now, false, packetBytes);
                     Interlocked.Add(ref _downloadBytes, packetBytes);
                 }
             }
@@ -1190,8 +1185,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         public long SessionUsedBytes;
         public long QuotaPeriodUsedBytes;
         public readonly object SampleGate = new();
-        public long PendingReceivedBytes;
-        public long PendingSentBytes;
+        public readonly PendingTraffic Pending = new();
         public volatile bool IsBlocked;
         public bool WasAllowed; // accessed under _policyGate
         public int PolicyAttemptFailed;

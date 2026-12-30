@@ -1076,6 +1076,7 @@ internal static class ViewChecks
         CallRoute("ClearPending");
         if(notice.Visibility!=Visibility.Collapsed) throw new Exception("Pending notice did not clear");
         Console.WriteLine("Pending notice and update card navigation passed");
+        MeterChecks.Run(window);
         bool closed = false;
         bool exited = false;
         window.Closed += (_, _) => closed = true;

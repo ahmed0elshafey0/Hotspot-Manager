@@ -6,6 +6,16 @@ internal static class GroupChecks
     public static void Run()
     {
         static void Check(bool ok) { if (!ok) throw new Exception("Group policy regression"); }
+        var parts = new PendingTraffic();
+        var midnight = new DateTimeOffset(2030,4,1,0,0,0,TimeSpan.FromMinutes(330));
+        parts.Add(midnight.AddSeconds(-1),true,13);
+        parts.Add(midnight,false,40);
+        parts.Add(midnight,true,2);
+        var split = new List<TrafficSample>();
+        Check(parts.Total==55);
+        parts.Drain(split,"A","",2);
+        Check(parts.Total==0 && split.Count==2 && split[0].BytesSent==13 && split[1].BytesReceived==40 && split[1].BytesSent==2);
+        if (OperatingSystem.IsWindows()) Check(!AdapterNeighbors.Read(int.MaxValue,[]).Any());
         var shown = new List<int>();
         Check(QuotaWarnings.Take(799,1000,shown)==0 && QuotaWarnings.Take(800,1000,shown)==80);
         shown=JsonSerializer.Deserialize<List<int>>(JsonSerializer.Serialize(shown))!;

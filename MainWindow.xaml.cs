@@ -72,7 +72,7 @@ public partial class MainWindow : Window
     private long _nextGatewayRecovery;
     private bool _quotaStopRequested;
     private readonly List<(Window Toast, NotificationKind Kind)> _activeNotifications = new();
-    private readonly Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> _reportUsageBuffer = new();
+    private readonly Dictionary<(string Mac, DateTime Hour, DateTime Day), (long Download, long Upload, DateTime SampleUtc)> _reportUsageBuffer = new();
     private DateTime _lastReportUsageFlushUtc = DateTime.UtcNow;
     private DateTime _lastReportsRefreshUtc = DateTime.MinValue;
     private List<HourlyUsageReportRow> _hourlyUsageReportRows = new();
@@ -2988,8 +2988,9 @@ public partial class MainWindow : Window
         var restored=period=="Session" ? 0 : _quotaState.Calendar.For(period).GetValueOrDefault(mac);
         _quotaState.DeviceQuotaPeriodUsedBytes[mac] = restored;
         _quotaState.DeviceQuotaWarningsShown.Remove(mac);
-        _trafficEngine.SetDeviceQuotaUsedBytes(mac, restored);
-        _trafficMonitor?.ResetDeviceQuotaUsage(mac);
+        _trafficEngine.SetDeviceQuotaUsedBytes(mac, restored, persist: false);
+        _meterSavePending = true;
+        _trafficMonitor?.ResetDeviceQuotaUsage(mac, restored);
         if (_databaseReady) _database.RecordEvent(mac, "QUOTA_CYCLE_RESET", $"Automatic {period.ToLowerInvariant()} quota cycle switched from '{savedKey}' to '{currentKey}'.");
     }
 
@@ -3020,13 +3021,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Roll daily/weekly/monthly quotas forward and re-arm their WFP policy.</summary>
-    private bool EnsureDeviceQuotaPeriods(bool saveWhenChanged = false)
+    private bool EnsureDeviceQuotaPeriods(bool saveWhenChanged = false, DateTime? localTime = null)
     {
-        var now = DateTime.Now;
+        var now = localTime ?? DateTime.Now;
         var changed = _quotaState.Calendar.Advance(now);
         if (_quotaState.Policies.Accrue(now,[]))
         {
-            if (_databaseReady) ReconcileGroups(_quotaState.Policies);
+            if (_databaseReady) ReconcileGroups(_quotaState.Policies, now);
             changed=true;
         }
         var macs = _quotaState.DeviceQuotas.Keys
@@ -3287,8 +3288,13 @@ public partial class MainWindow : Window
     {
         // Account for pending traffic in the other cycles before renewing the month.
         CollectTrafficSamples();
-        EnsureDeviceQuotaPeriods();
-        var now = DateTime.Now;
+        ResetMonthAt(DateTime.Now);
+    }
+
+    internal void ResetMonthAt(DateTime now)
+    {
+        EnsureCurrentMonthUsage(localTime: now);
+        EnsureDeviceQuotaPeriods(localTime: now);
         var month = GetQuotaPeriodKey("Monthly", now);
         _quotaState.ManualResetMonths.Add(month);
         _quotaState.MonthlyUsedBytes = 0;
@@ -3306,7 +3312,8 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaPeriodKeys[mac] = month;
             _quotaState.DeviceQuotaWarningsShown.Remove(mac);
         }
-        _trafficEngine.ResetQuotaUsage(monthlyDevices);
+        _trafficEngine.ResetQuotaUsage(monthlyDevices, persist: false);
+        _meterSavePending = true;
         SyncMonitorClientsAndPolicies();
         SaveQuotaState();
         UpdateMonthlyUsageFooter();
@@ -3347,7 +3354,7 @@ public partial class MainWindow : Window
             _quotaState.PendingReports = _reportUsageBuffer.Count == 0 ? null :
                 new PendingReports(_quotaState.PendingReports?.Id ?? Guid.NewGuid(), DateTime.UtcNow,
                     _reportUsageBuffer.Select(pair => new UsageDelta(pair.Key.Mac, pair.Key.Hour,
-                        pair.Value.Download, pair.Value.Upload)).ToArray(), _sessionBuffer.Values.ToArray());
+                        pair.Value.Download, pair.Value.Upload, pair.Value.SampleUtc)).ToArray(), _sessionBuffer.Values.ToArray());
         MeterCheckpoint.Write(path, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -3588,8 +3595,11 @@ public partial class MainWindow : Window
                 return;
             }
         }
+        // Settle the outgoing day before computing the next group's carry.
+        var collected = _trafficMonitor?.IsRunning == true && _quotaState.Calendar.Day != DateTime.Today;
+        if (collected) CollectTrafficSamples();
         EnsureCurrentMonthUsage(saveWhenChanged: true);
-        var periodChanged=EnsureDeviceQuotaPeriods(saveWhenChanged: true);
+        var periodChanged=EnsureDeviceQuotaPeriods(saveWhenChanged: true) || collected;
         if(reconcileClock)
         {
             // Reuse the existing capture and WFP session. Never restart ICS or
@@ -3635,7 +3645,7 @@ public partial class MainWindow : Window
                 UpdateDeviceRowsFromEngine();
                 return;
             }
-            CollectTrafficSamples();
+            if (!collected) CollectTrafficSamples();
             CheckDeviceQuotaWarnings();
             UpdateDeviceRowsFromEngine();
             SyncMonitorClientsAndPolicies();
@@ -3670,14 +3680,38 @@ public partial class MainWindow : Window
     {
         var monitor = _trafficMonitor;
         if (monitor == null) return;
-        var now = DateTime.UtcNow;
         var tick = Stopwatch.GetTimestamp();
         var elapsed = Math.Max(0.1, Stopwatch.GetElapsedTime(_lastMeterTick, tick).TotalSeconds);
         _lastMeterTick = tick;
+        ApplyTrafficBatch(monitor.DrainSamples(elapsed), DateTime.Now);
+        if (DateTime.UtcNow - _lastReportUsageFlushUtc >= TimeSpan.FromSeconds(10)) FlushReportUsageBuffer();
+    }
+
+    internal void ApplyTrafficBatch(IReadOnlyList<TrafficSample> samples, DateTime localNow)
+    {
+        // Normally one day. Preserve each side of a boundary even when the UI
+        // thread was busy and the capture was drained after midnight.
+        bool changed = false;
+        if (samples.All(s => s.Timestamp.LocalDateTime.Date == localNow.Date))
+            changed = ApplyTrafficDay(samples, localNow);
+        else
+            foreach (var day in samples.GroupBy(s => s.Timestamp.LocalDateTime.Date).OrderBy(g => g.Key))
+                changed |= ApplyTrafficDay(day.ToArray(), day.Max(s => s.Timestamp.LocalDateTime));
+
+        if (_quotaState.Calendar.Day != localNow.Date)
+        {
+            EnsureCurrentMonthUsage(localTime: localNow);
+            changed |= EnsureDeviceQuotaPeriods(localTime: localNow);
+        }
+        if (_meterSavePending || changed) SaveQuotaState();
+        UpdateMonthlyUsageFooter();
+    }
+
+    private bool ApplyTrafficDay(IReadOnlyList<TrafficSample> samples, DateTime sampleNow)
+    {
         long receivedAndSent = 0;
-        var sampleNow = now.ToLocalTime();
-        if(_quotaState.Calendar.Day!=sampleNow.Date) EnsureDeviceQuotaPeriods(saveWhenChanged:true);
-        var samples = monitor.DrainSamples(elapsed);
+        EnsureCurrentMonthUsage(localTime: sampleNow);
+        var switched = _quotaState.Calendar.Day != sampleNow.Date && EnsureDeviceQuotaPeriods(localTime: sampleNow);
         foreach (var sample in samples)
             EnsureDeviceQuotaPeriodForMac(sample.DeviceKey, sampleNow);
         var groupChanged = _quotaState.Policies.Accrue(sampleNow,samples);
@@ -3701,9 +3735,10 @@ public partial class MainWindow : Window
                         SaturatingAdd(priorSession?.Download ?? 0, downDelta),
                         SaturatingAdd(priorSession?.Upload ?? 0, upDelta));
                 }
-                var key = (sample.DeviceKey, now.AddTicks(-(now.Ticks % TimeSpan.TicksPerHour)));
+                var now = sample.Timestamp.UtcDateTime;
+                var key = (sample.DeviceKey, now.AddTicks(-(now.Ticks % TimeSpan.TicksPerHour)), sampleNow.Date);
                 var prior = _reportUsageBuffer.GetValueOrDefault(key);
-                _reportUsageBuffer[key] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta));
+                _reportUsageBuffer[key] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta), now);
             }
             var deviceDelta = SaturatingAdd(downDelta, upDelta);
             _quotaState.Calendar.Add(sample.DeviceKey, deviceDelta);
@@ -3713,12 +3748,9 @@ public partial class MainWindow : Window
             receivedAndSent = SaturatingAdd(receivedAndSent, deviceDelta);
         }
         _quotaState.TotalUsedBytes = _trafficEngine.SessionTotalBytes;
-        EnsureCurrentMonthUsage(localTime: sampleNow);
         _quotaState.MonthlyUsedBytes = SaturatingAdd(_quotaState.MonthlyUsedBytes, receivedAndSent);
         _meterSavePending |= receivedAndSent > 0;
-        if (_meterSavePending || groupChanged) SaveQuotaState();
-        if (DateTime.UtcNow - _lastReportUsageFlushUtc >= TimeSpan.FromSeconds(10)) FlushReportUsageBuffer();
-        UpdateMonthlyUsageFooter();
+        return switched || groupChanged;
     }
 
     private void UpdateDeviceRowsFromEngine()

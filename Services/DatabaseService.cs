@@ -5,7 +5,7 @@ using HotspotManager.Models;
 
 namespace HotspotManager.Services;
 
-internal sealed record UsageDelta(string Mac, DateTime Hour, long Download, long Upload);
+internal sealed record UsageDelta(string Mac, DateTime Hour, long Download, long Upload, DateTime? SampleUtc = null);
 internal sealed record SessionDelta(long Id, string Mac, long Download, long Upload);
 // Older checkpoints already charged their sessions and have no session deltas.
 internal sealed record PendingReports(Guid Id, DateTime RecordedUtc, UsageDelta[] Rows, SessionDelta[]? Sessions = null);
@@ -471,16 +471,13 @@ public sealed partial class DatabaseService
     public void RecordUsageSample(string mac, long downloadBytes, long uploadBytes, DateTime timestampUtc)
     {
         var hour = timestampUtc.AddTicks(-(timestampUtc.Ticks % TimeSpan.TicksPerHour));
-        RecordUsageBatch(new Dictionary<(string, DateTime), (long, long)> {
-            [(mac, hour)] = (downloadBytes, uploadBytes)
-        }, timestampUtc);
+        RecordUsageBatch([new(mac, hour, downloadBytes, uploadBytes)], timestampUtc);
     }
 
     internal void CommitReports(PendingReports pending) =>
-        RecordUsageBatch(pending.Rows.ToDictionary(r => (r.Mac, r.Hour), r => (r.Download, r.Upload)),
-            pending.RecordedUtc, pending.Id, pending.Sessions);
+        RecordUsageBatch(pending.Rows, pending.RecordedUtc, pending.Id, pending.Sessions);
 
-    internal void RecordUsageBatch(Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> batch, DateTime now, Guid? receipt = null, SessionDelta[]? sessions = null)
+    private void RecordUsageBatch(UsageDelta[] batch, DateTime now, Guid? receipt = null, SessionDelta[]? sessions = null)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
@@ -498,7 +495,7 @@ public sealed partial class DatabaseService
             if (command.ExecuteNonQuery() == 0) return;
         }
         command.CommandText = "INSERT INTO UsageRecords(DeviceId,PeriodStartUtc,BytesReceived,BytesSent,RecordedAtUtc) VALUES($mac,$period,$down,$up,$now);";
-        foreach (var ((mac, hour), (down, up)) in batch)
+        foreach (var (mac, hour, down, up, captured) in batch)
         {
             if (string.IsNullOrWhiteSpace(mac) || (down <= 0 && up <= 0)) continue;
             command.Parameters.Clear();
@@ -506,7 +503,7 @@ public sealed partial class DatabaseService
             command.Parameters.AddWithValue("$period", hour.ToString("O"));
             command.Parameters.AddWithValue("$down", Math.Max(0, down));
             command.Parameters.AddWithValue("$up", Math.Max(0, up));
-            command.Parameters.AddWithValue("$now", (now >= hour && now < hour.AddHours(1) ? now : hour).ToString("O"));
+            command.Parameters.AddWithValue("$now", (captured ?? (now >= hour && now < hour.AddHours(1) ? now : hour)).ToString("O"));
             command.ExecuteNonQuery();
         }
         // A device may reconnect before the batch flushes. Never charge its new session.

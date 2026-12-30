@@ -78,7 +78,7 @@ public sealed class TrafficEngine
         return device;
     }
 
-    public void SetDeviceQuotaUsedBytes(string deviceKey, long usedBytes)
+    public void SetDeviceQuotaUsedBytes(string deviceKey, long usedBytes, bool persist = true)
     {
         if (string.IsNullOrWhiteSpace(deviceKey)) throw new ArgumentException("A device key is required.", nameof(deviceKey));
         if (usedBytes < 0) throw new ArgumentOutOfRangeException(nameof(usedBytes));
@@ -87,7 +87,7 @@ public sealed class TrafficEngine
         {
             device.QuotaUsedBytes = usedBytes;
             device.QuotaUsageInitialized = true;
-            SavePersistentState();
+            if (persist) SavePersistentState();
         }
     }
 
@@ -199,7 +199,7 @@ public sealed class TrafficEngine
     }
 
     /// <summary>Starts a fresh app/hotspot session; lifetime counters are preserved.</summary>
-    public void ResetQuotaUsage(IEnumerable<string> deviceKeys)
+    public void ResetQuotaUsage(IEnumerable<string> deviceKeys, bool persist = true)
     {
         lock (_gate)
         {
@@ -209,7 +209,7 @@ public sealed class TrafficEngine
                 device.QuotaUsedBytes = 0;
                 device.QuotaUsageInitialized = true;
             }
-            SavePersistentState();
+            if (persist) SavePersistentState();
         }
     }
 

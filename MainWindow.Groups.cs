@@ -8,17 +8,21 @@ public partial class MainWindow
 {
     private GroupsEditor CreateGroupEditor() => new(()=>_quotaState.Policies,()=>_allDevices,CommitGroupPolicy);
 
-    private void ReconcileGroups(GroupPolicies policies)
+    private void ReconcileGroups(GroupPolicies policies, DateTime? localTime = null)
     {
+        var now = localTime ?? DateTime.Now;
         var history=new Dictionary<DateTime,IReadOnlyDictionary<string,long>>();
         policies.Reconcile(start=>{
-            if(start==DeviceCalendarUsage.MonthStart(DateTime.Today)) return _quotaState.Calendar.Monthly;
+            if(start==DeviceCalendarUsage.MonthStart(now)) return _quotaState.Calendar.Monthly;
             if(!history.TryGetValue(start,out var totals))
             {
                 if(!_databaseReady) throw new InvalidOperationException(T("Usage history unavailable.","سجل الاستهلاك غير متاح."));
-                var data=_database.GetDeviceTotalsSince(start,DateTime.Now.AddTicks(1));
+                var until = now.AddTicks(1);
+                var data=_database.GetDeviceTotalsSince(start,until);
+                var fromUtc = start.ToUniversalTime();
+                var untilUtc = until.ToUniversalTime();
                 foreach(var (key,value) in _reportUsageBuffer)
-                    if(key.Item2>=start.ToUniversalTime())
+                    if(value.SampleUtc >= fromUtc && value.SampleUtc < untilUtc)
                         data[key.Item1]=SaturatingAdd(data.GetValueOrDefault(key.Item1),SaturatingAdd(value.Download,value.Upload));
                 history[start]=totals=data;
             }
