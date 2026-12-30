@@ -251,7 +251,11 @@ public partial class MainWindow : Window
         LanguageSelector.SelectedIndex = _engineSettings.InterfaceLanguage == "ar" ? 1 : 0;
         ApplyLanguage();
         RestoreColumns();
-        foreach (var table in ManagedGrids()) Controls.TableRows.ResetOnLeave(table);
+        foreach (var table in ManagedGrids())
+        {
+            Controls.TableRows.ResetOnLeave(table);
+            _layouts[table] = new Controls.TableLayout(table);
+        }
         LanguageSelector.SelectionChanged += (_, _) =>
         {
             _engineSettings.InterfaceLanguage = LanguageSelector.SelectedIndex == 1 ? "ar" : "en";
@@ -2375,6 +2379,7 @@ public partial class MainWindow : Window
         BandwidthControls.Visibility = SpeedColumn.Visibility = LimitColumn.Visibility = VisibleIf(tab == 2);
         QuotaControls.Visibility = QuotaResetControls.Visibility = QuotaColumn.Visibility =
             SessionColumn.Visibility = MonthlyColumn.Visibility = TotalColumn.Visibility = VisibleIf(tab == 1);
+        _layouts.GetValueOrDefault(AllDevicesGrid)?.QueueFit();
     }
 
     private void AllDevicesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -41,7 +41,7 @@ internal static class ViewChecks
             if (table.GridLinesVisibility != DataGridGridLinesVisibility.All ||
                 table.HorizontalGridLinesBrush.Opacity > 0.15 || table.VerticalGridLinesBrush.Opacity > 0.15)
                 throw new InvalidOperationException(name + " missing subtle cell dividers");
-            if (table.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled || table.Columns.Any(column => !column.Width.IsStar))
+            if (table.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled || table.Columns.Any(column => column.Width.IsAuto))
                 throw new InvalidOperationException(name + " initial width/scroll behavior");
             var header = new System.Windows.Controls.Primitives.DataGridColumnHeader { Style = table.ColumnHeaderStyle };
             if (header.HorizontalContentAlignment != HorizontalAlignment.Center ||
@@ -991,12 +991,11 @@ internal static class ViewChecks
             row.InternetEnabled != (row == first)) || Read<Dictionary<string, long>>("DeviceQuotaPeriodUsedBytes").Values.Any(v => v != 0))
             throw new InvalidOperationException("Monthly reset must refresh all clients and preserve approvals");
         Console.WriteLine("Monthly device reset passed");
-        devices.ItemsSource = new[] { new HotspotManager.Models.DeviceRow { DeviceType = "Test client", IpAddress = "192.168.137.2",
-            MacAddress = "02:00:00:00:00:01", IsOnline = true } };
+        ((TabControl)window.FindName("DeviceTabs")).SelectedIndex = 1;
+        devices.ItemsSource = new[] { new HotspotManager.Models.DeviceRow { QuotaText = "50 GB / Monthly", DeviceType = "Test client", IpAddress = "192.168.137.2",
+            MacAddress = "02:00:00:00:00:01", IsOnline = false } };
         window.UpdateLayout();
-        CheckVisibleTableWidths(window);
-        var initialWidths = devices.Columns.Select(column => column.Width).ToArray();
-        devices.Columns[0].Width = new DataGridLength(2.5, DataGridLengthUnitType.Star);
+
         CheckVisibleTableWidths(window);
         var big = window.Width = 1500;
         CheckVisibleTableWidths(window);
@@ -1005,8 +1004,17 @@ internal static class ViewChecks
         CheckVisibleTableWidths(window);
         if (devices.IsVisible && devices.FontSize >= largeFont)
             throw new InvalidOperationException("Table font did not shrink");
+        foreach (var column in devices.Columns.Where(c => c.SortMemberPath is "IsOnline" or "QuotaText"))
+        {
+            var content = column.GetCellContent(devices.Items[0]);
+            var label = content == null ? null : FindVisual<TextBlock>(content);
+            if (label == null || label.TextWrapping != TextWrapping.NoWrap || label.ActualWidth <= 0)
+                throw new Exception("Missing single-line cell " + column.SortMemberPath);
+            Console.WriteLine($"Single-line {label.Text} at {label.FontSize} in {label.ActualWidth}");
+        }
         window.Width = big;
-        for (int i = 0; i < initialWidths.Length; i++) devices.Columns[i].Width = initialWidths[i];
+        ((TabControl)window.FindName("DeviceTabs")).SelectedIndex = 0;
+
         Console.WriteLine($"{rendered} WPF view checks passed");
         const string clientA = "02:00:00:00:10:01", clientB = "02:00:00:00:10:02";
         var entry = new MainWindow.BackupEntry(clientA, "Phone", "Test", "192.168.1.9", "Unknown", "", 3,

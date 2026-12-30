@@ -9,6 +9,8 @@ public partial class MainWindow
 {
     private sealed record ColumnPreference(int Order, double? Width, double? Weight = null);
 
+    private readonly Dictionary<DataGrid, Controls.TableLayout> _layouts = new();
+
     private DataGrid[] ManagedGrids() =>
     [
         WebsiteBlockRulesGrid, DeviceGroupList, PolicyList, AllDevicesGrid, DevicesGrid, HomeConnectedDevicesGrid,
@@ -24,7 +26,7 @@ public partial class MainWindow
         {
             var preferences = ManagedGrids().ToDictionary(g => g.Name, g => g.Columns.Select(c =>
                 new ColumnPreference(_mirroredColumns ? g.Columns.Count-1-c.DisplayIndex : c.DisplayIndex,
-                    null, c.Width.IsStar ? c.Width.Value : null)).ToArray());
+                    null, _layouts[g].Weight(c))).ToArray());
             Directory.CreateDirectory(Path.GetDirectoryName(ColumnPath)!);
             File.WriteAllText(ColumnPath+".tmp", JsonSerializer.Serialize(preferences));
             File.Move(ColumnPath+".tmp",ColumnPath,true);

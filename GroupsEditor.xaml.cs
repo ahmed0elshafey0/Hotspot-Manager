@@ -24,6 +24,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         _read=read;_devices=devices;_write=write;
         InitializeComponent();
         Controls.TableRows.ResetOnLeave(Members);
+        _ = new Controls.TableLayout(Members);
         FindGroups.SetOpen(true, false);
         FindMemberTool.SetOpen(true, false);
         DevicePickerBehavior.Attach(MemberSearch);

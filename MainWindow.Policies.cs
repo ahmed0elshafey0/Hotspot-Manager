@@ -45,6 +45,7 @@ public partial class MainWindow
         ScheduleFields.Visibility = VisibleIf(tab == 1);
         PolicyEditor.ScrollToTop();
         RuleDetailsColumn.Visibility = VisibleIf(tab == 1);
+        _layouts.GetValueOrDefault(PolicyList)?.QueueFit();
         ScopeFields.Visibility = VisibleIf(tab != 2);
         if (tab > 0) FillPolicy(null);
     }
