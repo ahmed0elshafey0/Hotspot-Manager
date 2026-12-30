@@ -71,8 +71,8 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Themes and appearance | About and settings | Complete | Settings | Partial | Partial | Partial | Browser-specific selection versus host setting | P3 | Partial |
 | Startup and background | About and settings | Complete | - | Missing | Missing | Not Tested | Persist startup choices safely | P2 | Missing |
 | Restore routing and gateway | About and settings | Complete | Overview | Partial | Partial | Partial | Admin can cancel retry. Persistent restore and gateway preferences are still local | P1 | Partial |
-| Site icon privacy preference | About and settings | Complete | - | Missing | Missing | Not Tested | Explicit consent and cache behavior | P2 | Missing |
-| Notifications | About and settings | Complete | - | Missing | Missing | Not Tested | Match event preferences | P2 | Missing |
+| Site icon privacy preference | About and settings | Complete | Settings | Partial | Partial | Partial | Explicit consent and admin checks. Test DNS privacy on an isolated host | P2 | Partial |
+| Notifications | About and settings | Complete | Settings | Partial | Partial | Partial | Per-category control and desktop sync. Verify real toast delivery | P2 | Partial |
 | Diagnostics and health | About and settings | Complete | Routing | Partial | Partial | Not Tested | Sanitized diagnostics and error history | P1 | Partial |
 | Backup and restore profile | About and settings | Complete | - | Missing | Missing | Partial | Local import recovery tested. Web needs protected transfer and validation | P0 | Missing |
 | Retention and cleanup | About and settings | Complete | - | Missing | Missing | Not Tested | Preview and validate cleanup | P2 | Missing |

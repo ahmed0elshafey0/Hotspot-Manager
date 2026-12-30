@@ -80,6 +80,20 @@ internal static class DeviceSyncChecks
            window.CreateDeviceBackup().Devices.Single(d=>d.Mac==saved.Mac)!=restored)
             throw new Exception("Group deletion changed individual state");
         Console.WriteLine("Extra allowance, group reset, stale reset rejection and deletion passed");
+        HostPreferences Preferences(JsonElement value) => value.GetProperty("preferences").Deserialize<HostPreferences>(options);
+        var expected=Preferences(snapshot);
+        var toggle=new WebCommand("preference",ExpectedPreferences:expected,Preference:"quota",PreferenceValue:!expected.Quota);
+        var toggled=Preferences(Request(toggle));
+        if(toggled!=(expected with {Quota=!expected.Quota}) ||
+           ((System.Windows.Controls.Primitives.ToggleButton)window.FindName("QuotaNotificationsToggle")).IsChecked!=toggled.Quota)
+            throw new Exception("Desktop setting did not follow web");
+        try { Request(toggle); throw new Exception("Stale notification write"); }
+        catch(DashboardConflictException) { }
+        var restoredPrefs=Preferences(Request(toggle with { ExpectedPreferences=toggled, PreferenceValue=expected.Quota }));
+        if(restoredPrefs!=expected)throw new Exception("Preferences not restored");
+        try { Request(toggle with { Preference="icons", PreferenceValue=true }); throw new Exception("Missing consent"); }
+        catch(ArgumentException) { }
+        Console.WriteLine("Host settings synchronization, icon consent and concurrent preference checks passed");
         Console.WriteLine("Desktop dashboard sync, conflict and monthly usage after session reset passed");
     }
 }

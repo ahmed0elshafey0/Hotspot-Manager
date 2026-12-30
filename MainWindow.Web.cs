@@ -325,6 +325,9 @@ public partial class MainWindow
         switch (c.Action)
         {
             case "state": break;
+            case "preference":
+                ChangePreference(c);
+                break;
             case "icons":
             {
                 if(c.Clients is not { Length: >0 and <=24 })throw new ArgumentException();
@@ -538,6 +541,7 @@ public partial class MainWindow
         var full = data.Rules;
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
+            preferences = CurrentPreferences(),
             accessLoadFailed = _trafficEngine.AccessLoadFailed,
             mapSource=mapSource?.Name,upstream=mapSource?.DefaultGatewayIPv4,mapOutput,
             internet, source = adapter?.Name, sourceState = adapter?.Status,

@@ -208,6 +208,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <section id="settings" class="stack" hidden>
 <article class="stack"><bdi id="version"></bdi><div id="langSlot"></div>
 <select id="theme" aria-label="Theme"><option value="redwood">RedWood</option><option value="blue">Blue</option><option value="mint">Mint</option><option value="dark">Dark</option></select></article>
+<article id="hostPreferences" class="stack" hidden></article>
 <article id="accounts" class="stack">
 <div class="row between"><h2>المستخدمون والصلاحيات</h2><button id="loadUsers" class="soft">عرض الحسابات</button></div>
 <div id="userList"></div>
@@ -782,6 +783,36 @@ function renderRouteStatus(s){
  $('status').classList.toggle('starting',!!(s.starting||s.waiting));
  $('status').textContent=s.waiting?tr('Waiting to retry…','في انتظار المحاولة…'):s.starting?tr('Starting…','جارٍ التشغيل…'):s.active&&s.observed===false?tr('Check connection','راجع الاتصال'):(s.observed??s.active)?tr('Routing active','التوجيه نشط'):tr('Routing off','التوجيه متوقف');
 }
+function renderPreferences(s){
+ const panel=$('hostPreferences'),prefs=s?.preferences;
+ panel.hidden=actor.role!=='Administrator'||!prefs;
+ if(panel.hidden){panel.replaceChildren();delete panel.dataset.key;return}
+ const key=JSON.stringify([root.lang,prefs]);
+ if(panel.dataset.key===key)return;
+ panel.dataset.key=key;panel.replaceChildren();
+ node(panel,'h2',tr('On the Windows PC','على جهاز ويندوز'));
+ const fields=[
+  ['icons','Fetch site icons over HTTPS','جلب أيقونات المواقع عبر HTTPS'],
+  ['notifications','Show desktop notifications','عرض إشعارات سطح المكتب'],
+  ['quota','Quota alerts','تنبيهات الحصة'],
+  ['connections','Device connections','اتصالات الأجهزة'],
+  ['updates','Software updates','تحديثات البرنامج'],
+  ['background','Background activity','نشاط الخلفية']
+ ];
+ for(const [name,en,ar] of fields){
+  check(panel,tr(en,ar),name,prefs[name]);
+  const box=panel.lastChild.querySelector('input');
+  box.disabled=!prefs.notifications&&name!=='icons'&&name!=='notifications';
+  box.onchange=async()=>{
+   const value=box.checked,consent=name==='icons'&&value;
+   if(consent&&!confirm(tr('Fetch icons directly from sites? Their servers and your DNS resolver may see these requests.',
+    'جلب الأيقونات من المواقع مباشرة؟ قد ترى خوادم المواقع ومحلل DNS هذه الطلبات.'))){box.checked=false;return}
+   if(!await send({action:'preference',expectedPreferences:prefs,preference:name,preferenceValue:value,consent})){
+    box.checked=prefs[name];renderPreferences(state);
+   }
+  };
+ }
+}
 function render(){
  const s=state;
  if(actor.role==='Client'){
@@ -795,6 +826,7 @@ function render(){
   if(s.limits)node($('clientOnly'),'p',(s.limits.allowed?tr('Allowed','مسموح'):tr('Paused','متوقف'))+' · ↓ '+(s.limits.down||'∞')+' ↑ '+(s.limits.up||'∞')+' Mbps');
   return;
  }
+ renderPreferences(s);
  const operator=actor.role==='Operator',viewer=actor.role==='Viewer';
  const canEdit=actor.role==='Administrator'||(operator&&actor.manageRules);
  for(const id of ['add','master','filters'])$(id).hidden=!canEdit;
@@ -1582,6 +1614,7 @@ async function pollDashboard(){
   if(actor.role==='Client')render();
   else if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
   else if(!$('clients').hidden)refreshDeviceCards(next);
+  else if(!$('settings').hidden)renderPreferences(next);
  }catch(e){failure(e)}finally{polling=false}
 }
 let pollTimer=setTimeout(schedulePoll,3000);

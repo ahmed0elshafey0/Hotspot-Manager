@@ -336,11 +336,7 @@ public partial class MainWindow : Window
               "جلب الأيقونات مباشرة من المواقع المعروضة؟ قد ترى خوادم المواقع ومحلل DNS هذه الطلبات."),
             T("Site icons","أيقونات المواقع"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
         { SiteIconsToggle.IsChecked=false;return; }
-        _engineSettings.FetchSiteIcons=enabled;
-        SiteIcons.Shared.Enable(enabled);
-        SaveEngineSettings();
-        foreach(var grid in new[]{SiteVisitsReportGrid,TopDomainsReportGrid,WebsiteBlockRulesGrid,PolicyList})
-            grid.Items.Refresh();
+        SaveDesktopPreferences(CurrentPreferences() with { Icons=enabled });
     }
 
     private void LoadUpdatePreferences()
@@ -730,15 +726,14 @@ public partial class MainWindow : Window
 
     private void NotificationSettings_Click(object sender, RoutedEventArgs e)
     {
-        _engineSettings.NotificationsEnabled = NotificationsToggle.IsChecked == true;
-        _engineSettings.QuotaNotificationsEnabled = QuotaNotificationsToggle.IsChecked == true;
-        _engineSettings.ConnectionNotificationsEnabled = ConnectionNotificationsToggle.IsChecked == true;
-        _engineSettings.UpdateNotificationsEnabled = UpdateNotificationsToggle.IsChecked == true;
-        _engineSettings.BackgroundNotificationsEnabled = BackgroundNotificationsToggle.IsChecked == true;
-        RefreshNotificationControls();
-        foreach (var item in _activeNotifications.ToArray())
-            if (!_engineSettings.AllowsNotification(item.Kind)) item.Toast.Close();
-        SaveEngineSettings();
+        SaveDesktopPreferences(CurrentPreferences() with
+        {
+            Notifications = NotificationsToggle.IsChecked == true,
+            Quota = QuotaNotificationsToggle.IsChecked == true,
+            Connections = ConnectionNotificationsToggle.IsChecked == true,
+            Updates = UpdateNotificationsToggle.IsChecked == true,
+            Background = BackgroundNotificationsToggle.IsChecked == true
+        });
     }
 
     private async void SaveDns_Click(object sender, RoutedEventArgs e)
