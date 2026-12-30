@@ -33,6 +33,8 @@ internal sealed class LanDashboard : IAsyncDisposable
     private sealed record Session(Guid Id, string Address, long Started, long Activity, long Until, long Maximum, bool Weak, DashboardAccount User);
     private sealed record SecurityChange(string Current, string? Next = null, SessionOptions? Options = null);
     private sealed record Revoke(Guid Id);
+    private const int BackupLimit = 16 * 1024 * 1024;
+    private readonly SemaphoreSlim _transferGate = new(1,1);
     private readonly SemaphoreSlim _credentialGate = new(1,1);
     private readonly Dictionary<string,Session> _sessions = new();
     private readonly Queue<long> _attempts = new();
@@ -149,7 +151,7 @@ internal sealed class LanDashboard : IAsyncDisposable
 
     public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Action,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Action,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null,
         DashboardAccounts? accounts=null, Func<string,Action,Task<object>>? clientSummary=null,Action<string,string>? audit=null,
-        Func<SessionOptions,Action,Task>? persistOptions=null)
+        Func<SessionOptions,Action,Task>? persistOptions=null, Func<DeviceTransfer,Action,Task<object>>? transfer=null)
     {
         void Log(string name,string action)
         {
@@ -313,6 +315,64 @@ internal sealed class LanDashboard : IAsyncDisposable
                     await res.WriteAsJsonAsync(new { current.Weak,sessionId=current.Id,current.User.Username,current.User.Role,current.User.ManageRules, remainingMs=current.Until-now });
                     return;
                 }
+                if (req.Path.StartsWithSegments("/devices") && transfer != null)
+                {
+                    if (!await _transferGate.WaitAsync(0, context.RequestAborted)) { res.StatusCode=409; return; }
+                    try
+                    {
+                        RequireLiveSession();
+                        if (req.Path == "/devices/export")
+                        {
+                            var data = (MainWindow.DeviceBackup)await transfer(new("export",current.Id), RequireLiveSession);
+                            var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data);
+                            if (bytes.Length > BackupLimit) { res.StatusCode=413; return; }
+                            RequireLiveSession();
+                            res.ContentType = "application/json";
+                            res.Headers.ContentDisposition = "attachment; filename=RoutePilot-Devices.json";
+                            await res.Body.WriteAsync(bytes,context.RequestAborted);
+                            Log(current.User.Username,"exported devices");
+                            return;
+                        }
+                        if (req.Path == "/devices/preview")
+                        {
+                            if (req.ContentLength is not (> 0 and <= BackupLimit)) { res.StatusCode=413; return; }
+                            var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                            if (limit == null || limit.IsReadOnly) { res.StatusCode=400; return; }
+                            limit.MaxRequestBodySize = BackupLimit;
+                            using var input = new StreamReader(req.Body,new System.Text.UTF8Encoding(true,true),false,4096,true);
+                            var backup = MainWindow.ReadDeviceBackup(await input.ReadToEndAsync(context.RequestAborted));
+                            var preview = await transfer(new("preview",current.Id,backup),RequireLiveSession);
+                            RequireLiveSession();
+                            await res.WriteAsJsonAsync(preview);
+                            return;
+                        }
+                        if (req.Path != "/devices/apply") { res.StatusCode=404; return; }
+                        var change = await req.ReadFromJsonAsync<ImportConfirmation>();
+                        if (change is not { Confirm: true } || change.Ticket == Guid.Empty || !ValidPassword(change.Current))
+                        { res.StatusCode=400; return; }
+                        lock (_attempts)
+                        {
+                            while (_attempts.TryPeek(out var t) && now-t > 60000) _attempts.Dequeue();
+                            if (_attempts.Count >= 8) { res.StatusCode=429; return; }
+                            _attempts.Enqueue(now);
+                        }
+                        await _credentialGate.WaitAsync(context.RequestAborted);
+                        try
+                        {
+                            RequireLiveSession();
+                            if (!CryptographicOperations.FixedTimeEquals(Hash(change.Current,secret[..16]),secret[16..]))
+                            { res.StatusCode=400; return; }
+                            RequireLiveSession();
+                            var applied = await transfer(new("apply",current.Id,Ticket:change.Ticket,
+                                RestoreAccess:change.RestoreAccess),RequireLiveSession);
+                            Log(current.User.Username, change.RestoreAccess ? "imported devices and access" : "imported devices");
+                            await res.WriteAsJsonAsync(applied);
+                        }
+                        finally { _credentialGate.Release(); }
+                        return;
+                    }
+                    finally { _transferGate.Release(); }
+                }
                 if (req.Path=="/users" && accounts!=null)
                 {
                     var edit=await req.ReadFromJsonAsync<AccountEdit>();
@@ -429,6 +489,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                 RequireLiveSession();
                 await res.WriteAsJsonAsync(response);
             }
+            catch (SharingBusyException) when (!res.HasStarted) { res.StatusCode=423; }
             catch (DashboardConflictException) when (!res.HasStarted) { res.StatusCode=409; }
             catch (SessionEndedException) when (!res.HasStarted) { res.StatusCode=401; }
             catch (Exception) when (!res.HasStarted) { res.StatusCode=400; }

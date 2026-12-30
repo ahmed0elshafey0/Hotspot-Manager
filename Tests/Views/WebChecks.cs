@@ -109,6 +109,7 @@ internal static class WebChecks
                 return Task.FromResult<object>(new { count = ++actions });
             }, () => "redwood", () => "en", (value,validate) => { BeforeSave(validate); saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
             persistOptions:(options,validate)=>{ validate(); savedOptions=options; return Task.CompletedTask; },
+            transfer:DeviceTransferChecks.Handle,
             accounts:accounts,clientSummary:(mac,requireSession)=>{requireSession();return Task.FromResult<object>(new { own=mac });});
         await dash.StartAsync();
         using var key = ECDsa.Create();
@@ -225,6 +226,9 @@ internal static class WebChecks
             return (await result.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         }
         var admin=await SignIn("admin","new-password");
+        client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
+        await DeviceTransferChecks.Loopback(client);
+        Interlocked.Add(ref tick,61000);
         foreach (var role in new[]{"Viewer","Operator","Client"})
         {
             client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
@@ -240,7 +244,7 @@ internal static class WebChecks
                 .Single(u=>u.GetProperty("username").GetString()==username).GetProperty("revision").GetGuid();
             var userToken=await SignIn(username,"test-pass");
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
-            foreach (var endpoint in new[]{"users","password","revoke-others","sessions","session-options","save-session-options"})
+            foreach (var endpoint in new[]{"devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
             foreach (var action in new[]{"start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})

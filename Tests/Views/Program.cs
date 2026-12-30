@@ -1055,6 +1055,7 @@ internal static class ViewChecks
         if (db.GetSiteVisitReports().Count != 0 || !window.CreateDeviceBackup().Devices.Contains(entry))
             throw new InvalidOperationException("Clearing visits must preserve devices");
         Console.WriteLine("Device backups, quota merge and visit deletion passed");
+        DeviceTransferChecks.Run(window,entry);
         DeviceSyncChecks.Run(window,entry);
         const string notes="RoutePilot 1.0.48\n- Windows x64 installer: Setup.exe\n## العربية\n- تحسين\n## English\n- Faster";
         if(MainWindow.CompactNotes(notes,false)!="• Faster" || MainWindow.CompactNotes(notes,true)!="• تحسين" ||

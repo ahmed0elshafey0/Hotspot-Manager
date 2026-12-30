@@ -276,6 +276,18 @@ internal static class BrowserChecks
                      !$('alert').textContent)throw Error('Stale account retry');
                   $('userList').querySelector('button').click();
                   if($('accountForm').dataset.revision!=='second'||$('accountEnabled').checked)throw Error('New account revision');
+                  actor={role:'Viewer'};deviceTransferPanel();
+                  if(!$('deviceTransfer').hidden)throw Error('Viewer transfer');
+                  actor={role:'Administrator'};deviceTransferPanel();
+                  const previewArea=document.createElement('div');document.body.append(previewArea);
+                  renderImport(previewArea,{day:'2026-12-01',devices:Array.from({length:21},(_,i)=>({
+                    mac:'mac-'+i,name:'<script>test',allowed:true,current:false,matched:false}))},()=>{throw Error('Unexpected import')});
+                  if($('deviceTransfer').hidden||previewArea.querySelector('script')||!previewArea.textContent.includes('OFF → OFF')||
+                     previewArea.textContent.includes('mac-20'))throw Error('Initial device preview');
+                  previewArea.querySelectorAll('button')[1].click();
+                  previewArea.querySelector('input[type=checkbox]').click();
+                  if(!previewArea.textContent.includes('mac-20')||!previewArea.textContent.includes('OFF → ON')||
+                     previewArea.querySelector('form').checkValidity())throw Error('Device preview pagination or confirmation');
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
                 })();

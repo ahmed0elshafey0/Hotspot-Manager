@@ -175,6 +175,7 @@ public partial class MainWindow
             await _webTransition;
             var dashboard = _web;
             _web = null;
+            ClearImport();
             if (dashboard != null) await dashboard.DisposeAsync();
         }
         catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
@@ -188,6 +189,7 @@ public partial class MainWindow
         {
             var previous = _web;
             _web = null;
+            ClearImport();
             if (previous != null) await previous.DisposeAsync();
             CloseWebFirewall();
             WebStatus.Text = T("Web dashboard off","لوحة الويب متوقفة");
@@ -241,6 +243,11 @@ public partial class MainWindow
                     try { WriteSettings(); }
                     catch { _engineSettings.WebAccounts=old;throw; }
                 }).Task,mac=>Dispatcher.InvokeAsync(()=>_allDevices.Any(d=>d.MacAddress==mac)).Task),
+                transfer:(request,validate)=>Dispatcher.InvokeAsync(()=>
+                {
+                    if (_web!=candidate) throw new InvalidOperationException();
+                    return TransferDevices(request,validate);
+                }).Task,
                 clientSummary:(mac, requireSession)=>Dispatcher.InvokeAsync(()=>
                 {
                     requireSession();
@@ -258,6 +265,7 @@ public partial class MainWindow
             WebStatus.Text = $"HTTPS {_engineSettings.WebAddress}:{_engineSettings.WebPort} — " + ex.GetBaseException().Message;
             var failed = _web;
             _web = null;
+            ClearImport();
             if (failed != null)
             {
                 try { await failed.DisposeAsync(); }

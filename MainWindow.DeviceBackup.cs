@@ -9,7 +9,10 @@ namespace HotspotManager;
 
 public partial class MainWindow
 {
-    internal sealed record DeviceBackup(int Version, DateTime Day, BackupEntry[] Devices);
+    internal sealed record DeviceBackup(int Version, DateTime Day, BackupEntry[] Devices)
+    {
+        public string? SessionKey { get; init; }
+    }
     internal sealed record BackupEntry(string Mac, string Alias, string Name, string Ip, string First, string Last,
         int Connections, bool Allowed, double DownloadMbps, double UploadMbps, decimal Quota, string Unit,
         string Period, long Used, long Daily, long Weekly, long Monthly, long Received, long Sent);
@@ -28,12 +31,23 @@ public partial class MainWindow
                 GetDeviceQuotaPeriod(mac), q.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(mac),
                 q.Calendar.Daily.GetValueOrDefault(mac), q.Calendar.Weekly.GetValueOrDefault(mac),
                 q.Calendar.Monthly.GetValueOrDefault(mac), snap?.LifetimeReceivedBytes ?? 0, snap?.LifetimeSentBytes ?? 0);
-        }).ToArray());
+        }).ToArray()) { SessionKey = q.HotspotSessionKey };
     }
 
     internal static DeviceBackup ReadDeviceBackup(string json)
     {
-        var backup = JsonSerializer.Deserialize<DeviceBackup>(json);
+        using var document = JsonDocument.Parse(json);
+        var fields = typeof(BackupEntry).GetProperties().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        static bool Complete(JsonElement obj, HashSet<string> required)
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            return obj.EnumerateObject().All(p => keys.Add(p.Name)) && required.IsSubsetOf(keys);
+        }
+        if (!Complete(document.RootElement, ["Version","Day","Devices"]) ||
+            document.RootElement.GetProperty("Devices").GetArrayLength() is < 1 or > 10000 ||
+            !document.RootElement.GetProperty("Devices").EnumerateArray().All(d => Complete(d, fields)))
+            throw new InvalidDataException("Incomplete or ambiguous device backup.");
+        var backup = document.Deserialize<DeviceBackup>();
         if (backup is not { Version: 1, Devices.Length: > 0 and <= 10000 } || backup.Day == default)
             throw new InvalidDataException("Select a non-empty RoutePilot device backup (version 1).");
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -92,7 +106,7 @@ public partial class MainWindow
         catch (Exception ex) { ThemedMessageDialog.Show(ex.Message, "Import failed", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
-    internal void RestoreDeviceBackup(DeviceBackup backup, Dictionary<string,bool>? rules = null, decimal? totalGb = null, GroupPolicies? groups = null, bool includeSettings = false)
+    internal void RestoreDeviceBackup(DeviceBackup backup, Dictionary<string,bool>? rules = null, decimal? totalGb = null, GroupPolicies? groups = null, bool includeSettings = false, Action? validate = null)
     {
         if (_exiting || _routeGate.CurrentCount == 0 || _ethernetSharingActive || _trafficMonitor?.IsRunning == true || IsWifiHotspotActive())
             throw new InvalidOperationException("Stop sharing before importing device settings.");
@@ -117,7 +131,9 @@ public partial class MainWindow
             q.Calendar.Weekly[mac] = DeviceCalendarUsage.Monday(now) == DeviceCalendarUsage.Monday(backup.Day) ? d.Weekly : 0;
             q.Calendar.Monthly[mac] = DeviceCalendarUsage.MonthStart(now) == DeviceCalendarUsage.MonthStart(backup.Day) ? d.Monthly : 0;
             var key = GetQuotaPeriodKey(d.Period, now);
-            var used = key == GetQuotaPeriodKey(d.Period, backup.Day) ? d.Used : 0;
+            var samePeriod = d.Period == "Session" ? !string.IsNullOrEmpty(key) && key == backup.SessionKey
+                : key == GetQuotaPeriodKey(d.Period, backup.Day);
+            var used = samePeriod ? d.Used : 0;
             if (d.Quota > 0) q.DeviceQuotas[mac] = d.Quota;
             else q.DeviceQuotas.Remove(mac);
             q.DeviceQuotaPeriods[mac] = d.Period;
@@ -133,11 +149,13 @@ public partial class MainWindow
         q.MonthlyUsedBytes = SaturatingAdd(unattributed, MonthlySum(q.Calendar));
         FlushReportUsageBuffer();
         MeterCheckpoint.Recover(MeterFolder);
+        validate?.Invoke();
         var importId = _database.BeginDeviceImport(includeSettings);
         try
         {
             _trafficEngine.MergeSnapshots(snapshots, save => _database.MergeDeviceRecords(rows, () =>
             {
+                validate?.Invoke();
                 if (includeSettings) WriteSettings();
                 _quotaState = q;
                 SaveQuotaState(true);
