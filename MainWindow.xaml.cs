@@ -225,7 +225,7 @@ public partial class MainWindow : Window
         }
         _quotaState.TotalUsedBytes = 0;
         SsidBox.Text = "XLR";
-        PasswordBox.Password = "20012001";
+        PasswordBox.Clear();
         LoadEngineSettings();
         ThemeSelector.SelectedIndex = _engineSettings.InterfaceTheme switch { "blue" => 1, "dark" => 2, "redwood" => 3, _ => 0 };
         ApplyTheme();
@@ -1160,7 +1160,7 @@ public partial class MainWindow : Window
             RouteNotice("The network name must contain between 1 and 32 characters.", "Invalid network name", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (password.Length < 8 || password.Length > 63)
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 8 || password.Length > 63)
         {
             PasswordWarningText.Visibility = Visibility.Visible;
             return;
@@ -2832,7 +2832,7 @@ public partial class MainWindow : Window
             if (source != null) AdapterSelector.SelectedItem = source;
             if (target != null) TargetAdapterSelector.SelectedItem = target;
             SsidBox.Text = "XLR";
-            PasswordBox.Password = "20012001";
+            PasswordBox.Clear();
         }
         finally { _suppressTargetModeSync = false; }
 

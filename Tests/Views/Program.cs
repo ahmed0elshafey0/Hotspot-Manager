@@ -281,6 +281,10 @@ internal static class ViewChecks
             throw new InvalidOperationException("Activation must restore the same hidden/maximized window");
         if (!window.Title.Contains(assembly.GetName().Version.ToString(3)) || window.FindName("ExitButton") is not Button)
             throw new InvalidOperationException("Expected a visible version and Exit button");
+        var hotspotSecret = (PasswordBox)window.FindName("PasswordBox");
+        if (hotspotSecret.Password.Length != 0) throw new Exception("Fresh profile has a shared hotspot password");
+        var privateFixture = Guid.NewGuid().ToString("N");
+        hotspotSecret.Password = privateFixture;
         var outputMode = (ComboBox)window.FindName("OutputModeCombo");
         var initialMode = outputMode.SelectedIndex;
         var overview = (Border)window.FindName("RoutingOverviewCard");
@@ -375,6 +379,12 @@ internal static class ViewChecks
         CallRoute("SaveRunningRoute");
         activeField.SetValue(window, false);
         ReloadRoute();
+        var encrypted = (string)Setting("ProtectedPassword");
+        if (string.IsNullOrEmpty(encrypted) || System.Text.Encoding.UTF8.GetString(
+            System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted), null,
+              System.Security.Cryptography.DataProtectionScope.CurrentUser)) != privateFixture)
+            throw new Exception("Saved hotspot credential did not survive protected reload");
+        Console.WriteLine("Blank hotspot default and protected custom password persistence passed");
         lan.IPv4 = "192.168.137.1";
         targets.SelectedItem = null;
         if (!(bool)Setting("ResumeSharing") || (string)Setting("GatewayAddress") != "192.168.1.160" ||
