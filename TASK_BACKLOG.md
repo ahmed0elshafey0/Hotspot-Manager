@@ -16,11 +16,11 @@ Count only completed items with evidence. Split tasks as evidence emerges. Each 
 - [x] P1 Review DNS, TLS, QUIC, IPv6, application matching and timed rules, including false positives. 1.0.65 covers private DNS answers, synthetic packets and scoped rule boundaries. Live encrypted traffic remains unverified.
 - [x] P1 Share session policy editing and invalidate sessions on save.
 - [x] P1 Verify tab reopen, persistence across restart and concurrent account changes on both surfaces. 1.0.65 covers HTTPS tab and listener restart, settings reload, account conflicts and queue expiry. Check physical Windows restart in final regression.
-- [ ] P2 Fill device management, profile, group and desktop settings gaps. 1.0.65 adds cycle extras, reset, group and profile deletion, notifications and icon preferences. Next cover device transfer and remaining settings.
-- [ ] P2 Match report scopes, export formats, icons, status and history controls.
-- [ ] P2 Audit retention, query cost, backups, orphaned import folders, migrations and data minimization.
-- [ ] P2 Verify updater resume, integrity, setup, upgrade and uninstall.
-- [ ] P2 Audit source files, resource disposal, dependencies and long-run performance.
-- [ ] P3 Verify responsive layout, keyboard, empty and error states, RTL and themes.
-- [ ] P4 Evaluate missing functionality and service isolation, migration and cross-platform feasibility.
+- [ ] P2 Fill device management, profile, group and desktop settings gaps. 1.0.66 implements device and profile transfer, review, deletion, both resets and startup preferences. Check the remaining mobile profile round trip, routing controls, health and cross-session edits.
+- [ ] P2 Match report scopes, export formats, icons, status and history controls. 1.0.66 adds scoped queries, chronology, hourly rows, filtered XLSX and history tools. Compare top-domain counts beyond the desktop row cap and export round trips in real spreadsheet clients.
+- [x] P2 Audit retention, query cost, backups, orphaned import folders, migrations and data minimization. SQLite fixtures, scoped deletion and timing results are in TEST_REPORT.md.
+- [x] P2 Verify updater resume, integrity, setup, upgrade and uninstall. Hosted no-driver fixture 52780359260. Physical rollback and Windows elevation remain in final testing.
+- [ ] P2 Audit source files, resource disposal, dependencies and long-run performance. 1.0.66 updates the vulnerable SQLite dependency. Pending work includes a sustained Windows memory and handles run, cancellation during shutdown and the remaining native interop review.
+- [ ] P3 Verify responsive layout, keyboard, empty and error states, RTL and themes. Six viewport widths and both directions passed Chromium. Check high contrast, screen readers and physical touch devices.
+- [x] P4 Evaluate missing functionality and service isolation, migration and cross-platform feasibility. See AUDIT_REPORT.md for the boundary and migration decision.
 - [ ] Final regression and evidence review, document hardware limitations and retire schedule when done.

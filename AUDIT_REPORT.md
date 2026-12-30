@@ -1,3 +1,22 @@
+# 1.0.66 audit findings
+
+- High priority dependency. NuGet reported GHSA-2m69-gcr7-jv3q on SQLitePCLRaw.lib.e_sqlite3 2.1.6. Microsoft.Data.Sqlite 8.0.34 now resolves native 2.1.13. The repeat transitive scan reported no known advisories from the configured feed. Migration tests and native publishing remain release gates.
+- Access and loss prevention. Web imports must preserve current approvals by default. Only a reviewed trusted file can grant new approvals. Credentials, web accounts, Wi-Fi password and local bindings stay on the host. MainWindow.DeviceTransfers rejects stale state, competing desktop drafts, active sharing and replay. JSON backup downloads stay binary in the browser to avoid rounding 64-bit counters. The desktop's traditional trusted-file approval prompt remains explicit.
+- Counter integrity. Backups previously could reuse session usage across sessions. New exports include the accounting session key. Legacy backups lacking it cannot prove the session and start session usage at zero. Full-month group contributions matching old calendar counters follow the import. Custom cycle totals and separately reset contributions cannot be inferred from calendar totals.
+- Database and privacy. A scoped request used to fetch several unrelated reports. MainWindow.Web now selects the requested category. History changes use a bounded review, administrator reauthentication and a transaction. Range deletion keeps a local snapshot. Existing snapshots may still contain older history. No automatic removal of user backups was introduced. Receipt-less or ambiguous staging directories remain for manual review.
+- Site requests. The SQL query already used descending time. WPF could retain a prior status ordering. MainWindow.Reports now selects the full UTC instant and ID on entry and explicit refresh. Blocked is the strongest label for correlated signals within one attempt, with no sort priority over a later request.
+- Resource audit. Kestrel limits, an exclusive transfer gate, dispatcher validation, expiring reviews and bounded report output limit pressure. Full registry serialization and import still touch the UI thread. Benchmark large real profiles and monitor handle counts before moving I/O away from the single writer.
+
+## P4 feasibility and sequencing
+
+Keep the Windows desktop host as the current owner. The web UI is already a practical cross-platform client. WPF, Npcap, WFP, ICS COM, WinRT hotspot controls and Task Scheduler require Windows. Replacing the host on a different OS would require tested implementations for each OS and a new installer. Quota, grouping and report tests are reusable.
+
+For a future opt-in service, first move typed snapshot reads and policy edits behind a serialized in-process interface. Keep the existing EngineLease exclusive across desktop and service. Separate interactive tray, account sign-in, Wi-Fi credential protection and installer prompts from the traffic writer. A Windows service must establish a restricted local IPC channel with explicit authorization per command. Do not assume a service identity can read user-scoped DPAPI values or control a WinRT hotspot in session zero.
+
+Test migration on disposable profiles by stopping the writer, flushing reports, recovering pending journals and copying one consistent SQLite and meter snapshot. Validate device approvals, quota periods, groups, session counters and schema before switching owners. On failure release the lease and restore the original writer and verified snapshot. Require kill/restart, double-start and rollback tests before offering a service. No service or schema cutover ships in this release.
+
+The six missing web controls have separate prerequisites. Protect credential edits without echoing secrets, scope total session quotas to hotspot mode, require confirmation and rollback for DHCP repair and routing reset, protect local certificate and firewall administration, then add web command search. The initial listener and tray activation remain local.
+
 # 1.0.65 audit findings
 
 - P1. One drain timestamp assigned earlier traffic to the next day. A UTC hour can contain a local date boundary. Split client counters by local date and UTC hour under the capture lock, store a sample time in each new report row, and continue reading older rows without that field. Finish the old cycle before carry. Compare non-first group seeds with the same time bounds in SQLite and memory. Reset and rollover now use the paired meter save.

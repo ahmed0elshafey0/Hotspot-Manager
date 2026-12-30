@@ -1,3 +1,13 @@
+# RoutePilot 1.0.66 checkpoint
+
+Base v1.0.65 at b368def. Changes on audit/web-transfer-66 through e885883, including 371e7f6 for maintenance and 7761d16 for SQLite. Inspect the branch tip, main, tag, public digest and workflow conclusions before starting any new work. The release commit also carries these notes.
+
+17 of 22 audit tasks closed (77.3%). Five remain open. WEB_FEATURE_PARITY.md tracks 69 partial, six missing and two native-only operations across 77 desktop features. No full equivalence is claimed.
+
+Next, continue P2 with protected hotspot credentials and the session cap for Wi-Fi only. Keep the saved Ethernet exemption. Check route identity, secret redaction, rollback and expired requests with fakes. Leave network repair, routing reset, local certificate and firewall handling explicit. Compare reporting limits and deferred cases recorded in the matrix. Follow with the remaining native and long-session review, then accessibility and final evidence.
+
+No local installer, physical network actions, force-push or duplicate schedule. Keep the source-to-tag check separate from the hosted packaging result.
+
 # RoutePilot 1.0.65 checkpoint
 
 The first publication attempt stopped on a loopback test bind. Only the test harness and notes changed after 8fcb43f. See TEST_REPORT.md and verify the current tag before retrying.

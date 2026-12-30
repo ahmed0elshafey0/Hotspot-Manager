@@ -10,7 +10,9 @@ In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators
 
 In 1.0.60 the device list, details, quota units and draft conflicts have browser and dispatcher coverage. Threshold jumps have simulated checks. Seven additional rows have partial evidence. A test on the desktop alone does not give the web implementation credit. Across 77 operations the web has 48 partial, 27 missing, 2 local limitations, 0 confirmed broken and 0 fully verified. Test evidence covers 30 partially and 47 remain untested. Full parity is 0% on either denominator.
 
-**1.0.65**  14 of 22 audit tasks closed (63.6%). Eight remain open, including the broader P2 parity task. The matrix has 77 desktop operations, 53 partial web implementations, 22 missing, 2 native limitations, 0 confirmed broken and 0 fully verified. Test evidence is partial for 40 rows and missing for 37. Full web parity is 0%. The five additions are group reset, group deletion, profile deletion, icon preferences and notifications. Web-only account management stays outside the denominator.
+**1.0.66** covers 69 of 77 operations at least partially, up from 53. Six have no corresponding web control. Two require a native session. No operation is marked broken or fully equivalent. Partial test evidence exists for 56 rows and 21 remain untested. The strict parity measure is 0 of 75 technically eligible operations. Functional coverage including partial implementations is 69 of 77 (89.6%). These measures answer different questions.
+
+Only administrators can transfer backups, review maintenance, edit host preferences or control downloads. Restoring a backup defaults to preserving current access and denying new devices. Reports use the signed-in account's existing report permission for the XLSX formatter. A client-only account cannot use it. The Windows host still owns the installer path and confirmation.
 
 | Feature Name | Desktop Location | Desktop Status | Web Location | Web Status | API Status | Test Status | Missing Functionality | Priority | Implementation Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -34,8 +36,8 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Search and status filters | Devices | Complete | Devices | Partial | Partial | Partial | Unknown visibility persists locally. Match remaining desktop filters | P2 | Partial |
 | Previous approvals for manual review | Devices | Complete | Devices | Partial | Partial | Partial | Check end-to-end event projection after missing approvals | P1 | Partial |
 | Rename device | Devices | Complete | Devices | Partial | Partial | Partial | Compare aliases after physical rediscovery and restart | P2 | Partial |
-| Remove selected and clear devices | Devices | Complete | - | Missing | Missing | Partial | Delete without restoring stale access | P1 | Missing |
-| Device export and import | Devices | Complete | - | Missing | Missing | Partial | Desktop rollback tested. Web needs protected upload and merge | P2 | Missing |
+| Remove selected and clear devices | Devices | Complete | Devices | Partial | Partial | Partial | Single deletion and role checks tested. Verify clear-all during rediscovery on an isolated host. | P1 | Partial |
+| Device export and import | Devices | Complete | Devices | Partial | Partial | Partial | Preview, session-bound confirmation and raw export tested. Check maximum files on a phone. | P2 | Partial |
 | Create and edit speed profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Concurrent edit and equivalent validation | P1 | Partial |
 | Remove unused profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Administrator only. Verify live profile list after deletion | P2 | Partial |
 | Group members and shared limits | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Day-15 buffered and committed totals in collector fixture. Verify live member changes | P1 | Partial |
@@ -45,9 +47,9 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Set upload and download rates | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Conflict refresh tested. Validate throughput and LAN exclusions on hardware | P1 | Partial |
 | Session daily weekly monthly quota | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Midnight and reset collector fixture added. Compare live device usage | P1 | Partial |
 | Device session reset | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Verify live traffic at reset and active sessions | P1 | Partial |
-| Reset device totals | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Preview and verify scope | P1 | Missing |
-| Reset monthly usage | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Verify reset boundaries | P1 | Missing |
-| Recover recorded monthly limits | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Preview before applying | P1 | Missing |
+| Reset device totals | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Shared reset preserves approval and month in the fixture. Check active transfers. | P1 | Partial |
+| Reset monthly usage | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Replay and counter scope tested. Verify enforcement on actual clients. | P1 | Partial |
+| Recover recorded monthly limits | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Latest evidence and role controls tested. Verify recovery on a real migrated profile. | P1 | Partial |
 | Global block list and edit | Website rules | Complete | Sites | Partial | Partial | Partial | WAN address filtering and application matching in engine tests. Verify live edits | P1 | Partial |
 | Pause and resume all filters | Website rules | Complete | Sites | Partial | Partial | Not Tested | Confirm state after route restart | P1 | Partial |
 | Timed days and hours | Website rules | Complete | Sites | Partial | Partial | Partial | Weekend crossover checked. Verify live clock changes | P1 | Partial |
@@ -60,34 +62,34 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Connection sessions | Reports | Complete | Reports | Partial | Partial | Partial | Session batch and reconnect attribution checked. Compare row limits and duration totals | P2 | Partial |
 | Device usage and trends | Reports | Complete | Reports | Partial | Partial | Partial | Shared SQLite batch replay tested in 1.0.63. Compare historical totals across both interfaces | P1 | Partial |
 | Event log | Reports | Complete | Reports | Partial | Partial | Not Tested | Match category filters | P2 | Partial |
-| Site requests and blocked attempts | Reports | Complete | Reports | Partial | Partial | Not Tested | Validate detection and deduplication | P1 | Partial |
+| Site requests and blocked attempts | Reports | Complete | Reports | Partial | Partial | Partial | Database, request-only scope and WPF ordering tested. Check live detection and high traffic. | P1 | Partial |
 | Site status colors and icons | Reports | Complete | Reports | Partial | Partial | Partial | Compare allowed blocked and unknown states | P3 | Partial |
-| Top domains | Reports | Complete | Reports | Partial | Partial | Not Tested | Compare ranking and intervals | P2 | Partial |
+| Top domains | Reports | Complete | Reports | Partial | Partial | Partial | Blocked ranking scope covered by database tests. Verify full-period counts against capped desktop rows. | P2 | Partial |
 | Quota alerts | Reports | Complete | Reports | Partial | Partial | Partial | Verify persisted report and notification delivery across clock changes | P1 | Partial |
-| Export CSV | Reports | Complete | Reports | Partial | Partial | Not Tested | Compare rows and spreadsheet safety | P2 | Partial |
-| Export workbook | Reports | Complete | - | Missing | Missing | Not Tested | Provide equivalent XLSX | P2 | Missing |
-| Delete visits by device or all | Reports | Complete | - | Missing | Missing | Not Tested | Authorize and preview deletion | P1 | Missing |
-| Delete selected date range | Reports | Complete | - | Missing | Missing | Not Tested | Safeguard backup and scope | P1 | Missing |
+| Export CSV | Reports | Complete | Reports | Partial | Partial | Partial | Shares the filtered columns with XLSX. Verify physical spreadsheet applications and locales. | P2 | Partial |
+| Export workbook | Reports | Complete | Reports | Partial | Partial | Partial | Literal RTL cells and HTTPS permissions tested. Validate very large exports and spreadsheet clients. | P2 | Partial |
+| Delete visits by device or all | Reports | Complete | Reports | Partial | Partial | Partial | Protected preview, rollback and new-row isolation tested. Check simultaneous traffic. | P1 | Partial |
+| Delete selected date range | Reports | Complete | Reports | Partial | Partial | Partial | Scoped SQLite purge and backup tested. Compare mixed report types on a real profile. | P1 | Partial |
 | Version and credits | About and settings | Complete | Settings | Partial | Partial | Not Tested | Developer links and privacy text | P3 | Partial |
 | Language and direction | About and settings | Complete | Settings | Partial | Partial | Partial | Desktop preference write and mixed strings | P3 | Partial |
 | Themes and appearance | About and settings | Complete | Settings | Partial | Partial | Partial | Browser-specific selection versus host setting | P3 | Partial |
-| Startup and background | About and settings | Complete | - | Missing | Missing | Not Tested | Persist startup choices safely | P2 | Missing |
-| Restore routing and gateway | About and settings | Complete | Overview | Partial | Partial | Partial | Admin can cancel retry. Persistent restore and gateway preferences are still local | P1 | Partial |
+| Startup and background | About and settings | Complete | Settings | Partial | Partial | Partial | Tray, close, recovery and consent tested. Verify real task registration on installed and portable hosts. | P2 | Partial |
+| Restore routing and gateway | About and settings | Complete | Settings | Partial | Partial | Partial | Guarded preferences tested. Verify adapter recovery after a cold start. | P1 | Partial |
 | Site icon privacy preference | About and settings | Complete | Settings | Partial | Partial | Partial | Explicit consent and admin checks. Test DNS privacy on an isolated host | P2 | Partial |
 | Notifications | About and settings | Complete | Settings | Partial | Partial | Partial | Per-category control and desktop sync. Verify real toast delivery | P2 | Partial |
 | Diagnostics and health | About and settings | Complete | Routing | Partial | Partial | Not Tested | Sanitized diagnostics and error history | P1 | Partial |
-| Backup and restore profile | About and settings | Complete | - | Missing | Missing | Partial | Local import recovery tested. Web needs protected transfer and validation | P0 | Missing |
-| Retention and cleanup | About and settings | Complete | - | Missing | Missing | Not Tested | Preview and validate cleanup | P2 | Missing |
+| Backup and restore profile | About and settings | Complete | Devices | Partial | Partial | Partial | Redaction and journal recovery tested. Compare a complete mobile round trip with the desktop. | P0 | Partial |
+| Retention and cleanup | About and settings | Complete | Reports | Partial | Partial | Partial | Preview and expiry guard. Test after Windows restart and clock correction. | P2 | Partial |
 | Enable dashboard and choose bind IP | Web settings | Complete | - | Technical Limitation | Missing | Not Tested | Local bootstrap required when listener is off | P0 | Technical Limitation |
 | Firewall and certificate export | Web settings | Complete | - | Missing | Missing | Not Tested | Prevent remote exposure and preserve local trust | P0 | Missing |
 | Password creation and rotation | Web settings | Complete | Settings | Partial | Partial | Partial | Queued expiry guard added. Confirm migration on a real upgrade | P0 | Partial |
 | Idle timeout and maximum session age | Web settings | Complete | Settings | Partial | Partial | Partial | Verify desktop save and browser policy reload across restart | P0 | Partial |
 | Remember me and session renewal | Web settings | Complete | Settings | Partial | Partial | Partial | HTTPS tab and listener restart fixtures added. Verify real mobile browser behavior | P0 | Partial |
-| Manual update check | Updates | Complete | - | Missing | Missing | Not Tested | Expose release metadata to admin | P2 | Missing |
-| Startup check and auto-download | Updates | Complete | - | Missing | Missing | Not Tested | Persist preferences | P2 | Missing |
-| Download speed and progress | Updates | Complete | - | Missing | Missing | Not Tested | Share transfer state | P2 | Missing |
-| Pause resume cancel and discard | Updates | Complete | - | Missing | Missing | Not Tested | Serialize commands against desktop actions | P2 | Missing |
-| Install verified update | Updates | Complete | - | Missing | Missing | Not Tested | Require local Windows elevation when prompted | P0 | Missing |
+| Manual update check | Updates | Complete | Settings | Partial | Partial | Partial | Status and stale token tested. Verify interactive GitHub failure and retry. | P2 | Partial |
+| Startup check and auto-download | Updates | Complete | Settings | Partial | Partial | Partial | Dependency and toggle round trip tested. Verify real startup and pending installer. | P2 | Partial |
+| Download speed and progress | Updates | Complete | Settings | Partial | Partial | Partial | Speed, size and ETA tested using simulated downloads. Check a physical mobile session. | P2 | Partial |
+| Pause resume cancel and discard | Updates | Complete | Settings | Partial | Partial | Partial | Partial transfer and shifted range checks. Verify simultaneous operators on a live release. | P2 | Partial |
+| Install verified update | Updates | Complete | Settings | Partial | Partial | Partial | Opens the update screen on Windows. Final installation requires local confirmation and any elevation prompt. | P0 | Partial |
 | Search commands and shortcuts | Application | Complete | - | Missing | Missing | Not Tested | Cross-section web lookup | P3 | Missing |
 | Exit and stop sharing | Application | Complete | Overview | Partial | Partial | Not Tested | Stopping sharing leaves application running | P1 | Partial |
 | System tray and activation | Application | Complete | - | Technical Limitation | Missing | Not Tested | Native notification area is local to Windows | P4 | Technical Limitation |

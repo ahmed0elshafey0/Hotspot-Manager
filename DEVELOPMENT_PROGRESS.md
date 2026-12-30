@@ -1,3 +1,15 @@
+# RoutePilot 1.0.66
+
+17 of 22 audit tasks closed (77.3%). Five remain open. WEB_FEATURE_PARITY.md tracks 69 partial, six missing and two native-only operations across 77 desktop features. No full equivalence is claimed.
+
+- Device transfers a9085a8 and 9b0d5d3. MainWindow.DeviceBackup, DeviceTransfers and Maintenance share Windows and dashboard validation and journal recovery. Backup access changes require explicit opt-in on the web. A previous session's allowance cannot carry into a different session. 688e631 updates matching full-month contributions and the open desktop editor.
+- Host settings 8d45b05. MainWindow.Preferences, Session and Web synchronize tray behavior, startup registration, restore preferences and automatic downloads. Downloading does not authorize installation.
+- Report order 23fa3d3. Manual refresh or opening Site requests selects descending UTC time and descending row ID. Automatic refresh preserves an intentional manual sort. Status is independent.
+- Reviewed maintenance bd262ef, aa4a095 and 371e7f6. Administrator confirmation is bound to one session for five minutes. Counter resets are independent. Scoped history deletes preserve later arrivals. Interrupted retention cleanup restores the prior preference. Desktop removal and dashboard removal use the same implementation.
+- Reports d675188 and 1ebcbc5. Return only requested data, export filtered rows using ReportWorkbook, and accept streamed input within per-route size limits. See the 413 regression in TEST_REPORT.md.
+- Storage 76634b9 and 7761d16. Add indexed queries, clean receipt-matched import debris and update the SQLite runtime. Updater 88899e8 and aa36fd2. Remote download controls, local final confirmation, synthetic range faults and hosted uninstall.
+- Version 6b14cdc and dependency notices e885883. The version is 1.0.66. Verify the latest main and both workflows before release sign-off. See SESSION_STATE.md for next actions and AUDIT_REPORT.md for design and security tradeoffs.
+
 # RoutePilot 1.0.65
 
 Started from the newer published v1.0.64. Windows checks for the collector passed in run 52725643590. Windows traffic, build and WPF stages passed in run 52727349511 on 811214c. The follow-up 4b66388 keeps both directions of a split interval in the speed readout and passed portable checks. Require final branch CI before integration.
