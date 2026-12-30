@@ -120,6 +120,46 @@ internal static class BrowserChecks
                     throw Error('Live review, access or draft sync');
                   $('reviewAccess').checked=false;$('reviewAccess').onchange();
                   if(accessCard.hidden)throw Error('Review reset');
+                  for(const percent of [0,49,50,79,80,100]){
+                    const probe=document.createElement('div');
+                    document.body.append(probe);
+                    meter(probe,percent);
+                    const bar=probe.firstChild,fill=bar.querySelector('span'),caption=bar.querySelector('b');
+                    const rect=bar.getBoundingClientRect(),label=caption.getBoundingClientRect();
+                    if(rect.height<28 || Math.abs(rect.top+rect.height/2-label.top-label.height/2)>1 ||
+                       Math.abs(rect.left+rect.width/2-label.left-label.width/2)>1 || caption.textContent!==percent+'%' ||
+                       Math.abs(fill.getBoundingClientRect().width-rect.width*percent/100)>1 ||
+                       getComputedStyle(fill).backgroundColor!==(percent>=80?'rgb(174, 68, 90)':percent>=50?'rgb(195, 120, 45)':'rgb(23, 102, 72)'))
+                      throw Error('Quota bar '+percent);
+                    probe.remove();
+                  }
+                  Object.assign(device,{name:'Renamed',online:false,ip:'192.168.1.50',down:18,up:3,amount:42,period:'Monthly',unit:'GB',deviceToken:'new'});
+                  state.policyRevision='rev1';
+                  state.groups[0].name='Updated group';
+                  state.clients.push({...device,mac:'02:00:00:00:00:02',name:'Added',online:true});
+                  refreshDeviceCards(state);
+                  const fields=accessCard.querySelectorAll('input,select');
+                  if(!accessCard.isConnected||!accessCard.textContent.includes('Renamed')||!accessCard.textContent.includes('Updated group')||
+                     fields[0].value!=='7'||fields[2].value!=='42'||fields[3].value!=='Monthly'||fields[4].value!=='GB'||
+                     accessCard.querySelector('[data-conflict]').hidden||$('devices').querySelectorAll('article').length!==2)
+                    throw Error('Draft, quota or membership sync');
+                  const originalPost=post;
+                  post=async()=>({sessions:[],requests:[]});
+                  showDetail(device);
+                  post=originalPost;
+                  Object.assign(device,{down:27,ip:'192.168.1.55',monthly:'15 GB',speed:'8 Mbps'});
+                  refreshDeviceCards(state);
+                  if(!['27','192.168.1.55','15 GB','8 Mbps'].every(v=>$('detail').textContent.includes(v)))throw Error('Detail sync');
+                  state.clients.shift();
+                  refreshDeviceCards(state);
+                  if(!$('detail').hidden||accessCard.isConnected||drafts.has(device.mac))throw Error('Removed device');
+                  editPolicy(true);
+                  const policyEditor=$('policyForm');
+                  policyEditor.querySelector('input').value='Local draft';
+                  state.policyRevision='rev2';
+                  refreshDeviceCards(state);
+                  if(!policyEditor.querySelector('[type=submit]').disabled||policyEditor.firstChild.hidden||
+                     policyEditor.querySelector('input').value!=='Local draft')throw Error('Profile conflict');
                   rows=Array.from({length:1000},(_,i)=>({domain:'host'+i+'.example',outcome:'Observed'}));
                   showRecords();
                   if(document.querySelectorAll('#resultRows article').length!==25)throw Error('Page size');

@@ -71,9 +71,10 @@ details{border-top:1px solid var(--line);padding-top:10px}
 summary{color:var(--ink)}
 .settings{display:grid;gap:10px;align-items:end;grid-template-columns:1fr 1fr auto;margin-top:12px}
 .quota{position:relative;isolation:isolate;overflow:hidden;background:var(--page);text-align:center;font-weight:700;color:var(--ink);direction:ltr;font-size:14px;margin-block:6px}
-.quota{padding-bottom:9px}
-.quota span{position:absolute;inset:auto auto 0 0;height:7px;background:#00c86b;border-radius:4px}
-.quota .medium{background:#ff9800}.quota .high{background:#ff354f}
+.quota{display:grid;place-items:center;min-height:30px;border-radius:6px}
+.quota b{background:var(--panel);border-radius:5px;padding:1px 6px;line-height:1.35}
+.quota span{position:absolute;inset:0 auto 0 0;z-index:-1;background:#176648;border-radius:5px}
+.quota .medium{background:#c3782d}.quota .high{background:#ae445a}
 #scope,#hours{padding:14px;background:var(--page)}
 #scope input[type=search]{background:var(--panel)}
 #choices{max-height:200px;overflow:auto}
@@ -465,6 +466,7 @@ async function post(path,data){
  const serial=sessionSerial;
  const response=await fetch('/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-RoutePilot-Session':actor.sessionId||''},body:JSON.stringify(data)});
  if(serial!==sessionSerial)throw Error(tr('Session changed.','تغيّرت الجلسة.'));
+ if(response.status===409)throw Object.assign(Error(tr('Settings changed or are being edited on the desktop. Check the latest values before saving.','تغيّرت الإعدادات أو يجري تعديلها على الكمبيوتر. راجع القيم قبل الحفظ.')),{conflict:true});
  if(response.status===403)throw Error(tr('Not permitted for this account.','هذه العملية غير مسموحة لهذا الحساب.'));
  if(response.status===401){if(serial===sessionSerial)loginView(false);throw Error(tr("Incorrect credentials or expired session.",'بيانات الدخول غير صحيحة أو انتهت الجلسة.'))}
  if(response.status===429)throw Error(tr("Wait a minute before retrying.",'انتظر دقيقة قبل إعادة المحاولة.'));
@@ -482,12 +484,20 @@ async function send(data={action:'state'}){
   if(data.action!=='state')toast(tr('Saved','تم الحفظ'));
   const dirty=drafts.get(data.mac);
   if(dirty&&['quota','limits'].includes(data.action)){
-   for(const i of data.action==='limits'?[0,1]:[2,3])delete dirty[i];
+   delete dirty[data.action];
+   if(!Object.keys(dirty).length)drafts.delete(data.mac);
   }
-  render();
+  if(!$('clients').hidden && actor.role!=='Client'){
+   refreshDeviceCards(state);renderRouteStatus(state);snapshotChanged=true;
+  }else render();
   if(['global','add','editFull'].includes(data.action)&&data.domain)finishEdit();
   return true;
- }catch(e){failure(e)}
+ }catch(e){
+  failure(e);
+  if(e.conflict&&signedIn){
+   try{state=await post('api');refreshDeviceCards(state);snapshotChanged=true}catch(error){failure(error)}
+  }
+ }
  finally{busy=false;$('app').inert=false;$('app').removeAttribute('aria-busy')}
 }
 $('login').onsubmit=async e=>{
@@ -533,6 +543,7 @@ $('endOthers').onclick=async()=>{
 };
 $('reload').onclick=()=>send();
 function navigate(id){
+ const wasClients=!$('clients').hidden;
  if(state && snapshotChanged && !busy){render();snapshotChanged=false}
  if(id!=='clients' || !$('detail').hidden)closeDetail();
  for(const item of document.querySelectorAll('nav button')){
@@ -542,6 +553,7 @@ function navigate(id){
   if(current)$('title').textContent=item.textContent;
  }
  window.scrollTo(0,0);
+ if((id==='clients'||wasClients)&&signedIn&&!busy)schedulePoll();
 }
 for(const b of document.querySelectorAll('[data-panel],[data-go]'))b.onclick=()=>navigate(b.dataset.panel||b.dataset.go);
 function reports(usage){
@@ -574,7 +586,9 @@ function overviewMeter(parent,device){
 }
 function meter(parent,percent){
  if(percent==null){node(parent,'span','—','muted');return}
- const bar=node(parent,'div',percent+'%','quota');
+ percent=Math.min(100,Math.max(0,Math.floor(percent)));
+ const bar=node(parent,'div','','quota');
+ node(bar,'b',percent+'%');
  bar.setAttribute('role','progressbar');
  bar.setAttribute('aria-label',tr("Quota usage",'استهلاك الحصة'));
  bar.setAttribute('aria-valuenow',percent);
@@ -594,9 +608,11 @@ const drafts=new Map();
 $('devices').addEventListener('input',e=>{
  const card=e.target.closest('article');
  if(!card)return;
- const fields=[...card.querySelectorAll('input,select')];
- const dirty=drafts.get(card.dataset.mac)||{};
- dirty[fields.indexOf(e.target)]=e.target.value;
+ const fields=[...card.querySelectorAll('input,select')],i=fields.indexOf(e.target);
+ if(i<0)return;
+ const key=i<2?'limits':'quota',dirty=drafts.get(card.dataset.mac)||{};
+ dirty[key]??={token:card.client.deviceToken,values:fields.map(f=>f.value)};
+ dirty[key].values[i]=e.target.value;
  drafts.set(card.dataset.mac,dirty);
 });
 let toastTimer;
@@ -606,7 +622,9 @@ function toast(message){
 }
 function editPolicy(profile,existing=null){
  const form=$('policyForm'),revision=state.policyRevision;
- form.replaceChildren();form.hidden=false;
+ form.replaceChildren();form.hidden=false;form.dataset.revision=revision||'';
+ const notice=node(form,'p',tr('Group settings changed. Reopen this editor before saving.','تغيّرت إعدادات المجموعات. أعد فتح المحرر قبل الحفظ.'),'blocked');
+ notice.hidden=true;form.syncMembers=null;
  node(form,'h2',profile?tr('Speed profile','باقة السرعة'):tr('Device group','مجموعة الأجهزة'));
  function field(en,ar,type,value){
   const label=node(form,'label',tr(en,ar)),el=node(label,'input','');
@@ -656,6 +674,7 @@ function editPolicy(profile,existing=null){
     }else picker.add(new Option(label,mac));
    }
   }
+  form.syncMembers=refreshMembers;
   picker.onchange=()=>{if(picker.value){selected.add(picker.value);refreshMembers()}};
   refreshMembers();
   values=()=>({profileId:select.value||null,shared:form.querySelector('[value=shared]').checked,
@@ -667,6 +686,7 @@ function editPolicy(profile,existing=null){
  button(row,tr('Cancel','إلغاء'),()=>form.hidden=true,'soft');
  form.onsubmit=async e=>{
   e.preventDefault();
+  if(revision!==state.policyRevision){notice.hidden=false;return}
   if(!confirm(tr('Apply to all affected devices?','تطبيق على كل الأجهزة المتأثرة؟')))return;
   const policy={revision,id:existing?.id||null,name:name.value.trim(),...values()};
   if(await send({action:profile?'saveProfile':'saveGroup',policy}))form.hidden=true;
@@ -717,96 +737,10 @@ function render(){
   if(confirm(tr('Change all website filters? This can affect active connections.','تغيير حالة جميع فلاتر المواقع؟ قد يؤثر ذلك في الاتصالات النشطة.')))send({action:'master',enabled:!s.master})
  };
  const picked=new Set(Array.from($('choices').querySelectorAll('input:checked'),el=>el.value));
- const expanded=new Set(Array.from(document.querySelectorAll('#devices details[open]'),e=>e.parentElement.dataset.mac));
- for(const id of ['devices','online','choices','rules','history','usage'])$(id).replaceChildren();
- const actions=$('policyActions');
- actions.replaceChildren();actions.hidden=viewer||!s.policyRevision;
- if(!actions.hidden){
-  button(actions,tr('New group','مجموعة جديدة'),()=>editPolicy(false));
-  button(actions,tr('New speed profile','باقة سرعة جديدة'),()=>editPolicy(true),'soft');
-  for(const p of s.profiles||[])button(actions,p.name+' · ↓ '+(p.down||'∞')+' ↑ '+(p.up||'∞')+' Mbps',()=>editPolicy(true,p),'soft');
- }else $('policyForm').hidden=true;
- const membership=new Map();
- $('groupStats').replaceChildren();$('groupStats').hidden=!s.groups?.length;
- for(const g of s.groups||[]){
-  const card=node($('groupStats'),'article','');
-  node(card,'strong',g.name+(g.profile?' · '+g.profile:''));
-  for(const mac of g.members)membership.set(mac.toLowerCase(),g);
-  const online=s.clients.filter(c=>c.online&&membership.get(c.mac.toLowerCase())===g).length;
-  node(card,'p',online+'/'+g.members.length+tr(' online · ',' متصل · ')+g.used+(g.shared?' / '+g.limit:'')+tr(' · Renews ',' · التجديد ')+g.renew,g.spent?'blocked':'');
-  node(card,'small',g.shareSpeed?tr('Shared speed','سرعة مشتركة'):tr('Per device','لكل جهاز'));
-  if(g.shared){
-   meter(card,g.percent);
-   node(card,'small',tr('After quota','بعد الكوتة')+' ↓ '+(g.afterDown??1)+' ↑ '+(g.afterUp??0.5)+' Mbps');
-  }
-  if(!actions.hidden)button(card,tr('Edit group','تعديل المجموعة'),()=>editPolicy(false,g),'soft');
- }
- for(const c of s.clients){
-  if(c.online){
-   const row=node($('online'),'tr','');
-   node(node(row,'td',''),'bdi',c.name);
-   node(row,'td',c.ip).dir='ltr';
-   node(row,'td',c.speed).dir='ltr';
-   overviewMeter(node(row,'td',''),c);
-  }
-  const description=c.name+' · '+c.ip+' · '+c.mac;
-  check($('choices'),description,c.mac,picked.has(c.mac));
-  const card=node($('devices'),'article',''),head=node(card,'div','','device-head');
-  const memberGroup=membership.get(c.mac.toLowerCase());
-  card.dataset.search=(description+' '+(memberGroup?.name||'')).toLowerCase();
-  card.dataset.mac=c.mac;
-  card.dataset.identity=cardIdentity(c);
-  card.dataset.review=String(!!c.reviewAccess);
-  const info=node(head,'div',''),top=node(info,'div','','row');
-  node(node(top,'strong',''),'bdi',c.name);
-  node(top,'small',c.online?tr("Online",'متصل'):tr("Offline",'غير متصل'),c.online?'pill':'');
-  node(info,'small',c.ip+' · '+c.mac).dir='ltr';
-  if(memberGroup)node(info,'small',memberGroup.name+(memberGroup.spent?tr(' · Shared quota reached',' · نفدت الكوتة المشتركة'):''),memberGroup.spent?'blocked':'muted');
-  if(c.effective){
-   const why={individual:tr('Device quota reached','نفدت حصة الجهاز'),shared:tr('Shared quota reached','نفدت الحصة المشتركة'),
-    manual:tr('Device disabled','الجهاز معطّل'),allowed:tr('Device and group allow access','مسموح به للجهاز والمجموعة')};
-   node(info,'small',why[c.effective.reason]+' · ↓ '+(c.effective.down||'∞')+' ↑ '+(c.effective.up||'∞')+' Mbps');
-  }
-  const rates=node(head,'div','');
-  node(rates,'small',tr("Monthly usage",'استهلاك الشهر'));
-  node(rates,'bdi',c.monthly);
-  node(rates,'small',c.speed).dir='ltr';
-  const quota=node(head,'div','');
-  node(quota,'small',c.quota);
-  meter(quota,c.quotaPercent);
-  const controls=node(card,'div','','row');
-  button(controls,tr('Details','التفاصيل'),()=>showDetail(c),'soft');
-  if(viewer)continue;
-  button(controls,tr('Rename','تغيير الاسم'),()=>{const alias=prompt(tr('Device name','اسم الجهاز'),c.name);if(alias!==null)send({action:'rename',mac:c.mac,alias})},'soft');
-  button(controls,tr('History','السجل'),()=>{$('device').value=c.mac;$('category').value='sessions';navigate('reports');$('query').requestSubmit()},'soft');
-  button(controls,tr('Reset session','تصفير الجلسة'),()=>{
-   if(confirm(tr('Reset session counters and session quota only?','هل تريد تصفير عدادات الجلسة وحصتها فقط؟')+' '+c.name))send({action:'resetSession',mac:c.mac})
-  },'soft');
-  const access=button(controls,'',()=>{
-   const current=state.clients.find(item=>item.mac===c.mac);
-   if(!current||current.spent)return;
-   if(!current.access||confirm(tr('Pause internet for this device? You may lose dashboard access.','إيقاف الإنترنت لهذا الجهاز؟ قد تفقد الاتصال باللوحة.')+' '+c.name))
-    send({action:'access',mac:c.mac,enabled:!current.access})
-  });
-  access.dataset.access='true';
-  showAccess(access,c);
-  const group=button(controls,c.deviceBlocks?tr("Disable device rules",'إيقاف قواعد الجهاز'):tr("Enable device rules",'تفعيل قواعد الجهاز'),
-    ()=>send({action:'group',mac:c.mac,enabled:!c.deviceBlocks}),c.deviceBlocks?'red':'green');
-  group.hidden=!canEdit;
-  group.title=tr("Controls device blocking only. Global rules and schedules are independent.",'يتحكم في حظر الجهاز فقط. الحظر الكلي والجداول مستقلة.');
-  const panel=node(card,'details','');node(panel,'summary',tr("Speed and quota",'السرعة والحصة'));
-  panel.open=expanded.has(c.mac);
-  const speeds=node(panel,'div','','settings'),limits=node(panel,'div','','settings');
-  const dl=numberInput(speeds,tr("Download Mbps",'تنزيل Mbps'),c.down),ul=numberInput(speeds,tr("Upload Mbps",'رفع Mbps'),c.up);
-  button(speeds,tr("Save speed",'حفظ السرعة'),()=>send({action:'limits',mac:c.mac,down:dl.value,up:ul.value}));
-  const q=numberInput(limits,tr("New quota MB",'الحصة الجديدة MB'),''),cycle=node(node(limits,'label',tr("Quota cycle",'دورة الحصة')),'select','');
-  for(const [v,t] of Object.entries({Session:tr("Session",'الجلسة'),Daily:tr("Daily",'يومي'),Weekly:tr("Weekly",'أسبوعي'),Monthly:tr("Monthly",'شهري')}))node(cycle,'option',t).value=v;
-  const draft=drafts.get(c.mac);
-  if(draft)[dl,ul,q,cycle].forEach((field,i)=>{if(i in draft)field.value=draft[i]});
-  button(limits,tr("Save quota",'حفظ الحصة'),()=>send({action:'quota',mac:c.mac,value:Number(q.value),period:cycle.value}))
- }
- if(!$('online').childElementCount)node(node($('online'),'tr',''),'td',tr("No devices online.",'لا توجد أجهزة متصلة.'),'empty').colSpan=4;
- $('clientSearch').oninput();
+ for(const id of ['choices','rules','history','usage'])$(id).replaceChildren();
+ for(const c of s.clients)check($('choices'),[c.name,c.ip,c.mac].join(' · '),c.mac,picked.has(c.mac));
+ refreshOnline(s);
+ refreshDeviceCards(s);
  filterChoices();
  const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
  for(const r of [...s.global,...s.policies]){
@@ -902,10 +836,22 @@ function updateLanguage(){
  $('saveRule').textContent=editing?tr('Save changes','حفظ التعديلات'):tr('Add rule','إضافة قاعدة');
 }
 language.onchange=()=>{localStorage.setItem('language',language.value);updateLanguage();if(state)render()};
+let detailMac='',deviceScroll=0;
+function patchDetail(c,g){
+ const d=$('detail'),card=d.querySelector('article');
+ patchHead(card.firstChild,c,g);
+ card.querySelector('[data-status]').textContent=[c.access?tr('Allowed','مسموح'):tr('Paused','متوقف'),
+  tr('Device limit','حد الجهاز')+' ↓ '+(c.down||'∞')+' ↑ '+(c.up||'∞')+' Mbps'].join(' · ');
+ d.querySelectorAll('[data-copy]').forEach(el=>el.textContent=c[el.dataset.copy]);
+}
 function closeDetail(){
+ const restore=!!detailMac;
+ detailMac='';$('detail').replaceChildren();
  $('detail').hidden=true;$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=false;
+ if(restore)window.scrollTo(0,deviceScroll);
 }
 async function showDetail(c){
+ deviceScroll=window.scrollY;
  const d=$('detail');
  d.hidden=false;$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=true;
  d.replaceChildren();
@@ -913,15 +859,19 @@ async function showDetail(c){
  back.title=tr('Back to devices','العودة إلى الأجهزة');
  back.setAttribute('aria-label',back.title);
  const card=node(d,'article','','stack');
- node(card,'h2',c.name);
- for(const value of [c.ip,c.mac]){
-  const row=node(card,'div','','row between');node(row,'bdi',value).dir='ltr';
-  button(row,tr('Copy','نسخ'),()=>navigator.clipboard.writeText(value).catch(failure),'soft')
+ detailMac=c.mac;
+ node(card,'div','','device-head');
+ node(card,'p','').dataset.status='true';
+ for(const key of ['ip','mac']){
+  const row=node(card,'div','','row between'),text=node(row,'bdi','');
+  text.dir='ltr';text.dataset.copy=key;
+  button(row,tr('Copy','نسخ'),()=>navigator.clipboard.writeText(text.textContent).catch(failure),'soft')
  }
- node(card,'p',c.monthly+' · '+c.speed);meter(card,c.quotaPercent);
+ patchDetail(c,state.groups?.find(g=>g.members.some(m=>m.toLowerCase()===c.mac.toLowerCase())));
  const history=node(d,'article',tr('Loading…','جارٍ التحميل…'),'stack');
  try{
   const info=await post('api',{action:'reports',mac:c.mac,from:localDate(29),to:localDate(0)});
+  if(!history.isConnected||detailMac!==c.mac)return;
   history.replaceChildren();
   node(history,'h2',tr('Connections · 30 days','الاتصالات خلال ٣٠ يومًا'));
   for(const x of info.sessions.slice(0,30))node(history,'p',[x.started,x.duration,x.total].join(' · '));
@@ -1317,30 +1267,198 @@ $('csv').onclick=()=>{
  const csv=[Object.keys(filtered[0]).map(k=>headings[k]?tr(...headings[k]):k),...filtered.map(Object.values)].map(r=>r.map(field).join(',')).join('\r\n');
  const a=document.createElement('a');a.download='RoutePilot.csv';a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
-function cardIdentity(c){
- return JSON.stringify([c.name,c.ip,c.online,c.deviceBlocks,c.effective?.reason,c.down,c.up]);
+function renderGroups(s,viewer){
+ const actions=$('policyActions');
+ const membership=new Map(),online=new Set(s.clients.filter(c=>c.online).map(c=>c.mac.toLowerCase()));
+ for(const g of s.groups||[])for(const mac of g.members)membership.set(mac.toLowerCase(),g);
+ const form=$('policyForm');
+ if(!form.hidden){
+  const stale=form.dataset.revision!==(s.policyRevision||'');
+  form.firstChild.hidden=!stale;
+  form.querySelector('[type=submit]').disabled=stale;
+  const members=JSON.stringify(s.clients.map(c=>[c.mac,c.name,c.ip,c.monthly]));
+  if(!stale&&form.dataset.members!==members){form.syncMembers?.();form.dataset.members=members}
+ }
+ const revision=JSON.stringify([root.dir,viewer,s.policyRevision,s.profiles]);
+ if(actions.dataset.revision!==revision){
+ actions.dataset.revision=revision;
+ actions.replaceChildren();actions.hidden=viewer||!s.policyRevision;
+ if(!actions.hidden){
+  button(actions,tr('New group','مجموعة جديدة'),()=>editPolicy(false));
+  button(actions,tr('New speed profile','باقة سرعة جديدة'),()=>editPolicy(true),'soft');
+  for(const p of s.profiles||[])button(actions,p.name+' · ↓ '+(p.down||'∞')+' ↑ '+(p.up||'∞')+' Mbps',()=>editPolicy(true,p),'soft');
+ }else $('policyForm').hidden=true;
+
+ }
+ const stats=JSON.stringify([revision,s.groups,[...online]]);
+ if($('groupStats').dataset.stats===stats)return membership;
+ $('groupStats').dataset.stats=stats;
+ $('groupStats').replaceChildren();$('groupStats').hidden=!s.groups?.length;
+ for(const g of s.groups||[]){
+  const card=node($('groupStats'),'article','');
+  node(card,'strong',g.name+(g.profile?' · '+g.profile:''));
+
+  const count=g.members.filter(mac=>online.has(mac.toLowerCase())).length;
+  node(card,'p',count+'/'+g.members.length+tr(' online · ',' متصل · ')+g.used+(g.shared?' / '+g.limit:'')+tr(' · Renews ',' · التجديد ')+g.renew,g.spent?'blocked':'');
+  node(card,'small',g.shareSpeed?tr('Shared speed','سرعة مشتركة'):tr('Per device','لكل جهاز'));
+  if(g.shared){
+   meter(card,g.percent);
+   node(card,'small',tr('After quota','بعد الكوتة')+' ↓ '+(g.afterDown??1)+' ↑ '+(g.afterUp??0.5)+' Mbps');
+  }
+  if(!actions.hidden)button(card,tr('Edit group','تعديل المجموعة'),()=>editPolicy(false,g),'soft');
+ }
+ return membership;
+}
+function refreshOnline(s){
+ const list=$('online'),rows=new Map([...list.querySelectorAll('[data-mac]')].map(r=>[r.dataset.mac,r]));
+ let count=0;
+ for(const c of s.clients){
+  if(!c.online)continue;
+  count++;
+  let row=rows.get(c.mac);
+  if(!row){
+   row=node(list,'tr','');row.dataset.mac=c.mac;
+   node(node(row,'td',''),'bdi','');
+   node(row,'td','').dir='ltr';node(row,'td','').dir='ltr';node(row,'td','');
+  }
+  rows.delete(c.mac);
+  const [name,ip,speed,quota]=row.children;
+  if(name.textContent!==c.name)name.firstChild.textContent=c.name;
+  if(ip.textContent!==c.ip)ip.textContent=c.ip;
+  if(speed.textContent!==c.speed)speed.textContent=c.speed;
+  const key=JSON.stringify([c.quotaPercent,c.overviewPercent,c.monthly,root.dir]);
+  if(quota.dataset.key!==key){quota.replaceChildren();overviewMeter(quota,c);quota.dataset.key=key}
+ }
+ for(const row of rows.values())row.remove();
+ const empty=list.querySelector('.empty');
+ if(count)empty?.parentElement.remove();
+ else if(!empty)node(node(list,'tr',''),'td',tr("No devices online.",'لا توجد أجهزة متصلة.'),'empty').colSpan=4;
+}
+function cardIdentity(c,g){
+ return JSON.stringify([c.name,c.ip,c.online,c.deviceBlocks,c.effective,c.down,c.up,g?.name,g?.profile,g?.spent,root.dir]);
+}
+function renderDeviceHead(head,c,g){
+ head.replaceChildren();
+ const info=node(head,'div',''),top=node(info,'div','','row');
+ node(node(top,'strong',''),'bdi',c.name);
+ node(top,'small',c.online?tr("Online",'متصل'):tr("Offline",'غير متصل'),c.online?'pill':'');
+ node(info,'small',c.ip+' · '+c.mac).dir='ltr';
+ if(g)node(info,'small',[g.name,g.profile,g.spent?tr('Shared quota reached','نفدت الحصة المشتركة'):''].filter(Boolean).join(' · '),g.spent?'blocked':'muted');
+ if(c.effective){
+  const why={individual:tr('Device quota reached','نفدت حصة الجهاز'),shared:tr('Shared quota reached','نفدت الحصة المشتركة'),
+   manual:tr('Device disabled','الجهاز معطّل'),allowed:tr('Device and group allow access','مسموح به للجهاز والمجموعة')};
+  node(info,'small',why[c.effective.reason]+' · ↓ '+(c.effective.down||'∞')+' ↑ '+(c.effective.up||'∞')+' Mbps');
+ }
+ const rates=node(head,'div','');
+ node(rates,'small',tr("Monthly usage",'استهلاك الشهر'));
+ node(rates,'bdi',c.monthly);
+ node(rates,'small',c.speed).dir='ltr';
+ node(head,'div','');
+ head.dataset.identity=cardIdentity(c,g);
+}
+function patchHead(head,c,g){
+ if(head.dataset.identity!==cardIdentity(c,g))renderDeviceHead(head,c,g);
+ const rates=head.children[1],quota=head.children[2];
+ if(rates.children[1].textContent!==c.monthly)rates.children[1].textContent=c.monthly;
+ if(rates.lastChild.textContent!==c.speed)rates.lastChild.textContent=c.speed;
+ const key=JSON.stringify([c.quota,c.quotaPercent,root.dir]);
+ if(quota.dataset.key!==key){
+  quota.replaceChildren();node(quota,'small',c.quota);meter(quota,c.quotaPercent);quota.dataset.key=key;
+ }
+}
+function editorValues(c){return [c.down??0,c.up??0,c.amount||'',c.period||'Session',c.unit||'MB'].map(String)}
+function refreshEditor(card,c){
+ const draft=drafts.get(c.mac),values=editorValues(c);
+ const fields=card.querySelectorAll('input,select');
+ fields.forEach((el,i)=>{
+  const edit=draft?.[i<2?'limits':'quota'];
+  const value=edit?.values[i]??values[i];
+  if(el.value!==value && (!edit||el!==document.activeElement))el.value=value;
+ });
+ const stale=Object.values(draft||{}).some(e=>e.token!==c.deviceToken);
+ card.querySelector('[data-conflict]').hidden=!stale;
+}
+function createCard(c,viewer,canEdit){
+ const card=node($('devices'),'article','');
+ card.dataset.mac=c.mac;
+ node(card,'div','','device-head');
+ const controls=node(card,'div','','row');
+ button(controls,tr('Details','التفاصيل'),()=>showDetail(card.client),'soft');
+ if(viewer)return card;
+ const submit=(action,data={})=>{
+  const current=card.client,edit=drafts.get(current.mac)?.[action];
+  return send({action,mac:current.mac,deviceToken:edit?edit.token:current.deviceToken,...data});
+ };
+ button(controls,tr('Rename','تغيير الاسم'),()=>{
+  const alias=prompt(tr('Device name','اسم الجهاز'),card.client.name);
+  if(alias!==null)submit('rename',{alias})
+ },'soft');
+ button(controls,tr('History','السجل'),()=>{navigate('reports');$('device').value=card.client.mac;$('category').value='sessions';$('query').requestSubmit()},'soft');
+ button(controls,tr('Reset session','تصفير الجلسة'),()=>{
+  if(confirm(tr('Reset session counters and session quota only?','تصفير عدادات الجلسة وحصتها فقط؟')+' '+card.client.name))submit('resetSession')
+ },'soft');
+ const access=button(controls,'',()=>{
+  const current=card.client;
+  if(!current.spent&&(!current.access||confirm(tr('Pause internet for this device? You may lose dashboard access.','إيقاف الإنترنت لهذا الجهاز؟ قد تفقد الاتصال باللوحة.')+' '+current.name)))
+   submit('access',{enabled:!current.access})
+ });
+ access.dataset.access='true';
+ const group=button(controls,'',()=>submit('group',{enabled:!card.client.deviceBlocks}));
+ group.dataset.rules='true';group.hidden=!canEdit;
+ group.title=tr("Controls device blocking only. Global rules and schedules are independent.",'يتحكم في حظر الجهاز فقط. الحظر الكلي والجداول مستقلة.');
+ const panel=node(card,'details','');node(panel,'summary',tr("Speed and quota",'السرعة والحصة'));
+ const warning=node(panel,'div','','row blocked');warning.dataset.conflict='true';
+ node(warning,'small',tr('Settings changed elsewhere. Your draft is preserved.','تغيّرت الإعدادات من مكان آخر. المسودة محفوظة.'));
+ button(warning,tr('Discard draft and reload','تجاهل المسودة وإعادة التحميل'),()=>{
+  drafts.delete(card.client.mac);refreshEditor(card,card.client);
+ },'soft');
+ const speeds=node(panel,'div','','settings'),limits=node(panel,'div','','settings');
+ const dl=numberInput(speeds,tr("Download Mbps",'تنزيل Mbps'),c.down),ul=numberInput(speeds,tr("Upload Mbps",'رفع Mbps'),c.up);
+ button(speeds,tr("Save speed",'حفظ السرعة'),()=>submit('limits',{down:dl.value,up:ul.value}));
+ const q=numberInput(limits,tr("Quota",'الحصة'),''),cycle=node(node(limits,'label',tr("Quota cycle",'دورة الحصة')),'select','');
+ q.step='any';
+ for(const [v,t] of Object.entries({Session:tr("Session",'الجلسة'),Daily:tr("Daily",'يومي'),Weekly:tr("Weekly",'أسبوعي'),Monthly:tr("Monthly",'شهري')}))node(cycle,'option',t).value=v;
+ const unit=node(node(limits,'label',tr('Unit','الوحدة')),'select','');
+ for(const v of ['MB','GB'])unit.add(new Option(v,v));
+ button(limits,tr("Save quota",'حفظ الحصة'),()=>submit('quota',{value:Number(q.value),period:cycle.value,unit:unit.value}));
+ return card;
 }
 function refreshDeviceCards(next){
- let changed=false;
- const live=new Map(next.clients.map(c=>[c.mac,c]));
- for(const card of $('devices').querySelectorAll('article[data-mac]')){
-  const c=live.get(card.dataset.mac);
-  if(!c){card.remove();continue}
-  if(card.dataset.identity!==cardIdentity(c))changed=true;
-  live.delete(c.mac);
+ const viewer=actor.role==='Viewer',canEdit=actor.role==='Administrator'||(actor.role==='Operator'&&actor.manageRules);
+ const membership=renderGroups(next,viewer);
+ const list=$('devices'),cards=new Map([...list.querySelectorAll('article[data-mac]')].map(a=>[a.dataset.mac,a]));
+ const live=new Set(next.clients.map(c=>c.mac));
+ for(const [mac,card] of cards)if(!live.has(mac)){card.remove();drafts.delete(mac)}
+ for(const c of next.clients){
+  const g=membership.get(c.mac.toLowerCase());
+  let card=cards.get(c.mac);
+  const layout=[root.dir,viewer,canEdit].join('/');
+  if(!card||card.dataset.layout!==layout){
+  const expanded=card?.querySelector('details')?.open;
+  card?.remove();card=createCard(c,viewer,canEdit);card.dataset.layout=layout;
+  if(expanded&&card.querySelector('details'))card.querySelector('details').open=true;
+  }
+  card.client=c;
+  card.dataset.search=[c.name,c.ip,c.mac,g?.name,g?.profile].join(' ').toLowerCase();
   card.dataset.review=String(!!c.reviewAccess);
-  const head=card.querySelector('.device-head');
-  head.children[1].querySelector('bdi').textContent=c.monthly;
-  head.children[1].lastChild.textContent=c.speed;
-  head.children[2].replaceChildren();node(head.children[2],'small',c.quota);meter(head.children[2],c.quotaPercent);
+  patchHead(card.firstChild,c,g);
   const access=card.querySelector('[data-access]');
-  if(access)showAccess(access,c);
+  if(access){
+   showAccess(access,c);
+   const b=card.querySelector('[data-rules]');
+   b.textContent=c.deviceBlocks?tr("Disable device rules",'إيقاف قواعد الجهاز'):tr("Enable device rules",'تفعيل قواعد الجهاز');
+   b.className=c.deviceBlocks?'red':'green';
+   refreshEditor(card,c);
+  }
+  if(detailMac===c.mac)patchDetail(c,g);
  }
- if((changed||live.size) && !$('devices').contains(document.activeElement) && $('policyForm').hidden && $('detail').hidden)render();
- else $('clientSearch').oninput();
+ if(detailMac&&!live.has(detailMac)){
+  closeDetail();toast(tr('Device removed.','تم حذف الجهاز.'));
+ }
+ $('clientSearch').oninput();
 }
 let polling=false,snapshotChanged=false;
-setInterval(async()=>{
+async function pollDashboard(){
  if(document.hidden||busy||polling)return;
  if(!signedIn){
   if(language.value==='auto'&&location.protocol==='https:'){
@@ -1354,15 +1472,28 @@ setInterval(async()=>{
  polling=true;
  const current=state;
  try{
-  const next=await post('api',{action:'state'});
+  const compact=actor.role!=='Client'&&!$('clients').hidden;
+  const packet=await post('api',{action:'state',devicesOnly:compact});
+  if(compact&&$('clients').hidden)return;
+  const next=compact?{...current,...packet}:packet;
   if(!signedIn||busy||current!==state)return;
   state=next;snapshotChanged=true;
   if(actor.role!=='Client')renderRouteStatus(next);
   if(desktop!==next.language){desktop=next.language;updateLanguage();if(language.value==='auto')render()}
-  if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
+  if(actor.role==='Client')render();
+  else if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
   else if(!$('clients').hidden)refreshDeviceCards(next);
  }catch(e){failure(e)}finally{polling=false}
-},15000);
+}
+let pollTimer=setTimeout(schedulePoll,3000);
+async function schedulePoll(){
+ clearTimeout(pollTimer);
+ try{await pollDashboard()}finally{
+  clearTimeout(pollTimer);
+  pollTimer=setTimeout(schedulePoll,signedIn&&!$('clients').hidden?3000:15000);
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&signedIn)pollDashboard()});
 // Server checks expiry. Reload and background polling never count as user input.
 async function resume(){
  const serial=sessionSerial;
