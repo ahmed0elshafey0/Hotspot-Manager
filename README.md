@@ -1,4 +1,11 @@
-# RoutePilot 1.0.62
+# RoutePilot 1.0.63
+
+- يحفظ RoutePilot إجماليات الأجهزة والحصص معًا ويستكمل الحفظ عند التشغيل إذا توقف البرنامج أثناء نقل الملفات.
+- يستعيد دفعة تقارير الاستهلاك المحفوظة مرة واحدة حتى لو توقف البرنامج بعد تسجيلها في قاعدة البيانات.
+- RoutePilot now saves lifetime traffic and quota counters together and completes interrupted file replacement on startup.
+- Saved usage batches can be replayed on restart without counting an already committed batch twice.
+
+## 1.0.62
 
 - تظهر الأجهزة غير المعروفة في قسم منفصل بعد الأجهزة المسماة. اضغط السهم لإخفائها أو إظهارها. يبدأ القسم مفتوحًا ويُحفظ الاختيار على الكمبيوتر وفي كل متصفح على حدة.
 - يظهر رقم الحصة مباشرة على الشريط ويتغير لون النص عند حدود الجزء الممتلئ.
