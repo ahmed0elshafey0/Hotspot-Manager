@@ -1070,6 +1070,9 @@
                                 <WrapPanel Margin="0,0,0,8">
                                     <Button Content="{Binding [Refresh], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="RefreshAdapters_Click" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" Style="{StaticResource ThemedButtonStyle}"/>
                                     <Button x:Name="ApplyRoutingSelectionButton" Content="{Binding [ApplySelection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ApplyRoutingSelection_Click" Padding="10,7" Margin="0,0,6,0" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnFillBrush}" BorderBrush="{DynamicResource AccentBrush}" Style="{StaticResource ThemedButtonStyle}"/>
+                                    <Button x:Name="CancelRestoreButton" Visibility="Collapsed" Click="CancelRestore_Click"
+                                            Content="{Binding [CancelRestore], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
+                                            Style="{StaticResource ResetButtonStyle}" Padding="10,7" Margin="0,0,6,0"/>
                                     <Button Style="{StaticResource ResetButtonStyle}" x:Name="ResetRoutingButton" Content="{Binding [ResetRouting], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Click="ResetRouting_Click" Padding="10,7" ToolTip="{Binding [StopsSharingIfActiveAndResets], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                                 </WrapPanel>
                                 <ui:StatusLabel x:Name="RoutingStatusText" Text="{Binding [ChooseASharingMode], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" FontSize="12"/>

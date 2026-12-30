@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using HotspotManager.Models;
 
@@ -97,6 +98,20 @@ public sealed class InternetConnectionSharingService
     private static bool MatchesRoute(ConnectionInfo connection, AdapterRow source, AdapterRow target) =>
         (connection.SharingType == SharingTypePublic && NormalizeGuid(connection.Guid) == NormalizeGuid(source.Id)) ||
         (connection.SharingType == SharingTypePrivate && NormalizeGuid(connection.Guid) == NormalizeGuid(target.Id));
+
+    // A configured ICS pair can survive a cable disconnect. Check the live links
+    // only for status display. A disconnected pair still needs normal cleanup.
+    internal static bool LinksUp(AdapterRow source, AdapterRow target, IEnumerable<string> upIds)
+    {
+        var ids = upIds.Select(NormalizeGuid).Where(id => id.Length != 0).ToHashSet();
+        return !SameAdapter(source, target) && ids.Contains(NormalizeGuid(source.Id)) &&
+            ids.Contains(NormalizeGuid(target.Id));
+    }
+
+    internal bool IsPairOnline(AdapterRow source, AdapterRow target) =>
+        LinksUp(source, target, NetworkInterface.GetAllNetworkInterfaces()
+            .Where(nic => nic.OperationalStatus == OperationalStatus.Up).Select(nic => nic.Id)) &&
+        IsPairEnabled(source, target);
 
     public bool IsPairEnabled(AdapterRow source, AdapterRow target)
     {

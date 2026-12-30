@@ -674,6 +674,11 @@ function editPolicy(profile,existing=null){
  };
  name.focus();
 }
+function renderRouteStatus(s){
+ $('status').classList.toggle('live',s.observed??s.active);
+ $('status').classList.toggle('starting',!!(s.starting||s.waiting));
+ $('status').textContent=s.waiting?tr('Waiting to retry…','في انتظار المحاولة…'):s.starting?tr('Starting…','جارٍ التشغيل…'):s.active&&s.observed===false?tr('Check connection','راجع الاتصال'):(s.observed??s.active)?tr('Routing active','التوجيه نشط'):tr('Routing off','التوجيه متوقف');
+}
 function render(){
  const s=state;
  if(actor.role==='Client'){
@@ -693,14 +698,20 @@ function render(){
  if(s.language && desktop!==s.language){desktop=s.language;updateLanguage()}
  root.dataset.theme=s.theme||$('theme').value;
  overview(s);
- $('status').classList.toggle('live',s.observed??s.active);
- $('status').classList.toggle('starting',!!s.starting);
- $('status').textContent=s.starting?tr('Starting…','جارٍ التشغيل…'):(s.observed??s.active)?tr('Routing active','التوجيه نشط'):tr('Routing off','التوجيه متوقف');$('route').textContent=s.route;$('month').textContent=s.monthly;
+ renderRouteStatus(s);
+ $('route').textContent=s.waiting?tr('Waiting for the saved route','في انتظار المسار المحفوظ'):s.route;$('month').textContent=s.monthly;
  $('count').textContent=s.clients.filter(c=>c.online).length+' / '+s.clients.length;
  toggle($('sharing'),s.active);if(!s.active)$('sharing').className='soft';$('sharing').textContent+=tr(" sharing",' المشاركة');
+ $('sharing').disabled=!!s.starting;
+ if(s.waiting)$('sharing').textContent=tr('Cancel retry','إلغاء المحاولة');
  $('sharing').onclick=()=>{
+ if(s.waiting){
+  if(confirm(tr('Cancel automatic startup for this saved route?','إلغاء محاولة التشغيل التلقائي للمسار المحفوظ؟')))
+   send({action:'cancelRestore',routeToken:s.routeToken});
+  return
+ }
  const info=s.active?tr("Stopping sharing may disconnect you.",'إيقاف المشاركة قد يقطع اتصالك.'):s.route.includes('ICS ·')?tr("Start Ethernet sharing? Exiting or monitoring failure stops sharing. Windows may temporarily change addressing and provide DHCP. A custom gateway disables DHCP on the adapter, removes its default gateway and persists after stopping. You may lose access.",'تشغيل مشاركة Ethernet؟ ستتوقف المشاركة عند الخروج أو فشل المراقبة. قد يغيّر ويندوز العنوان مؤقتًا ويوزّع عناوين DHCP. تحديد بوابة ثابتة يعطّل DHCP على المحوّل ويحذف البوابة الافتراضية ويستمر العنوان بعد الإيقاف. قد ينقطع اتصالك.'):tr("Start hotspot?",'تشغيل نقطة الاتصال؟');
- if(confirm(info+'\n'+s.route))send({action:s.active?'stop':'start',route:s.route})
+ if(confirm(info+'\n'+s.route))send({action:s.active?'stop':'start',route:s.route,routeToken:s.routeToken})
  };
  toggle($('master'),s.master);$('master').onclick=()=>{
   if(confirm(tr('Change all website filters? This can affect active connections.','تغيير حالة جميع فلاتر المواقع؟ قد يؤثر ذلك في الاتصالات النشطة.')))send({action:'master',enabled:!s.master})
@@ -1026,7 +1037,7 @@ function overview(s){
  if(s.error)node(panel,'p',s.error,'blocked');
  if(s.conflicts?.length)node(panel,'p',tr('Duplicate IP addresses · ','عناوين IP متكررة · ')+s.conflicts.join(', '),'blocked');
  if(s.active&&s.observed===false&&!s.starting)node(panel,'p',tr('Sharing was requested but Windows has not confirmed it. Check the adapters.','تم طلب المشاركة ولم يؤكدها ويندوز. راجع المحوّلات.'),'blocked');
- if(actor.role==='Administrator')button(panel,s.active?tr('Stop sharing','إيقاف المشاركة'):tr('Start sharing','بدء المشاركة'),()=>$('sharing').click(),s.active?'red':'');
+ if(actor.role==='Administrator')button(panel,s.waiting?tr('Cancel retry','إلغاء المحاولة'):s.active?tr('Stop sharing','إيقاف المشاركة'):tr('Start sharing','بدء المشاركة'),()=>$('sharing').click(),s.active?'red':'').disabled=!!s.starting;
  const bars=$('bars'),hours=(s.hourly||[]).slice(-24);
  $('axis').replaceChildren();
  for(const i of [0,6,12,18,23])if(hours[i])node($('axis'),'small',hours[i].hourLabel.slice(-5));
@@ -1346,6 +1357,7 @@ setInterval(async()=>{
   const next=await post('api',{action:'state'});
   if(!signedIn||busy||current!==state)return;
   state=next;snapshotChanged=true;
+  if(actor.role!=='Client')renderRouteStatus(next);
   if(desktop!==next.language){desktop=next.language;updateLanguage();if(language.value==='auto')render()}
   if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
   else if(!$('clients').hidden)refreshDeviceCards(next);

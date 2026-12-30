@@ -1129,7 +1129,7 @@ public partial class MainWindow : Window
             RouteNotice("Ethernet sharing is active. Stop Ethernet sharing before starting the Wi-Fi hotspot; Windows ICS and Mobile Hotspot may conflict.", "Output already active", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (AdapterSelector.SelectedItem is AdapterRow selected) _selectedAdapter = selected;
+        _selectedAdapter = AdapterSelector.SelectedItem as AdapterRow;
         if (_selectedAdapter == null)
         {
             AdapterWarningText.Visibility = Visibility.Visible;

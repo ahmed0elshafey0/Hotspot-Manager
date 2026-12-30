@@ -21,6 +21,12 @@ internal static class IcsChecks
     {
         var source = new AdapterRow { Id = Guid.NewGuid().ToString("D"), Name = "WAN" };
         var target = new AdapterRow { Id = Guid.NewGuid().ToString("D"), Name = "LEGION" };
+        Check(Ics.LinksUp(source,target,[source.Id,Guid.Parse(target.Id).ToString("B")]));
+        Check(!Ics.LinksUp(source,target,[source.Id]));
+        Check(!Ics.LinksUp(source,target,[target.Id]));
+        Check(!Ics.LinksUp(source,target,[source.Id,Guid.NewGuid().ToString()]));
+        Check(!Ics.LinksUp(source,source,[source.Id]));
+        Console.WriteLine("Ethernet link loss and replacement checks passed");
         static Ics.ConnectionInfo Card(AdapterRow row, int? role) =>
             new(new object(), Guid.Parse(row.Id).ToString("B"), row.Name, "", role.HasValue, role);
         var wan = Card(source, 0);

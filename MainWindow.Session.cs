@@ -21,7 +21,37 @@ public partial class MainWindow
     private void RouteEdited()
     {
         if(_waitingForRoute && !_restoringRoute && !_refreshingAdapters && !_suppressTargetModeSync && !_loadingGateway)
+        {
             _routeRevision++;
+            SetRouteWaiting(false);
+        }
+    }
+
+    private bool WaitingForSavedRoute => _waitingForRoute && !_restoringRoute && !_startingRoute &&
+        !_ethernetSharingActive && _managedHotspot == null && _routeGate.CurrentCount != 0;
+
+    private void SetRouteWaiting(bool waiting)
+    {
+        _waitingForRoute = waiting;
+        RefreshRouteState(true);
+    }
+
+    private void CancelRouteRestore()
+    {
+        if (!WaitingForSavedRoute || _exiting) throw new InvalidOperationException();
+        var previous = _engineSettings.ResumeSharing;
+        _engineSettings.ResumeSharing = false;
+        try { WriteSettings(); }
+        catch { _engineSettings.ResumeSharing = previous; throw; }
+        _routeRevision++;
+        SetRouteWaiting(false);
+        RoutingStatusText.Message = T("Automatic start cancelled.", "تم إلغاء التشغيل التلقائي.");
+    }
+
+    private void CancelRestore_Click(object sender, RoutedEventArgs e)
+    {
+        try { CancelRouteRestore(); }
+        catch (Exception ex) { RoutingStatusText.Message = ex.Message; }
     }
 
     private void RouteNotice(string message,string caption,MessageBoxButton buttons,MessageBoxImage image)
@@ -40,7 +70,8 @@ public partial class MainWindow
     private void ShowRouteState(bool starting, bool active)
     {
         _routeObserved = active && !starting;
-        RoutingIndicatorText.Message = starting ? "Starting…" : active ? "Routing active" : "Routing off";
+        RoutingIndicatorText.Message = starting ? "Starting…" : active ? "Routing active" :
+            _ethernetSharingActive ? "Check connection" : "Routing off";
         var fill = starting ? "ResetBrush" : active ? "RouteLive" : "NegativeBrush";
         RoutingIndicator.SetResourceReference(BackgroundProperty, fill);
         RoutingIndicator.SetResourceReference(BorderBrushProperty, fill);
@@ -57,7 +88,15 @@ public partial class MainWindow
 
     private async void RefreshRouteState(bool force = false)
     {
-        if (_startingRoute || _exiting) return;
+        if (_exiting) return;
+        CancelRestoreButton.Visibility = WaitingForSavedRoute ? Visibility.Visible : Visibility.Collapsed;
+        if (_startingRoute) return;
+        if (WaitingForSavedRoute)
+        {
+            ShowRouteState(true, false);
+            RoutingIndicatorText.Message = "Waiting to retry…";
+            return;
+        }
         if (!_ethernetSharingActive)
         {
             try
@@ -77,7 +116,7 @@ public partial class MainWindow
             var source = FindAdapterById(_icsSourceAdapterId);
             var target = FindAdapterById(_icsTargetAdapterId);
             if (source != null && target != null)
-                active = await Task.Run(() => _icsSharingService.IsPairEnabled(source, target));
+                active = await Task.Run(() => _icsSharingService.IsPairOnline(source, target));
         }
         catch { /* Do not report an unverified sharing pair as active. */ }
         finally { _checkingIcs = false; }
@@ -91,6 +130,12 @@ public partial class MainWindow
         if (_exiting || !_routeGate.Wait(0)) return;
         try
         {
+            if (!_restoringRoute && _waitingForRoute)
+            {
+                _routeRevision++;
+                _waitingForRoute = false;
+            }
+            CancelRestoreButton.Visibility = Visibility.Collapsed;
             HotspotContentGrid.IsEnabled = false;
             await change();
         }
@@ -162,7 +207,11 @@ public partial class MainWindow
         _engineSettings.RecoverIcsGateway = RecoverGatewayToggle.IsChecked == true;
         _engineSettings.RestoreRouting = RestoreRoutingToggle.IsChecked == true;
         _engineSettings.CloseToTray = CloseToTrayToggle.IsChecked == true;
-        if (!_engineSettings.RestoreRouting) _engineSettings.ResumeSharing = false;
+        if (!_engineSettings.RestoreRouting)
+        {
+            _engineSettings.ResumeSharing = false;
+            if (_waitingForRoute) RouteEdited();
+        }
         if (_trafficMonitor?.IsRunning == true) SaveRunningRoute();
         else SaveEngineSettings();
     }
@@ -306,16 +355,21 @@ public partial class MainWindow
                 else await RunRouteChangeAsync(StartHotspotAsync);
                 return _trafficMonitor?.IsRunning==true;
             }
-            finally { _restoringRoute=false; revision=_routeRevision; }
+            finally
+            {
+                _restoringRoute=false;
+                revision=_routeRevision;
+                if (Pending()) RefreshRouteState(true);
+            }
         }
-        _waitingForRoute=true;
+        SetRouteWaiting(true);
         try
         {
             await RouteRecovery.Run(Pending,Ready,Attempt,
                 error=>RoutingStatusText.Message=T("Retrying saved route. ","إعادة محاولة تشغيل المسار المحفوظ. ")+error.Message,
                 Task.Delay);
         }
-        finally { _waitingForRoute=false; }
+        finally { if (_waitingForRoute) SetRouteWaiting(false); }
     }
 
     private bool RestoreRouteSelection(AdapterRow? source, AdapterRow? target)

@@ -37,6 +37,17 @@ internal static class BrowserChecks
                       policies:[{domain:'timed.test',clients:[],days:127,start:480,end:960,enabled:true},
                         {domain:'device.test',clients:['02:01:02:03:04:05'],days:0,enabled:true}],visits:[],usage:[]};
                     render();
+                    state.active=false;state.waiting=true;render();
+                    if(!$('status').classList.contains('starting')||$('sharing').textContent!==tr('Cancel retry','إلغاء المحاولة'))
+                      throw Error('Saved route wait state');
+                    state.waiting=false;state.starting=true;render();
+                    if(!$('sharing').disabled)throw Error('Duplicate start during transition');
+                    state.active=true;state.starting=false;render();
+                    if($('sharing').disabled||!$('status').classList.contains('live'))throw Error('Active route state');
+                    state.observed=false;render();
+                    if($('status').textContent!==tr('Check connection','راجع الاتصال')||$('sharing').disabled)
+                      throw Error('Unverified sharing must still allow stopping');
+                    state.observed=true;render();
                     editPolicy(false,state.groups[0]);
                     const form=$('policyForm'),picker=form.querySelectorAll('select')[1];
                     form.querySelector('table button').click();

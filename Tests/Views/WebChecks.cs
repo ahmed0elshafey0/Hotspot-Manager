@@ -192,7 +192,7 @@ internal static class WebChecks
             foreach (var endpoint in new[]{"users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
-            foreach (var action in new[]{"start","stop","master","global"})
+            foreach (var action in new[]{"start","stop","cancelRestore","master","global"})
                 if ((await client.PostAsJsonAsync("/api",new {action})).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted command "+action);
             foreach (var action in new[]{"access","saveGroup","saveProfile"})

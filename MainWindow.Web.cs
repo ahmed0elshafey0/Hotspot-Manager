@@ -265,6 +265,23 @@ public partial class MainWindow
         finally { _webBusy = false; }
     }
 
+    // Labels can stay identical when Windows replaces an adapter.
+    private (string? Source, string? Target, string Label, int Revision, bool Waiting, bool Active) _routeIdentity;
+    private Guid _routeToken;
+
+    private Guid CurrentRouteToken()
+    {
+        var identity = ((AdapterSelector.SelectedItem as AdapterRow)?.Id,
+            (TargetAdapterSelector.SelectedItem as AdapterRow)?.Id, WebRoute(), _routeRevision,
+            WaitingForSavedRoute, _ethernetSharingActive || _managedHotspot != null);
+        if (_routeIdentity != identity || _routeToken == Guid.Empty)
+        {
+            _routeIdentity = identity;
+            _routeToken = Guid.NewGuid();
+        }
+        return _routeToken;
+    }
+
     private string WebRoute() => $"{(AdapterSelector.SelectedItem as AdapterRow)?.Name} → " +
         (OutputModeCombo.SelectedIndex > 0 ? $"ICS · {(TargetAdapterSelector.SelectedItem as AdapterRow)?.Name} · {GatewayIpBox.Text.Trim()}" : $"Wi-Fi · {SsidBox.Text}");
 
@@ -412,14 +429,18 @@ public partial class MainWindow
                     throw new ArgumentException("Duplicate device rule");
                 StorePolicy(new(editing?.Id ?? Guid.NewGuid(), site,clients,c.Days,c.Start,c.End,0,0,editing?.Enabled ?? true));
                 break;
+            case "cancelRestore":
+                if (c.RouteToken != CurrentRouteToken()) throw new InvalidOperationException();
+                CancelRouteRestore();
+                break;
             case "start":
-                if (c.Route != WebRoute() || _ethernetSharingActive || _startingRoute || _managedHotspot != null ||
+                if (WaitingForSavedRoute || c.RouteToken != CurrentRouteToken() || c.Route != WebRoute() || _ethernetSharingActive || _startingRoute || _managedHotspot != null ||
                     _routeGate.CurrentCount == 0) throw new InvalidOperationException();
                 if (OutputModeCombo.SelectedIndex > 0) await RunRouteChangeAsync(() => StartWiredAsync(c.Route));
                 else await RunRouteChangeAsync(StartHotspotAsync);
                 break;
             case "stop":
-                if (_routeGate.CurrentCount == 0 || c.Route != WebRoute()) throw new InvalidOperationException();
+                if (_routeGate.CurrentCount == 0 || c.RouteToken != CurrentRouteToken() || c.Route != WebRoute()) throw new InvalidOperationException();
                 if (_ethernetSharingActive) await RunRouteChangeAsync(() => StopEthernetSharingInternalAsync("Stopped from web dashboard."));
                 else if (_managedHotspot != null) await RunRouteChangeAsync(StopHotspotAsync);
                 else throw new InvalidOperationException();
@@ -464,6 +485,7 @@ public partial class MainWindow
             lanMbps=_trafficMonitor?.LanMbps??0,lanTotal=FormatUsage(_trafficMonitor?.LanBytes??0),
             events = data.Events,
             hourly = data.Hourly,
+            waiting = WaitingForSavedRoute, routeToken = CurrentRouteToken(),
             observed = _routeObserved, conflicts=_conflicts, status = RoutingIndicatorText.Text, starting = _startingRoute, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
             policyRevision = DashboardPolicyEdit.Version(_quotaState.Policies),

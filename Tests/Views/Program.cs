@@ -386,6 +386,21 @@ internal static class ViewChecks
         CallRoute("ClearResume");
         if(!(bool)Setting("ResumeSharing")) throw new Exception("A transient startup failure erased resume intent");
         restoring.SetValue(window,false);
+        var routeToken = (Guid)CallRoute("CurrentRouteToken");
+        var originalId = wan.Id;
+        wan.Id = Guid.NewGuid().ToString();
+        if (routeToken == (Guid)CallRoute("CurrentRouteToken")) throw new Exception("Same-name adapter accepted stale confirmation");
+        wan.Id = originalId;
+        CallRoute("SetRouteWaiting", true);
+        var cancelRestore = (Button)window.FindName("CancelRestoreButton");
+        if (stateLabel.Text != "Waiting to retry…" || cancelRestore.Visibility != Visibility.Visible)
+            throw new Exception("Missing startup retry feedback");
+        CallRoute("CancelRouteRestore");
+        ReloadRoute();
+        if ((bool)Setting("ResumeSharing") || !(bool)Setting("RestoreRouting") ||
+            (string)Setting("GatewayAddress") != "192.168.1.160" || cancelRestore.Visibility != Visibility.Collapsed)
+            throw new Exception("Cancelling a pending start changed future restore preferences or gateway");
+        Console.WriteLine("Saved route wait, cancellation and adapter identity checks passed");
         Console.WriteLine("ICS gateway exit/reload checks passed");
         choices.Add(wan);
         outputMode.SelectedIndex = 0;
