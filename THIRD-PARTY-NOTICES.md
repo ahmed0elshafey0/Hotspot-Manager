@@ -13,7 +13,7 @@ Npcap is not bundled. Interactive Setup downloads the installer directly from th
 
 ## Microsoft.Data.Sqlite
 
-The project references Microsoft.Data.Sqlite 8.0.11 from NuGet. Its license and notices are available in the upstream package.
+The project references Microsoft.Data.Sqlite 8.0.34 from NuGet. Its license and notices are available in the upstream package.
 
 The app does not use or ship WinDivert.
 
