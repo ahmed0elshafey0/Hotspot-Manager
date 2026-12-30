@@ -30,7 +30,7 @@
     <Resource Include="Assets\mobile-hotspot.ico" />
     <None Update="Assets\mobile-hotspot.svg" />
     <None Update="Assets\mobile-hotspot-original.svg" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
     <Compile Remove="Engine/**/*.cs" />
     <ProjectReference Include="Engine/RoutePilot.Core.csproj" />
   </ItemGroup>
