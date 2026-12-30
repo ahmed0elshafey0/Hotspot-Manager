@@ -599,18 +599,18 @@ internal static class ViewChecks
                 probe.UpdateLayout();
                 var bar = FindVisual<ProgressBar>(probe);
                 var caption = FindVisual<TextBlock>(probe);
-                if (bar == null || caption?.Text != (percent.HasValue ? percent + "%" : "713 MB") ||
-                    bar.Visibility != (percent.HasValue ? Visibility.Visible : Visibility.Collapsed) ||
+                if (bar == null || caption?.Text != (percent.HasValue ? percent + "%" : "∞  713 MB") ||
+                    bar.Visibility != Visibility.Visible ||
                     bar.Value != (percent ?? 0)) throw new Exception("Quota meter value " + percent);
-                if (percent == null) continue;
                 var indicator = (FrameworkElement)bar.Template.FindName("PART_Indicator", bar);
                 if (bar.ActualHeight < 28 || caption.VerticalAlignment != VerticalAlignment.Center ||
                     Math.Abs(caption.TranslatePoint(new System.Windows.Point(caption.ActualWidth/2,caption.ActualHeight/2),bar).Y - bar.ActualHeight/2) > 1 ||
-                    indicator.Opacity != 1 || Math.Abs(indicator.ActualWidth - bar.ActualWidth * percent.Value / 100) > 1 ||
-                    ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFAE445A" : percent >= 50 ? "#FFC3782D" : "#FF176648"))
+                    indicator.Opacity != 1 || Math.Abs(indicator.ActualWidth - bar.ActualWidth * (percent ?? 0) / 100) > 1 ||
+                    percent.HasValue && ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFAE445A" : percent >= 50 ? "#FFC3782D" : "#FF176648"))
                     throw new Exception("Quota meter fill " + percent);
             }
         }
+        QuotaPreview.Render(window);
         Console.WriteLine("Quota bar labels, widths, thresholds and device typography passed");
         int rendered = 0;
         var themeNames = new[] { "mint", "blue", "dark", "redwood" };
@@ -787,6 +787,9 @@ internal static class ViewChecks
         if (first.DeviceType != "Ahmed" || !((DeviceRow)devices.Items[2]).IsUnknown)
             throw new InvalidOperationException("Expected alphabetical names followed by unknown clients");
         devices.SelectedItem = first;
+        string EditorTag(string name) => (string)((ComboBoxItem)((ComboBox)window.FindName(name)).SelectedItem).Tag;
+        if (EditorTag("ManagementDeviceQuotaUnitCombo")!="GB" || EditorTag("ManagementQuotaPeriodCombo")!="Monthly")
+            throw new Exception("New device must start in GB / Monthly");
         int changes = 0;
         rows.CollectionChanged += (_, _) => changes++;
         Scan(2);

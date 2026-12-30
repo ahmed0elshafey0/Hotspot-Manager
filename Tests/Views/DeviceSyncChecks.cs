@@ -36,6 +36,12 @@ internal static class DeviceSyncChecks
         var packet=Request(new("state",DevicesOnly:true));
         if (packet.TryGetProperty("visits",out _) || packet.TryGetProperty("usage",out _) ||
             packet.TryGetProperty("global",out _)) throw new Exception("Reports in fast device state");
+        var noLimit=packet.GetProperty("clients").EnumerateArray().Single(c=>c.GetProperty("mac").GetString()=="02:00:00:00:10:02");
+        if (noLimit.GetProperty("amount").GetDecimal()!=0 || noLimit.GetProperty("unit").GetString()!="GB" ||
+            noLimit.GetProperty("period").GetString()!="Monthly" || noLimit.GetProperty("quotaPercent").ValueKind!=JsonValueKind.Null)
+            throw new Exception("A new editor must suggest monthly GB without installing a quota");
+        if (Client(packet).GetProperty("unit").GetString()!="MB" || Client(packet).GetProperty("amount").GetDecimal()!=saved.Quota)
+            throw new Exception("Existing device quota defaults changed");
         var token=Client(packet).GetProperty("deviceToken").GetGuid();
         var limit=Client(Request(new("limits",saved.Mac,Down:"12",Up:"4",DeviceToken:token)));
         if(limit.GetProperty("down").GetDouble()!=12 || limit.GetProperty("up").GetDouble()!=4)

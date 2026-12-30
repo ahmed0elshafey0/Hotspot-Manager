@@ -105,6 +105,15 @@ internal static class BrowserChecks
                   field.value='7';field.dispatchEvent(new Event('input',{bubbles:true}));render();
                   if(document.querySelector('#devices input').value!=='7')throw Error('Lost device draft');
                   const device=state.clients[0];
+                  Object.assign(device,{quotaPercent:null,overviewPercent:null,monthly:'17.27 MB'});
+                  render();
+                  const unmeteredFields=$('devices').querySelectorAll('input,select');
+                  if(unmeteredFields[3].value!=='Monthly'||unmeteredFields[4].value!=='GB')throw Error('New quota defaults');
+                  for(const id of ['online','devices']){
+                    const neutral=$(id).querySelector('.quota.unmetered');
+                    if(!neutral?.textContent.includes('17.27 MB')||neutral.hasAttribute('aria-valuenow')||
+                       getComputedStyle(neutral).minHeight!=='30px')throw Error('Unmetered bar missing '+id);
+                  }
                   Object.assign(device,{quotaPercent:null,overviewPercent:66,reviewAccess:true,access:false});
                   render();
                   state.accessLoadFailed=true;render();
@@ -112,6 +121,7 @@ internal static class BrowserChecks
                   state.accessLoadFailed=false;render();
                   if($('accessWarning'))throw Error('Stale device approval warning');
                   const shared=$('online').querySelector('[role=progressbar]');
+                  if($('devices').querySelector('.quota')?.getAttribute('aria-valuenow')!=='66')throw Error('Device group bar');
                   if(shared?.getAttribute('aria-valuenow')!=='66'||!$('online').textContent.includes(tr('Group','مجموعة')))
                     throw Error('Overview group allowance');
                   $('reviewAccess').checked=true;$('reviewAccess').onchange();
