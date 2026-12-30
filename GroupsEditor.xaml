@@ -92,15 +92,15 @@
               SelectionChanged="AddMember" TextBoxBase.TextChanged="MemberQuery" Margin="0,0,0,6">
      <ComboBox.ItemTemplate><DataTemplate><TextBlock><Run Text="{Binding DeviceType}"/>  ·  <Run Text="{Binding IpAddress}"/>  ·  <Run Text="{Binding MacAddress}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
     </ComboBox>
-    <DataGrid Name="Members" Style="{DynamicResource ManagementTable}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
+    <DataGrid Name="Members" HorizontalScrollBarVisibility="Disabled" Style="{DynamicResource ManagementTable}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
               MinHeight="76" MaxHeight="204">
      <DataGrid.Columns>
-      <DataGridTextColumn Binding="{Binding DeviceType}" Width="2*" MinWidth="95"/>
-      <DataGridTextColumn Header="IP" Binding="{Binding IpAddress}" Width="*" MinWidth="105"/>
-      <DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="1.4*" MinWidth="138"/>
-      <DataGridTextColumn Binding="{Binding MonthlyUsageText}" Width="*" MinWidth="88"/>
-      <DataGridTemplateColumn MinWidth="106" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-       <Button Click="RemoveMember" Style="{DynamicResource ThemedButtonStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="12,4" Margin="6,2" Background="{DynamicResource NegativeBrush}" Foreground="White" Content="{Binding Tag,RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+      <DataGridTextColumn Binding="{Binding DeviceType}" Width="2*" MinWidth="34"/>
+      <DataGridTextColumn Header="IP" Binding="{Binding IpAddress}" Width="*" MinWidth="34"/>
+      <DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="1.4*" MinWidth="34"/>
+      <DataGridTextColumn Binding="{Binding MonthlyUsageText}" Width="*" MinWidth="34"/>
+      <DataGridTemplateColumn MinWidth="34" Width="1.15*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+       <Button Click="RemoveMember" Style="{DynamicResource ThemedButtonStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="4,4" Margin="2,2" Background="{DynamicResource NegativeBrush}" Foreground="White" Content="{Binding Tag,RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
       </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
      </DataGrid.Columns>
     </DataGrid>

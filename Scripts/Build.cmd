@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0.."
-echo === RoutePilot - Version 1.0.63 Release Build ===
+echo === RoutePilot - Version 1.0.64 Release Build ===
 where dotnet >nul 2>nul
 if errorlevel 1 (
   echo ERROR: .NET 8 SDK was not found. Install the .NET 8 SDK and reopen CMD.

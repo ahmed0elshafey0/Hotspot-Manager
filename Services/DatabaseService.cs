@@ -6,7 +6,9 @@ using HotspotManager.Models;
 namespace HotspotManager.Services;
 
 internal sealed record UsageDelta(string Mac, DateTime Hour, long Download, long Upload);
-internal sealed record PendingReports(Guid Id, DateTime RecordedUtc, UsageDelta[] Rows);
+internal sealed record SessionDelta(long Id, string Mac, long Download, long Upload);
+// Older checkpoints already charged their sessions and have no session deltas.
+internal sealed record PendingReports(Guid Id, DateTime RecordedUtc, UsageDelta[] Rows, SessionDelta[]? Sessions = null);
 
 /// <summary>Persistent registry for every hotspot client ever discovered by this app.</summary>
 public sealed partial class DatabaseService
@@ -455,16 +457,15 @@ public sealed partial class DatabaseService
         command.ExecuteNonQuery();
     }
 
-    public void AddSessionTraffic(string mac, long downloadBytes, long uploadBytes)
+    internal Dictionary<string, long> ActiveSessionIds()
     {
-        if (string.IsNullOrWhiteSpace(mac) || (downloadBytes <= 0 && uploadBytes <= 0)) return;
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE DeviceSessions SET DownloadBytes=DownloadBytes+$down, UploadBytes=UploadBytes+$up WHERE Id=(SELECT Id FROM DeviceSessions WHERE UPPER(DeviceMac)=UPPER($mac) AND EndedUtc IS NULL ORDER BY Id DESC LIMIT 1);";
-        command.Parameters.AddWithValue("$down", Math.Max(0, downloadBytes));
-        command.Parameters.AddWithValue("$up", Math.Max(0, uploadBytes));
-        command.Parameters.AddWithValue("$mac", mac);
-        command.ExecuteNonQuery();
+        command.CommandText = "SELECT DeviceMac, MAX(Id) FROM DeviceSessions WHERE EndedUtc IS NULL GROUP BY UPPER(DeviceMac)";
+        using var reader = command.ExecuteReader();
+        var result = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read()) result[reader.GetString(0)] = reader.GetInt64(1);
+        return result;
     }
 
     public void RecordUsageSample(string mac, long downloadBytes, long uploadBytes, DateTime timestampUtc)
@@ -477,9 +478,9 @@ public sealed partial class DatabaseService
 
     internal void CommitReports(PendingReports pending) =>
         RecordUsageBatch(pending.Rows.ToDictionary(r => (r.Mac, r.Hour), r => (r.Download, r.Upload)),
-            pending.RecordedUtc, pending.Id);
+            pending.RecordedUtc, pending.Id, pending.Sessions);
 
-    internal void RecordUsageBatch(Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> batch, DateTime now, Guid? receipt = null)
+    internal void RecordUsageBatch(Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> batch, DateTime now, Guid? receipt = null, SessionDelta[]? sessions = null)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
@@ -506,6 +507,20 @@ public sealed partial class DatabaseService
             command.Parameters.AddWithValue("$down", Math.Max(0, down));
             command.Parameters.AddWithValue("$up", Math.Max(0, up));
             command.Parameters.AddWithValue("$now", (now >= hour && now < hour.AddHours(1) ? now : hour).ToString("O"));
+            command.ExecuteNonQuery();
+        }
+        // A device may reconnect before the batch flushes. Never charge its new session.
+        command.CommandText = """
+            UPDATE DeviceSessions SET DownloadBytes=DownloadBytes+$down, UploadBytes=UploadBytes+$up
+            WHERE Id=$id AND UPPER(DeviceMac)=UPPER($mac)
+            """;
+        foreach (var session in sessions ?? [])
+        {
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("$id", session.Id);
+            command.Parameters.AddWithValue("$mac", session.Mac);
+            command.Parameters.AddWithValue("$down", Math.Max(0, session.Download));
+            command.Parameters.AddWithValue("$up", Math.Max(0, session.Upload));
             command.ExecuteNonQuery();
         }
         transaction.Commit();

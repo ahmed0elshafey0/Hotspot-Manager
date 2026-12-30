@@ -118,6 +118,28 @@ static TrafficSample Sample(string key, long down, long up) =>
     finally { root.Delete(true); }
 }
 
+{
+    var table = new byte[4 + 5 * 24];
+    BitConverter.GetBytes(5).CopyTo(table, 0);
+    void Row(int row, int index, string ip, int type)
+    {
+        var pos = 4 + row * 24;
+        BitConverter.GetBytes(index).CopyTo(table, pos);
+        table[pos+4] = 6;
+        table[pos+8] = 2;
+        IPAddress.Parse(ip).GetAddressBytes().CopyTo(table, pos+16);
+        table[pos+20] = (byte)type;
+    }
+    Row(0, 7, "192.168.137.44", 3);
+    Row(1, 8, "192.168.137.22", 3);
+    Row(2, 7, "192.168.137.1", 4);
+    Row(3, 7, "192.168.137.4", 2);
+    Row(4, 7, "192.168.1.19", 4);
+    var peers = AdapterNeighbors.Parse(table, 7, [(IPAddress.Parse("192.168.137.1"),24), (IPAddress.Parse("192.168.1.201"),24)]);
+    Check(peers.Select(pair=>pair.Ip).SequenceEqual(["192.168.137.44","192.168.1.19"]), "Adapter and subnet isolation");
+    Console.WriteLine("Adapter neighbor isolation passed");
+}
+
 // SharpPcap exposes the exception type but keeps its constructors internal.
 static SharpPcap.PcapException CaptureError(string message) =>
     (SharpPcap.PcapException)Activator.CreateInstance(typeof(SharpPcap.PcapException),

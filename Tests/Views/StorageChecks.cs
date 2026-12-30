@@ -14,8 +14,13 @@ internal static class StorageChecks
             var meter = new DatabaseService(usagePath);
             meter.Initialize();
             var hour = new DateTime(2028, 2, 29, 23, 0, 0, DateTimeKind.Utc);
+            meter.StartDeviceSession("PHONE", "192.168.1.2");
+            var previousId = meter.ActiveSessionIds()["PHONE"];
+            meter.EndDeviceSession("PHONE", "Reconnected");
+            meter.StartDeviceSession("PHONE", "192.168.1.3");
+            var currentId = meter.ActiveSessionIds()["PHONE"];
             var pending = new PendingReports(Guid.NewGuid(), hour.AddMinutes(58),
-                [new("PHONE", hour, 30, 20), new("PC", hour, 10, 5)]);
+                [new("PHONE", hour, 30, 20), new("PC", hour, 10, 5)], [new(previousId, "PHONE", 30, 20)]);
             meter.CommitReports(pending);
             var reopenedMeter = new DatabaseService(usagePath);
             reopenedMeter.Initialize();
@@ -23,7 +28,7 @@ internal static class StorageChecks
                 System.Text.Json.JsonSerializer.Serialize(pending))!);
             var first = reopenedMeter.GetDeviceTotalsSince(hour);
             if (first["PHONE"] != 50 || first["PC"] != 15) throw new Exception("Duplicate report replay");
-            var next = pending with { Id = Guid.NewGuid() };
+            var next = pending with { Id = Guid.NewGuid(), Sessions = [new(currentId, "PHONE", 30, 20)] };
             using (var probe = new SqliteConnection($"Data Source={usagePath};Pooling=False"))
             {
                 probe.Open();
@@ -39,6 +44,10 @@ internal static class StorageChecks
             reopenedMeter.CommitReports(next);
             reopenedMeter.CommitReports(next);
             if (reopenedMeter.GetDeviceTotalsSince(hour)["PHONE"] != 100) throw new Exception("New receipt ignored");
+            var sessions = reopenedMeter.GetSessionReports();
+            if (sessions.Count != 2 || sessions.Any(row => row.Total != "50 B"))
+                throw new Exception("Session replay or reconnect charged the wrong connection");
+            Console.WriteLine("Session reconnect and rollback passed");
             Console.WriteLine("SQLite usage receipt and restart replay passed");
 
             var book = Path.Combine(folder.FullName,"report.xlsx");

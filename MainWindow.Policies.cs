@@ -154,14 +154,14 @@ public partial class MainWindow
                         || g.Name.Contains(filter,StringComparison.OrdinalIgnoreCase) || g.Ip.Contains(filter,StringComparison.OrdinalIgnoreCase))
                     .OrderBy(g => DeviceRow.UnknownName(g.Name)).ThenBy(g => g.Name).ThenBy(g => g.Mac).ToList();
                 if (DeviceGroupList.ItemsSource is not List<GroupRow> previous || !previous.SequenceEqual(groups))
-                    DeviceGroupList.ItemsSource = groups;
+                    Controls.TableRows.Replace(DeviceGroupList, groups);
                 return;
             }
             var current = _allDevices.FirstOrDefault(d => d.MacAddress == _policyMac);
             DeviceRuleTitle.Text = $"{current?.DeviceType} · {_policyMac}";
         }
         var fullRules = _databaseReady ? _database.GetWebsiteBlockRules() : [];
-        PolicyList.ItemsSource = _engineSettings.SiteRules.Where(r => RuleTab(r) == tab && (tab != 2 || r.AppliesTo(_policyMac!))).Select(r =>
+        Controls.TableRows.Replace(PolicyList, _engineSettings.SiteRules.Where(r => RuleTab(r) == tab && (tab != 2 || r.AppliesTo(_policyMac!))).Select(r =>
         {
             var who = r.Clients.Length == 0 ? T("All devices","كل الأجهزة") :
                 string.Join(", ",r.Clients.Select(mac => _allDevices.FirstOrDefault(d => d.MacAddress == mac && !d.IsUnknown)?.DeviceType ?? mac));
@@ -179,7 +179,7 @@ public partial class MainWindow
             return new PolicyRow(r.Id,r.Domain,$"{who}{hours}",status,
                 membership, !inactive, inactive,
                 UiLanguage.Display(r.Enabled ? "Disable" : "Enable"), fullDisabled);
-        }).ToList();
+        }).ToList());
     }
 
     private SiteRule SelectedRule(object sender) =>

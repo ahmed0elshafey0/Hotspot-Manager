@@ -512,8 +512,9 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <controls:TableFont x:Key="TableFont"/>
         <Style x:Key="CenteredHeaderStyle" TargetType="DataGridColumnHeader">
-            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ColumnHeader_PreviewMouseLeftButtonDown"/>
+
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="TextBlock.TextAlignment" Value="Center"/>
@@ -524,6 +525,17 @@
             </Setter>
         </Style>
         <Style x:Key="CenteredCellTextStyle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="FontSize">
+                <Setter.Value>
+                    <MultiBinding Converter="{StaticResource TableFont}" FallbackValue="12" Mode="OneWay">
+                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource Self}"/>
+                        <Binding Path="Text" RelativeSource="{RelativeSource Self}"/>
+                        <Binding Path="FontSize" RelativeSource="{RelativeSource AncestorType=DataGrid}"/>
+                        <Binding RelativeSource="{RelativeSource Self}"/>
+                    </MultiBinding>
+                </Setter.Value>
+            </Setter>
             <Setter Property="FlowDirection" Value="{Binding Direction, Source={x:Static ui:UiLanguage.Current}}"/>
             <Setter Property="TextAlignment" Value="Center"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -648,8 +660,7 @@
             </DataTemplate.Triggers>
         </DataTemplate>
         <Style x:Key="RuleCell" TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Margin" Value="6,7"/>
+            <Setter Property="Margin" Value="2,7"/>
             <Setter Property="FontWeight" Value="Medium"/>
         </Style>
         <Style x:Key="DeviceAddressCell" TargetType="TextBlock" BasedOn="{StaticResource RuleCell}">
@@ -665,7 +676,6 @@
         <Style x:Key="FullMembership" TargetType="TextBlock" BasedOn="{StaticResource RuleCell}">
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FullDisabled}" Value="True"><Setter Property="Foreground" Value="{StaticResource RuleGreen}"/></DataTrigger>
             </Style.Triggers>
@@ -674,6 +684,7 @@
             <Setter Property="ToolTip" Value="{Binding Status, Converter={x:Static ui:UiLanguage.Current}}"/>
         </Style>
         <Style x:Key="ReportDataGridStyle" TargetType="DataGrid">
+            <Setter Property="FontSize" Value="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource TableFont}, ConverterParameter=14}"/>
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="IsReadOnly" Value="True"/>
             <Setter Property="CanUserAddRows" Value="False"/>
@@ -687,7 +698,7 @@
             <Setter Property="VerticalGridLinesBrush" Value="{StaticResource CellDivider}"/>
             <Setter Property="RowHeight" Value="36"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
             <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
             <Setter Property="RowBackground" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="AlternatingRowBackground" Value="{DynamicResource AlternateBrush}"/>
@@ -720,7 +731,7 @@
             </Setter>
         </Style>
         <Style x:Key="ManagementTable" TargetType="DataGrid" BasedOn="{StaticResource ReportDataGridStyle}">
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontSize" Value="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource TableFont}, ConverterParameter=15}"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="RowHeight" Value="NaN"/>
             <Setter Property="MinRowHeight" Value="50"/>
@@ -1194,7 +1205,7 @@
                 <DataGrid Style="{StaticResource ManagementTable}" x:Name="DevicesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False"
                                   Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource EdgeBrush}" GridLinesVisibility="All" HorizontalGridLinesBrush="{StaticResource CellDivider}" VerticalGridLinesBrush="{StaticResource CellDivider}" RowHeight="38"
                                   HeadersVisibility="Column" RowBackground="{DynamicResource PanelBrush}" AlternatingRowBackground="{DynamicResource AlternateBrush}"
-                                  SelectionUnit="FullRow" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                  SelectionUnit="FullRow" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                             <DataGrid.CellStyle>
                                 <Style TargetType="DataGridCell">
                                     <Setter Property="Background" Value="Transparent"/>
@@ -1358,15 +1369,15 @@
             <DataGrid x:Name="AllDevicesGrid" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Style="{StaticResource ManagementTable}"
                       SelectionChanged="AllDevicesGrid_SelectionChanged">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="{Binding [DeviceName], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceType}" MinWidth="34" Width="1.7*" ElementStyle="{StaticResource RuleCell}"/>
-                    <DataGridTextColumn Header="{Binding [IPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding IpAddress}" MinWidth="34" Width="1.35*" ElementStyle="{StaticResource DeviceAddressCell}"/>
+                    <DataGridTextColumn Header="{Binding [DeviceName], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding DeviceType}" MinWidth="34" Width="1.45*" ElementStyle="{StaticResource RuleCell}"/>
+                    <DataGridTextColumn Header="{Binding [IPAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding IpAddress}" MinWidth="34" Width="1.2*" ElementStyle="{StaticResource DeviceAddressCell}"/>
                     <DataGridTextColumn Header="{Binding [MACAddress], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding MacAddress}" MinWidth="34" Width="1.65*" ElementStyle="{StaticResource DeviceAddressCell}"/>
-                    <DataGridTemplateColumn Header="{Binding [Connection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.3*">
+                    <DataGridTemplateColumn SortMemberPath="IsOnline" Header="{Binding [Connection], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBlock TextAlignment="Center" TextWrapping="Wrap" Text="{Binding StatusText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" FontWeight="Bold">
+                                <TextBlock TextAlignment="Center" Text="{Binding StatusText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" FontWeight="Bold">
                                     <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource CenteredCellTextStyle}">
                                             <Setter Property="Foreground" Value="{DynamicResource OfflineInk}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsOnline}" Value="True">
@@ -1379,15 +1390,15 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn x:Name="SpeedColumn" Visibility="Collapsed" Header="{Binding [LiveSpeed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding SpeedText}" MinWidth="34" Width="1.35*" ElementStyle="{StaticResource RuleCell}"/>
+                    <DataGridTextColumn x:Name="SpeedColumn" Visibility="Collapsed" Header="{Binding [LiveSpeed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding SpeedText}" MinWidth="34" Width="1.2*" ElementStyle="{StaticResource RuleCell}"/>
                     <DataGridTextColumn x:Name="LimitColumn" Visibility="Collapsed" Header="{Binding [BandwidthLimit], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding BandwidthLimitText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*" ElementStyle="{StaticResource RuleCell}"/>
-                    <DataGridTextColumn x:Name="QuotaColumn" Visibility="Collapsed" Header="{Binding [Quota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding QuotaText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.3*" ElementStyle="{StaticResource RuleCell}"/>
+                    <DataGridTextColumn x:Name="QuotaColumn" Visibility="Collapsed" Header="{Binding [Quota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding QuotaText, Converter={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="34" Width="1.6*" ElementStyle="{StaticResource RuleCell}"/>
                     <DataGridTextColumn x:Name="SessionColumn" Visibility="Collapsed" Header="{Binding [Session], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding UsageText}" MinWidth="34" Width="0.95*" ElementStyle="{StaticResource RuleCell}"/>
                     <DataGridTextColumn x:Name="MonthlyColumn" Visibility="Collapsed" Header="{Binding [Monthly], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="MonthlyBytes" Binding="{Binding MonthlyUsageText}" MinWidth="34" Width="0.95*" ElementStyle="{StaticResource RuleCell}"/>
                     <DataGridTextColumn x:Name="TotalColumn" Visibility="Collapsed" Header="{Binding [Total], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Binding="{Binding TotalUsageText}" MinWidth="34" Width="1*" ElementStyle="{StaticResource RuleCell}"/>
                     <DataGridTemplateColumn x:Name="QuotaUsageColumn" Header="{Binding [RPQuotaUsed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" SortMemberPath="QuotaPercent"
                         Width="1.55*" MinWidth="88" CellTemplate="{StaticResource QuotaUsageCell}"/>
-                    <DataGridTemplateColumn x:Name="AccessColumn" Header="{Binding [InternetONOFF], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="70" Width="1.05*">
+                    <DataGridTemplateColumn x:Name="AccessColumn" SortMemberPath="InternetEnabled" Header="{Binding [InternetONOFF], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" MinWidth="70" Width="1.05*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <ToggleButton VerticalAlignment="Center" IsChecked="{Binding InternetEnabled, Mode=OneWay}" Click="ToggleDeviceInternet_Click"
@@ -2117,7 +2128,7 @@
             </Grid>
         </Grid>
                 <!-- Kept as a non-visible data source for the existing adapter selection logic. -->
-        <DataGrid GridLinesVisibility="All" HorizontalGridLinesBrush="{StaticResource CellDivider}" VerticalGridLinesBrush="{StaticResource CellDivider}" x:Name="AdaptersGrid" ColumnHeaderStyle="{StaticResource CenteredHeaderStyle}" AutoGeneratingColumn="CenterAdapterColumn" IsReadOnly="True" Visibility="Collapsed"/>
+        <DataGrid HorizontalScrollBarVisibility="Disabled" ColumnWidth="*" GridLinesVisibility="All" HorizontalGridLinesBrush="{StaticResource CellDivider}" VerticalGridLinesBrush="{StaticResource CellDivider}" x:Name="AdaptersGrid" ColumnHeaderStyle="{StaticResource CenteredHeaderStyle}" AutoGeneratingColumn="CenterAdapterColumn" IsReadOnly="True" Visibility="Collapsed"/>
         <TextBlock x:Name="AdapterCountText" Visibility="Collapsed"/>
         <TextBlock x:Name="SelectedAdapterText" Visibility="Collapsed"/>
             </Grid>

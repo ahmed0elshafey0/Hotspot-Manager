@@ -112,6 +112,7 @@ public partial class MainWindow : Window
         public string ToggleLabel => IsEnabled ? "Disable" : "Enable";
     }
 
+    private readonly Dictionary<long, SessionDelta> _sessionBuffer = new();
     private bool _meterSavePending;
 
     private sealed class QuotaState
@@ -250,6 +251,7 @@ public partial class MainWindow : Window
         LanguageSelector.SelectedIndex = _engineSettings.InterfaceLanguage == "ar" ? 1 : 0;
         ApplyLanguage();
         RestoreColumns();
+        foreach (var table in ManagedGrids()) Controls.TableRows.ResetOnLeave(table);
         LanguageSelector.SelectionChanged += (_, _) =>
         {
             _engineSettings.InterfaceLanguage = LanguageSelector.SelectedIndex == 1 ? "ar" : "en";
@@ -505,36 +507,6 @@ public partial class MainWindow : Window
     {
         if (e.Column is DataGridTextColumn column)
             column.ElementStyle = (Style)FindResource("CenteredCellTextStyle");
-    }
-
-    private void ColumnHeader_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        if (sender is not DataGridColumnHeader header || !header.IsEnabled) return;
-        var element = e.OriginalSource as DependencyObject;
-        while (element is Visual && element != header)
-        {
-            if (element is Thumb { Name: "PART_LeftHeaderGripper" or "PART_RightHeaderGripper" })
-            {
-                var parent = VisualTreeHelper.GetParent(header);
-                while (parent is Visual && parent is not DataGrid) parent = VisualTreeHelper.GetParent(parent);
-                if (parent is DataGrid grid && grid.CanUserResizeColumns)
-                    FreezeResponsiveColumnsForResize(grid);
-                return;
-            }
-            element = VisualTreeHelper.GetParent(element);
-        }
-    }
-
-    // Star columns fill the viewport until the user explicitly resizes a header.
-    // Preserve their current widths at that point so widening a column expands
-    // the table's extent instead of squeezing the other star columns.
-    private static void FreezeResponsiveColumnsForResize(DataGrid grid)
-    {
-        var current = grid.Columns.Where(column => column.Visibility == Visibility.Visible && column.Width.IsStar)
-            .Select(column => (Column: column, Width: Math.Max(column.MinWidth, column.ActualWidth))).ToArray();
-        foreach (var item in current)
-            if (double.IsFinite(item.Width) && item.Width > 0)
-                item.Column.Width = new DataGridLength(item.Width);
     }
 
     private void InitializeTrayIcon()
@@ -2677,41 +2649,16 @@ public partial class MainWindow : Window
             .FirstOrDefault(n => SameAdapterId(n.Id, adapterId));
         if (nic == null || nic.OperationalStatus != OperationalStatus.Up)
             return new List<DiscoveredClient>();
-        var unicast = nic.GetIPProperties().UnicastAddresses
-            .FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork);
-        if (unicast == null) return new List<DiscoveredClient>();
-        var localAddress = unicast.Address;
-        var prefix = Math.Clamp((int)unicast.PrefixLength, 1, 30);
-        uint mask = uint.MaxValue << (32 - prefix);
-        uint network = ToUInt32(localAddress) & mask;
-
-        var psi = new ProcessStartInfo
-        {
-            FileName = IOPath.Combine(Environment.SystemDirectory, "arp.exe"), Arguments = $"-a -N {localAddress}", UseShellExecute = false,
-            RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
-        };
-        var output = await SystemCommand.ReadAsync(psi, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
-        var regex = new Regex(@"^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F-]{17})\s+\S+\s*$",
-            RegexOptions.Multiline | RegexOptions.IgnoreCase);
-        var clients = new List<DiscoveredClient>();
-        foreach (Match match in regex.Matches(output))
-        {
-            if (!IPAddress.TryParse(match.Groups[1].Value, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork) continue;
-            if ((ToUInt32(ip) & mask) != network || ip.Equals(localAddress)) continue;
-            if (ToUInt32(ip) == network || ToUInt32(ip) == (network | ~mask)) continue;
-            var mac = match.Groups[2].Value.Replace('-', ':').ToUpperInvariant();
-            if (!IsValidUnicastMac(mac)) continue;
-            clients.Add(new DiscoveredClient(mac, new[] { ip.ToString() }, string.Empty));
-        }
+        var properties = nic.GetIPProperties();
+        var addresses = properties.UnicastAddresses.Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+            .Select(a => (a.Address, a.PrefixLength)).ToArray();
+        if (addresses.Length == 0 || properties.GetIPv4Properties() is not { } ipv4) return [];
+        var clients = await Task.Run(() => AdapterNeighbors.Read(ipv4.Index, addresses)
+            .Where(pair => IsValidUnicastMac(pair.Mac))
+            .Select(pair => new DiscoveredClient(pair.Mac, new[] { pair.Ip }, string.Empty)).ToList()).ConfigureAwait(false);
         return clients.GroupBy(c => c.MacAddress, StringComparer.OrdinalIgnoreCase)
             .Select(g => new DiscoveredClient(g.Key, g.SelectMany(c => c.IpAddresses).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), string.Empty))
             .ToList();
-    }
-
-    private static uint ToUInt32(IPAddress address)
-    {
-        var bytes = address.GetAddressBytes();
-        return ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
     }
 
     // Static Ethernet clients may never send DHCP. Resolve at most four addresses
@@ -3395,7 +3342,7 @@ public partial class MainWindow : Window
             _quotaState.PendingReports = _reportUsageBuffer.Count == 0 ? null :
                 new PendingReports(_quotaState.PendingReports?.Id ?? Guid.NewGuid(), DateTime.UtcNow,
                     _reportUsageBuffer.Select(pair => new UsageDelta(pair.Key.Mac, pair.Key.Hour,
-                        pair.Value.Download, pair.Value.Upload)).ToArray());
+                        pair.Value.Download, pair.Value.Upload)).ToArray(), _sessionBuffer.Values.ToArray());
         MeterCheckpoint.Write(path, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -3729,6 +3676,12 @@ public partial class MainWindow : Window
         foreach (var sample in samples)
             EnsureDeviceQuotaPeriodForMac(sample.DeviceKey, sampleNow);
         var groupChanged = _quotaState.Policies.Accrue(sampleNow,samples);
+        Dictionary<string, long>? sessions = null;
+        if (_databaseReady && samples.Any(s => s.BytesReceived > 0 || s.BytesSent > 0))
+        {
+            try { sessions = _database.ActiveSessionIds(); }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) { ManagementStatusText.Message = $"Session lookup failed: {ex.Message}"; }
+        }
         _trafficEngine.ProcessBatch(samples, _quotaState.DeviceQuotaPeriodUsedBytes, persist: false);
         foreach (var sample in samples)
         {
@@ -3736,8 +3689,13 @@ public partial class MainWindow : Window
             var upDelta = Math.Max(0, sample.BytesSent);
             if (_databaseReady && (downDelta > 0 || upDelta > 0))
             {
-                try { _database.AddSessionTraffic(sample.DeviceKey, downDelta, upDelta); }
-                catch (Microsoft.Data.Sqlite.SqliteException ex) { ManagementStatusText.Message = $"Session update failed: {ex.Message}"; }
+                if (sessions != null && sessions.TryGetValue(sample.DeviceKey, out var id))
+                {
+                    var priorSession = _sessionBuffer.GetValueOrDefault(id);
+                    _sessionBuffer[id] = new SessionDelta(id, sample.DeviceKey,
+                        SaturatingAdd(priorSession?.Download ?? 0, downDelta),
+                        SaturatingAdd(priorSession?.Upload ?? 0, upDelta));
+                }
                 var key = (sample.DeviceKey, now.AddTicks(-(now.Ticks % TimeSpan.TicksPerHour)));
                 var prior = _reportUsageBuffer.GetValueOrDefault(key);
                 _reportUsageBuffer[key] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta));
@@ -3818,6 +3776,7 @@ public partial class MainWindow : Window
         _database.CommitReports(_quotaState.PendingReports ?? throw new InvalidOperationException("Missing usage checkpoint."));
         _quotaState.PendingReports = null;
         _reportUsageBuffer.Clear();
+        _sessionBuffer.Clear();
         _lastReportUsageFlushUtc = now;
     }
 

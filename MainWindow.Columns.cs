@@ -7,7 +7,7 @@ namespace HotspotManager;
 
 public partial class MainWindow
 {
-    private sealed record ColumnPreference(int Order, double? Width);
+    private sealed record ColumnPreference(int Order, double? Width, double? Weight = null);
 
     private DataGrid[] ManagedGrids() =>
     [
@@ -24,7 +24,7 @@ public partial class MainWindow
         {
             var preferences = ManagedGrids().ToDictionary(g => g.Name, g => g.Columns.Select(c =>
                 new ColumnPreference(_mirroredColumns ? g.Columns.Count-1-c.DisplayIndex : c.DisplayIndex,
-                    c.Width.IsAbsolute ? c.Width.Value : null)).ToArray());
+                    null, c.Width.IsStar ? c.Width.Value : null)).ToArray());
             Directory.CreateDirectory(Path.GetDirectoryName(ColumnPath)!);
             File.WriteAllText(ColumnPath+".tmp", JsonSerializer.Serialize(preferences));
             File.Move(ColumnPath+".tmp",ColumnPath,true);
@@ -63,8 +63,10 @@ public partial class MainWindow
                 {
                     var (column, preference)=ordered[i];
                     column.DisplayIndex=i;
-                    if (preference.Width is double width && width is >= 16 and <= 8192)
-                        column.Width=new DataGridLength(Math.Clamp(width,column.MinWidth,column.MaxWidth));
+                    // Legacy pixel widths become relative weights alongside untouched star columns.
+                    var weight = preference.Weight ?? preference.Width / 100;
+                    if (weight is > 0 and <= 100)
+                        column.Width = new DataGridLength(weight.Value, DataGridLengthUnitType.Star);
                 }
             }
         }

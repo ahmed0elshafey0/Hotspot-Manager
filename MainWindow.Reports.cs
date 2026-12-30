@@ -287,12 +287,12 @@ public partial class MainWindow : Window
         _filteredUsageByDeviceReportRows = _allUsageByDeviceReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && SearchMatch(search, r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total)).ToList();
         _filteredHourlyUsageReportRows = _hourlyUsageReportRows.Where(r => (!from.HasValue || r.HourLocal.Date >= from.Value) && (!to.HasValue || r.HourLocal.Date <= to.Value)).ToList();
 
-        SessionsReportGrid.ItemsSource = _filteredSessionReportRows;
-        EventsReportGrid.ItemsSource = _filteredEventReportRows;
-        SiteVisitsReportGrid.ItemsSource = _filteredSiteVisitReportRows;
-        QuotaAlertsReportGrid.ItemsSource = _filteredQuotaAlertReportRows;
-        UsageByDeviceReportGrid.ItemsSource = _filteredUsageByDeviceReportRows;
-        TopDomainsReportGrid.ItemsSource = BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows);
+        Controls.TableRows.Replace(SessionsReportGrid, _filteredSessionReportRows);
+        Controls.TableRows.Replace(EventsReportGrid, _filteredEventReportRows);
+        Controls.TableRows.Replace(SiteVisitsReportGrid, _filteredSiteVisitReportRows);
+        Controls.TableRows.Replace(QuotaAlertsReportGrid, _filteredQuotaAlertReportRows);
+        Controls.TableRows.Replace(UsageByDeviceReportGrid, _filteredUsageByDeviceReportRows);
+        Controls.TableRows.Replace(TopDomainsReportGrid, BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows));
         DrawUsageChart();
     }
 

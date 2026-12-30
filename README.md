@@ -1,4 +1,13 @@
-# RoutePilot 1.0.63
+# RoutePilot 1.0.64
+
+- تتغير عروض الأعمدة وأحجام النصوص مع عرض جداول ويندوز، وتظل حالة الاتصال والحصة على سطر واحد. يحتفظ الجدول بترتيبك أثناء التحديث حتى تغادر الشاشة.
+- يقرأ اكتشاف الأجهزة جدول الجيران مباشرة من ويندوز حسب كارت الشبكة المحدد، بدون تشغيل arp.exe.
+- تُحفظ حركة الجلسة مع دفعة الاستهلاك وتُنسب إلى الاتصال الأصلي حتى بعد إعادة الاتصال.
+- Windows tables scale columns and text to fit. Connection and quota values stay on one line. Refreshes preserve the chosen sort until you leave the view.
+- Device discovery reads the Windows neighbor table by interface index without launching arp.exe.
+- Session traffic commits with usage reports and stays with the original connection across reconnects.
+
+## 1.0.63
 
 - يحفظ RoutePilot إجماليات الأجهزة والحصص معًا ويستكمل الحفظ عند التشغيل إذا توقف البرنامج أثناء نقل الملفات.
 - يستعيد دفعة تقارير الاستهلاك المحفوظة مرة واحدة حتى لو توقف البرنامج بعد تسجيلها في قاعدة البيانات.

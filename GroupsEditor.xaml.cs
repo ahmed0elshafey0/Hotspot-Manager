@@ -23,6 +23,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     {
         _read=read;_devices=devices;_write=write;
         InitializeComponent();
+        Controls.TableRows.ResetOnLeave(Members);
         FindGroups.SetOpen(true, false);
         FindMemberTool.SetOpen(true, false);
         DevicePickerBehavior.Attach(MemberSearch);
@@ -137,7 +138,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         MemberSearch.SelectedIndex=-1;
         MemberSearch.Text="";
         var devices=_devices().OrderBy(d=>d.IsUnknown).ThenBy(d=>d.DeviceType).ToArray();
-        Members.ItemsSource=devices.Where(d=>_selected.Contains(d.MacAddress)).ToArray();
+        Controls.TableRows.Replace(Members, devices.Where(d=>_selected.Contains(d.MacAddress)).ToArray());
         ApplyMemberFilter();
         MemberSearch.ItemsSource=devices.Where(d=>!_selected.Contains(d.MacAddress)).ToArray();
     }

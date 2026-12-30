@@ -231,7 +231,7 @@ public partial class MainWindow : Window
                     catch (Exception ex) { error = ex.Message; }
                 }
                 UpdateAppStatus();
-                WebsiteBlockRulesGrid.ItemsSource = rules.Select(r => new WebsiteBlockRuleDisplayRow
+                Controls.TableRows.Replace(WebsiteBlockRulesGrid, rules.Select(r => new WebsiteBlockRuleDisplayRow
                 {
                     Id = r.Id, Domain = r.Domain, IsEnabled = r.IsEnabled,
                     Blocking = enabled && r.IsEnabled,
@@ -239,7 +239,7 @@ public partial class MainWindow : Window
                     Status = !r.IsEnabled ? "Disabled" : !enabled ? "Paused" : pending ? "Resolving…" :
                         addresses[r.Domain].Count == 0 ? "Unresolved" : !active ? "Saved · monitor off" :
                         error != null ? "Check filter status" : partial.Contains(r.Domain) ? "Partial DNS / cached" : "IP rules loaded"
-                }).ToList();
+                }).ToList());
                 FilterWebsiteRows();
                 WebsiteBlockStatusText.Message = error ?? $"{rules.Count} rules · {targets.Length} addresses · " +
                     (!enabled ? "Website filters paused" : pending ? "Refreshing DNS…" : active ? "Monitoring active" : "Waiting for traffic monitor");

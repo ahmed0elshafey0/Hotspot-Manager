@@ -41,7 +41,7 @@ internal static class ViewChecks
             if (table.GridLinesVisibility != DataGridGridLinesVisibility.All ||
                 table.HorizontalGridLinesBrush.Opacity > 0.15 || table.VerticalGridLinesBrush.Opacity > 0.15)
                 throw new InvalidOperationException(name + " missing subtle cell dividers");
-            if (table.HorizontalScrollBarVisibility != ScrollBarVisibility.Auto || table.Columns.Any(column => !column.Width.IsStar))
+            if (table.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled || table.Columns.Any(column => !column.Width.IsStar))
                 throw new InvalidOperationException(name + " initial width/scroll behavior");
             var header = new System.Windows.Controls.Primitives.DataGridColumnHeader { Style = table.ColumnHeaderStyle };
             if (header.HorizontalContentAlignment != HorizontalAlignment.Center ||
@@ -81,7 +81,8 @@ internal static class ViewChecks
             var table = (DataGrid)window.FindName(name);
             if (!table.IsVisible || table.ActualWidth < 1) continue;
             var view = FindVisual<ScrollViewer>(table);
-            if (view != null && view.ScrollableWidth > 2)
+            var occupied = table.Columns.Where(c => c.Visibility == Visibility.Visible).Sum(c => c.ActualWidth);
+            if (view != null && view.ViewportWidth > 0 && (view.ScrollableWidth > 2 || Math.Abs(occupied - view.ViewportWidth) > 6))
                 throw new InvalidOperationException($"{name}: horizontal overflow at default widths ({view.ScrollableWidth}) viewport {view.ViewportWidth}, columns {string.Join(",", table.Columns.Select(c => $"{c.Width.Value}*={c.ActualWidth}"))}");
         }
     }
@@ -581,13 +582,31 @@ internal static class ViewChecks
         Console.WriteLine("Notification controls, filtering, and persistence passed");
         window.WindowState = WindowState.Normal;
         CheckTables(window);
+        var sortProbe = new DataGrid { AutoGenerateColumns = false };
+        var sortColumn = new DataGridTextColumn { SortMemberPath = "DeviceType" };
+        sortProbe.Columns.Add(sortColumn);
+        sortProbe.ItemsSource = new[] { new DeviceRow { DeviceType = "Start" } };
+        foreach (var direction in new[] { System.ComponentModel.ListSortDirection.Descending, System.ComponentModel.ListSortDirection.Ascending })
+        {
+            sortProbe.Items.SortDescriptions.Clear();
+            sortProbe.Items.SortDescriptions.Add(new("DeviceType", direction));
+            sortColumn.SortDirection = direction;
+            for (int refresh = 0; refresh < 3; refresh++)
+            {
+                TableRows.Replace(sortProbe, new[] { new DeviceRow { DeviceType = "B" }, new DeviceRow { DeviceType = "A" }, new DeviceRow { DeviceType = "C" } });
+                if (sortColumn.SortDirection != direction || ((DeviceRow)sortProbe.Items[0]).DeviceType !=
+                    (direction == System.ComponentModel.ListSortDirection.Ascending ? "A" : "C"))
+                    throw new Exception("Table refresh lost the sort order");
+            }
+        }
+        Console.WriteLine("Ascending and descending table refresh passed");
         if (((SolidColorBrush)app.Resources["ResetBrush"]).Color.ToString() != "#FFFA932C")
             throw new Exception("Incorrect reset color");
         var rulesTable = (DataGrid)window.FindName("WebsiteBlockRulesGrid");
         foreach (var id in new[] { "AllDevicesGrid", "HomeConnectedDevicesGrid" })
         {
             var grid = (DataGrid)window.FindName(id);
-            if (grid.FontSize != rulesTable.FontSize || grid.FontWeight != rulesTable.FontWeight)
+            if (grid.FontSize is < 10.5 or > 15 || grid.FontWeight != rulesTable.FontWeight)
                 throw new Exception("Device table typography " + id);
             var quotaColumn = grid.Columns.OfType<DataGridTemplateColumn>().Single(c => c.SortMemberPath == "QuotaPercent");
             var probe = new ContentPresenter { ContentTemplate = quotaColumn.CellTemplate };
@@ -977,15 +996,16 @@ internal static class ViewChecks
         window.UpdateLayout();
         CheckVisibleTableWidths(window);
         var initialWidths = devices.Columns.Select(column => column.Width).ToArray();
-        typeof(MainWindow).GetMethod("FreezeResponsiveColumnsForResize", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { devices });
-        if (devices.Columns.Any(column => column.Visibility == Visibility.Visible && !column.Width.IsAbsolute)) throw new InvalidOperationException("Resize must preserve neighbouring columns");
-        devices.Columns[0].Width = new DataGridLength(devices.ActualWidth + 200);
-        // DataGrid defers column remeasurement to a dispatcher operation.
-        window.Dispatcher.Invoke(() => window.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-        window.UpdateLayout();
-        var scroller = devices.Template.FindName("DG_ScrollViewer", devices) as ScrollViewer ?? FindVisual<ScrollViewer>(devices);
-        if (scroller == null || scroller.ScrollableWidth < 1)
-            throw new InvalidOperationException($"Resized column must allow horizontal scrolling: width={devices.ActualWidth} columns={devices.Columns.Sum(c => c.ActualWidth)} extent={scroller?.ExtentWidth} viewport={scroller?.ViewportWidth}");
+        devices.Columns[0].Width = new DataGridLength(2.5, DataGridLengthUnitType.Star);
+        CheckVisibleTableWidths(window);
+        var big = window.Width = 1500;
+        CheckVisibleTableWidths(window);
+        var largeFont = devices.FontSize;
+        window.Width = 1000;
+        CheckVisibleTableWidths(window);
+        if (devices.IsVisible && devices.FontSize >= largeFont)
+            throw new InvalidOperationException("Table font did not shrink");
+        window.Width = big;
         for (int i = 0; i < initialWidths.Length; i++) devices.Columns[i].Width = initialWidths[i];
         Console.WriteLine($"{rendered} WPF view checks passed");
         const string clientA = "02:00:00:00:10:01", clientB = "02:00:00:00:10:02";
