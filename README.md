@@ -1,4 +1,20 @@
-# RoutePilot 1.0.65
+# RoutePilot 1.0.66
+
+### العربية
+- يعرض جدول طلبات المواقع الأحدث أولًا عند فتحه أو تحديثه يدويًا، بصرف النظر عن حالة الحظر.
+- يمكن للمسؤول تصدير الأجهزة والإعدادات واستيرادها بعد المعاينة وتأكيد كلمة المرور. تبقى الصلاحيات الحالية وتبدأ الأجهزة الجديدة مغلقة ما لم تختر استعادة الصلاحيات من الملف.
+- أضفنا مراجعة حذف الأجهزة وتصفير العدادات واستعادة الحدود الشهرية وتنظيف السجل من الويب.
+- تعرض التقارير الاستهلاك بالساعة وتدعم تصدير النتائج المفلترة إلى Excel.
+- يمكن إدارة التشغيل مع ويندوز وتنزيل التحديثات من الويب. يظل تأكيد التثبيت على الكمبيوتر.
+
+### English
+- Site requests open and refresh newest first, independent of block status.
+- Administrators can export and review device or profile imports and confirm with a password. Access is preserved and new devices stay off unless restoring access explicitly.
+- Review device removal, counter resets, monthly limit recovery and history cleanup from the dashboard.
+- View hourly usage and export filtered results to Excel.
+- Manage Windows startup and update downloads from the dashboard. Confirm installation on the PC.
+
+## 1.0.65
 
 ### العربية
 - يتوزع الاستهلاك على اليوم الصحيح عند منتصف الليل، ويظل التصفير الشهري منفصلًا عن سجل التقارير ودورات المجموعات المختلفة.
