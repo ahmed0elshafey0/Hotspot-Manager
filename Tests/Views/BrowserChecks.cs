@@ -223,6 +223,24 @@ internal static class BrowserChecks
                   if(requests.join(',')!=='limits,state'||input.value!=='17'||retryCard.client.deviceToken!=='remote'||
                      retryCard.querySelector('[data-conflict]').hidden||!$('alert').textContent||busy)
                     throw Error('Conflict did not preserve the draft and refresh exactly once');
+                  const account={username:'fixture',role:'Viewer',enabled:true,revision:'first'};
+                  setupAccount(account);
+                  const originalConfirm=window.confirm;
+                  window.confirm=()=>true;
+                  $('accountPass').value='temporary';
+                  const edits=[];
+                  window.fetch=async(url,options)=>{
+                    if(url!=='/users')throw Error('Unexpected account request');
+                    const edit=JSON.parse(options.body);
+                    edits.push(edit);
+                    return edit?{status:409,ok:false}:{status:200,ok:true,json:async()=>[{...account,revision:'second',enabled:false}]};
+                  };
+                  await $('accountForm').onsubmit({preventDefault(){}});
+                  window.fetch=originalFetch;window.confirm=originalConfirm;
+                  if(edits.length!==2||edits[0].revision!=='first'||edits[1]!==null||$('accountPass').value||
+                     !$('alert').textContent)throw Error('Stale account retry');
+                  $('userList').querySelector('button').click();
+                  if($('accountForm').dataset.revision!=='second'||$('accountEnabled').checked)throw Error('New account revision');
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
                 })();

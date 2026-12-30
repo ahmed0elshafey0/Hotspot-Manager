@@ -211,8 +211,9 @@ public partial class MainWindow
                     if (_web != candidate || _exiting || _webBusy) throw new InvalidOperationException();
                     return DashboardAction(command);
                 }).Task.Unwrap(), () => "redwood", () => _engineSettings.InterfaceLanguage,
-                credential => Dispatcher.InvokeAsync(() =>
+                (credential, requireSession) => Dispatcher.InvokeAsync(() =>
                 {
+                    requireSession();
                     if (_exiting || _web != candidate || _webBusy) throw new InvalidOperationException();
                     var previous = _engineSettings.WebCredential;
                     _engineSettings.WebCredential = credential;
@@ -231,8 +232,9 @@ public partial class MainWindow
                     catch { SetSessionOptions(previousOptions); throw; }
                     ShowSessionOptions(next);
                 }).Task,
-                accounts:new DashboardAccounts(_engineSettings.WebAccounts,users=>Dispatcher.InvokeAsync(()=>
+                accounts:new DashboardAccounts(_engineSettings.WebAccounts,(users,validate)=>Dispatcher.InvokeAsync(()=>
                 {
+                    validate();
                     if (_exiting || _web!=candidate || _webBusy) throw new InvalidOperationException();
                     var old=_engineSettings.WebAccounts;
                     _engineSettings.WebAccounts=users;

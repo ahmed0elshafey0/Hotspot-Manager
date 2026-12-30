@@ -74,7 +74,18 @@ internal static class WebChecks
             policies.For(fixtureMac) is not { Name:"Group B",Used:4321,Allowance:1572864,ShareSpeed:true,AfterDown:0.4,AfterUp:0.2 })
             throw new Exception("Expected WAN usage to follow the member");
         Console.WriteLine("Web profiles, concurrent changes and group movement passed");
-        var accounts=new DashboardAccounts([],users=>Task.CompletedTask,m=>Task.FromResult(m==fixtureMac));
+        bool expireWhileQueued=false;
+        string storedAccounts="[]";
+        void BeforeSave(Action validate)
+        {
+            if(expireWhileQueued) Interlocked.Add(ref tick,600000);
+            validate();
+        }
+        var accounts=new DashboardAccounts([],(users,validate)=>{
+            BeforeSave(validate);
+            storedAccounts=JsonSerializer.Serialize(users);
+            return Task.CompletedTask;
+        },m=>Task.FromResult(m==fixtureMac));
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
             (command,requireSession) =>
             {
@@ -82,7 +93,7 @@ internal static class WebChecks
                 requireSession();
                 if(command.Action=="limits") DeviceEdits.Require(command.DeviceToken,current,false);
                 return Task.FromResult<object>(new { count = ++actions });
-            }, () => "redwood", () => "en", value => { saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
+            }, () => "redwood", () => "en", (value,validate) => { BeforeSave(validate); saved = value; return Task.CompletedTask; }, () => Interlocked.Read(ref tick),
             persistOptions:(options,validate)=>{ validate(); savedOptions=options; return Task.CompletedTask; },
             accounts:accounts,clientSummary:(mac,requireSession)=>{requireSession();return Task.FromResult<object>(new { own=mac });});
         await dash.StartAsync();
@@ -211,6 +222,8 @@ internal static class WebChecks
                 throw new Exception("Account hash leaked");
             if ((await client.PostAsJsonAsync("/users",edit with { Username=username.ToUpperInvariant() })).StatusCode!=HttpStatusCode.BadRequest)
                 throw new Exception("Duplicate username accepted");
+            var revision=(await create.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()
+                .Single(u=>u.GetProperty("username").GetString()==username).GetProperty("revision").GetGuid();
             var userToken=await SignIn(username,"test-pass");
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
             foreach (var endpoint in new[]{"users","password","revoke-others","sessions","session-options","save-session-options"})
@@ -235,7 +248,11 @@ internal static class WebChecks
                 (await client.PostAsJsonAsync("/api",new {action="reports"})).StatusCode!=HttpStatusCode.Forbidden))
                 throw new Exception("Client scope");
             client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
-            (await client.PostAsJsonAsync("/users",edit with { Existing=true, Enabled=false,Password=null })).EnsureSuccessStatusCode();
+            var disable=edit with { Existing=true, Enabled=false,Password=null,Revision=revision };
+            (await client.PostAsJsonAsync("/users",disable)).EnsureSuccessStatusCode();
+            var lastSave=storedAccounts;
+            if ((await client.PostAsJsonAsync("/users",disable with { Enabled=true })).StatusCode!=HttpStatusCode.Conflict ||
+                lastSave!=storedAccounts || accounts.Find(username).Enabled) throw new Exception("Stale account re-enabled");
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
             if ((await client.PostAsJsonAsync("/api",query)).StatusCode!=HttpStatusCode.Unauthorized)
                 throw new Exception("Disabled account retained a session");
@@ -264,11 +281,28 @@ internal static class WebChecks
             throw new Exception("Queued command ran after idle expiry");
         Console.WriteLine("Admin, operator, viewer, client authorization and dispatch expiry passed");
         Interlocked.Add(ref tick,61000);
+        expireWhileQueued=true;
+        var priorAccounts=storedAccounts;
+        client.DefaultRequestHeaders.Authorization=new("Bearer",await SignIn("admin","new-password"));
+        if ((await client.PostAsJsonAsync("/users",new AccountEdit("expired","Viewer",true,"test-pass"))).StatusCode!=HttpStatusCode.Unauthorized ||
+            storedAccounts!=priorAccounts) throw new Exception("Expired account write");
+        client.DefaultRequestHeaders.Authorization=new("Bearer",await SignIn("admin","new-password"));
+        var previousCredential=saved;
+        if ((await client.PostAsJsonAsync("/password",new { current="new-password",next="expired-password" })).StatusCode!=HttpStatusCode.Unauthorized ||
+            previousCredential!=saved) throw new Exception("Expired password write");
+        expireWhileQueued=false;
+        var reloaded = new DashboardAccounts(JsonSerializer.Deserialize<HotspotManager.Engine.DashboardAccount[]>(storedAccounts),
+            (_,validate)=>Task.CompletedTask,_=>Task.FromResult(true));
+        if(reloaded.Find("operator") is not {Enabled:false, Role:"Operator",LastLogin:not null})
+            throw new Exception("Account reload");
+        Console.WriteLine("Account conflict, saved permission reload and queued credential expiry passed");
+        Interlocked.Add(ref tick,61000);
         for (int i=0;i<8;i++)
             if ((await client.PostAsJsonAsync("/login",new {username="unknown",password="new-password"})).StatusCode!=HttpStatusCode.Unauthorized)
                 throw new Exception("Login rejection");
         if ((await client.PostAsJsonAsync("/login",login)).StatusCode!=HttpStatusCode.TooManyRequests)
             throw new Exception("Rate limit");
         Console.WriteLine("Local HTTPS, credential, origin and logout checks passed");
+        await RestartChecks.Run(loopback);
     }
 }

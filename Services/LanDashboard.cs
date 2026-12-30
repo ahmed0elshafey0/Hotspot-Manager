@@ -146,7 +146,7 @@ internal sealed class LanDashboard : IAsyncDisposable
     private sealed class SessionEndedException : Exception { }
     private sealed record Login(string Username,string Password,bool Browser=false,bool Remember=false);
 
-    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Action,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null,
+    public LanDashboard(UnicastIPAddressInformation lan, int port, string credential, Func<WebCommand,Action,Task<object>> execute, Func<string>? theme = null, Func<string>? language = null, Func<string,Action,Task>? persist = null, Func<long>? clock = null, SessionOptions? sessionOptions=null,
         DashboardAccounts? accounts=null, Func<string,Action,Task<object>>? clientSummary=null,Action<string,string>? audit=null,
         Func<SessionOptions,Action,Task>? persistOptions=null)
     {
@@ -318,17 +318,17 @@ internal sealed class LanDashboard : IAsyncDisposable
                     await _credentialGate.WaitAsync(context.RequestAborted);
                     try
                     {
-                        lock (_sessions) if (!_sessions.ContainsKey(auth) || current.Until<=(clock?.Invoke()??Environment.TickCount64))
-                        {res.StatusCode=401;return;}
+                        RequireLiveSession();
                         if(edit!=null)
                         {
-                            await accounts.Save(edit);
+                            await accounts.Save(edit, RequireLiveSession);
                             var username=edit.Username.Trim().ToLowerInvariant();
                             lock(_sessions)
-                                foreach(var key in _sessions.Where(p=>p.Value.User.Username==username).Select(p=>p.Key).ToArray())
+                                foreach(var key in _sessions.Where(p=>string.Equals(p.Value.User.Username,username,StringComparison.OrdinalIgnoreCase)).Select(p=>p.Key).ToArray())
                                     _sessions.Remove(key);
                             Log(current.User.Username,"account "+username+" "+edit.Role+(edit.Enabled?" enabled":" disabled"));
                         }
+                        RequireLiveSession();
                         await res.WriteAsJsonAsync(accounts.Summary());
                     }
                     finally { _credentialGate.Release(); }
@@ -401,7 +401,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                         {
                             var credential = CreateCredential(update.Next!);
                             RequireLiveSession();
-                            await persist!(credential);
+                            await persist!(credential, RequireLiveSession);
                             secret = Convert.FromBase64String(credential);
                             lock (_sessions) _sessions.Clear();
                             Log(current.User.Username, "password changed");

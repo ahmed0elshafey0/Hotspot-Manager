@@ -78,9 +78,9 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Retention and cleanup | About and settings | Complete | - | Missing | Missing | Not Tested | Preview and validate cleanup | P2 | Missing |
 | Enable dashboard and choose bind IP | Web settings | Complete | - | Technical Limitation | Missing | Not Tested | Local bootstrap required when listener is off | P0 | Technical Limitation |
 | Firewall and certificate export | Web settings | Complete | - | Missing | Missing | Not Tested | Prevent remote exposure and preserve local trust | P0 | Missing |
-| Password creation and rotation | Web settings | Complete | Settings | Partial | Partial | Partial | Confirm old default migration on real upgrade | P0 | Partial |
+| Password creation and rotation | Web settings | Complete | Settings | Partial | Partial | Partial | Queued expiry guard added. Confirm migration on a real upgrade | P0 | Partial |
 | Idle timeout and maximum session age | Web settings | Complete | Settings | Partial | Partial | Partial | Verify desktop save and browser policy reload across restart | P0 | Partial |
-| Remember me and session renewal | Web settings | Complete | Settings | Partial | Partial | Partial | Verify remembered cookie after tab reopen and policy changes | P0 | Partial |
+| Remember me and session renewal | Web settings | Complete | Settings | Partial | Partial | Partial | HTTPS tab and listener restart fixtures added. Verify real mobile browser behavior | P0 | Partial |
 | Manual update check | Updates | Complete | - | Missing | Missing | Not Tested | Expose release metadata to admin | P2 | Missing |
 | Startup check and auto-download | Updates | Complete | - | Missing | Missing | Not Tested | Persist preferences | P2 | Missing |
 | Download speed and progress | Updates | Complete | - | Missing | Missing | Not Tested | Share transfer state | P2 | Missing |

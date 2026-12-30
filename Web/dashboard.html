@@ -462,7 +462,7 @@ function loginView(on){
   location.reload();return;
  }
  (on?$('langSlot'):$('login')).append(language);
- $('accountForm').reset();$('ownDevice').replaceChildren();$('accountName').readOnly=false;$('userList').replaceChildren();$('clientOnly').replaceChildren();
+ $('accountForm').reset();delete $('accountForm').dataset.revision;$('ownDevice').replaceChildren();$('accountName').readOnly=false;$('userList').replaceChildren();$('clientOnly').replaceChildren();
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
 $('login').hidden=on;$('app').hidden=!on;if(!on){$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
  $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];signedIn=false;sessionSerial++;state=null;actor={};$('pass').value=''}}
@@ -1078,7 +1078,8 @@ function overview(s){
 function mb(n){return (n/1048576).toFixed(2)+' MiB'}
 function failure(e){$('alert').textContent=e instanceof TypeError?tr('Lost connection. Check the local HTTPS address.','انقطع الاتصال. تحقّق من عنوان HTTPS المحلي.'):e.message}
 function setupAccount(account){
- $('accountForm').reset();
+ $('accountForm').reset();delete $('accountForm').dataset.revision;
+ if(account)$('accountForm').dataset.revision=account.revision;
  $('accountName').value=account?.username||'';$('accountName').readOnly=!!account;
  $('accountPass').required=!account;
  $('role').value=account?.role||'Viewer';$('accountEnabled').checked=account?.enabled??true;
@@ -1115,10 +1116,16 @@ $('accountForm').onsubmit=async e=>{
  e.preventDefault();
  if(!confirm(tr('Save this account and end its sessions?','حفظ الحساب وإنهاء جلساته؟')))return;
  try{
-  const items=await post('users',{existing:$('accountName').readOnly,username:$('accountName').value,role:$('role').value,device:$('ownDevice').value,
+  const items=await post('users',{revision:$('accountForm').dataset.revision,existing:$('accountName').readOnly,username:$('accountName').value,role:$('role').value,device:$('ownDevice').value,
    enabled:$('accountEnabled').checked,password:$('accountPass').value,manageRules:$('mayEdit').checked});
   setupAccount(null);listAccounts(items);toast(tr('Account saved','تم حفظ الحساب'));
- }catch(e){failure(e)}
+ }catch(e){
+  if(e.conflict){
+   $('accountPass').value='';
+   try{listAccounts(await post('users',null))}catch(error){failure(error);return}
+   failure(Error(tr('Account changed. Select Edit again to review the saved permissions.','تم تعديل الحساب. اختر تعديل مرة أخرى لمراجعة الصلاحيات المحفوظة.')));
+  }else failure(e);
+ }
 };
 function showSessionOptions(options){
  $('sessionForm').reset();
