@@ -1,3 +1,7 @@
+# RoutePilot 1.0.62
+
+0f68077 groups devices using DeviceRow.IsUnknown, remembers visibility across both desktop tables and independently per web browser, and draws two-tone quota captions. 3eb612e prepares the version and notes. Grouping changes presentation only. Access, quotas, reporting and the device picker are unchanged.
+
 # RoutePilot 1.0.61
 
 Quota-only follow-up to v1.0.60. f940b23 keeps meters visible and shares editor defaults across desktop and web. 54d2142 adds regression checks and a synthetic Windows preview. 858b7e0 updates the version and release notes. No automatic quota, counter reset or permission changes.

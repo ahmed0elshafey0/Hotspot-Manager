@@ -26,10 +26,10 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Network topology | Routing | Complete | Routing map | Partial | Partial | Partial | Verify live changes across map and desktop | P2 | Partial |
 | Live network monitor | Routing | Complete | Routing | Partial | Partial | Not Tested | Match live samples and outage history | P2 | Partial |
 | WAN usage and charts | Overview | Complete | Overview | Partial | Partial | Not Tested | Compare WAN and LAN fixture results | P1 | Partial |
-| Connected device list | Overview | Complete | Overview | Partial | Partial | Partial | Check discovery and ordering on real links | P1 | Partial |
-| Quota percentage and group fallback | Overview and Devices | Complete | Overview and Devices | Partial | Partial | Partial | 1.0.61 shared and unmetered cases covered. Verify live usage on physical clients | P1 | Partial |
+| Connected device list | Overview | Complete | Overview | Partial | Partial | Partial | Unknown rows collapse on both surfaces. Verify real discovery and reordering | P1 | Partial |
+| Quota percentage and group fallback | Overview and Devices | Complete | Overview and Devices | Partial | Partial | Partial | 1.0.62 split text, shared and unmetered cases covered. Verify live usage on physical clients | P1 | Partial |
 | Per-device Internet switch | Overview | Complete | Devices | Partial | Partial | Partial | Verify live enforcement and concurrent edits after startup warnings | P1 | Partial |
-| Search and status filters | Devices | Complete | Devices | Partial | Partial | Partial | Match all desktop filter choices | P2 | Partial |
+| Search and status filters | Devices | Complete | Devices | Partial | Partial | Partial | Unknown visibility persists locally. Match remaining desktop filters | P2 | Partial |
 | Previous approvals for manual review | Devices | Complete | Devices | Partial | Partial | Partial | Check end-to-end event projection after missing approvals | P1 | Partial |
 | Rename device | Devices | Complete | Devices | Partial | Partial | Partial | Compare aliases after physical rediscovery and restart | P2 | Partial |
 | Remove selected and clear devices | Devices | Complete | - | Missing | Missing | Partial | Delete without restoring stale access | P1 | Missing |

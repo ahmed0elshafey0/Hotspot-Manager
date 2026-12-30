@@ -1,3 +1,7 @@
+# Device display checkpoint · v1.0.62
+
+Based on 623ee62. Implementation 0f68077, release metadata 3eb612e. The requested scope was unknown-device grouping and quota text contrast. Verify current main and release before any further work. No change to scheduled work or older audit priorities.
+
 # Quota-only checkpoint · v1.0.61
 
 Based on a6c4b52. Implementation f940b23, verification 54d2142, release metadata 858b7e0. Check main and the latest release before resuming. Only the quota display and defaults were in scope. The user will choose where to continue. The older backlog below remains unchanged.

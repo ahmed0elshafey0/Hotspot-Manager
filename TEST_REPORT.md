@@ -1,3 +1,7 @@
+# 1.0.62 device grouping and quota text
+
+Local .NET 8 Windows cross-build passed with zero warnings and errors. Local Chromium passed the dashboard harness over loopback at 390 and 1366 px. Direct local file navigation was unavailable. Windows regression coverage includes actual group header clicks, persistence after reload, sorting within groups, filtered web rows, renaming and contrasting quota labels. Inspected the synthetic Windows image of both production templates, including a shared quota at 42% crossing through the text. See [Windows run](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52689987770).
+
 # 1.0.61 quota follow-up
 
 [Windows checks at 54d2142](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52686640088) passed before the version change, including WPF, six browser widths, device sync and upgrade. Reviewed the synthetic quota-preview.png generated from both production WPF templates. Individual, shared and unlimited rows have visible tracks and centered captions. The 1.0.61 local cross-build of Tests/Views passed with zero errors and warnings. No live user data or local installer used.
