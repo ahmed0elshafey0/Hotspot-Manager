@@ -58,7 +58,8 @@ internal static class ViewChecks
             {
                 var root = (FrameworkElement)column.CellTemplate.LoadContent();
                 var centered = root is Grid meter && column.SortMemberPath == "QuotaPercent"
-                    ? meter.Children.OfType<TextBlock>().Single().TextAlignment == TextAlignment.Center &&
+                    ? meter.Children.OfType<Border>().Single().Child is TextBlock caption &&
+                      caption.TextAlignment == TextAlignment.Center && caption.VerticalAlignment == VerticalAlignment.Center &&
                       meter.Children.OfType<ProgressBar>().Count() == 1
                     : root is TextBlock label ? label.TextAlignment == TextAlignment.Center :
                     root.HorizontalAlignment == HorizontalAlignment.Center;
