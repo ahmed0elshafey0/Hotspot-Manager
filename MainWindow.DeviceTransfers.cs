@@ -33,6 +33,7 @@ public partial class MainWindow
         {
             var safe=ExportProfile();
             safe.Options.Ssid="";
+            safe.Options.GatewayAddress=null;
             safe.Options.TargetAdapterId=safe.Options.InternetAdapterId=null;
             return safe with { Groups=JsonSerializer.Deserialize<Engine.GroupPolicies>(JsonSerializer.Serialize(safe.Groups)) };
         }
@@ -63,7 +64,7 @@ public partial class MainWindow
         var policies = DashboardPolicyEdit.Version(_quotaState.Policies);
         if (profile!=null)
         {
-            if (!string.IsNullOrWhiteSpace(PolicyDomain.Text) || !string.IsNullOrWhiteSpace(WebsiteDomainBox.Text) ||
+            if (_savedSessionLimit != SessionInput || !string.IsNullOrWhiteSpace(PolicyDomain.Text) || !string.IsNullOrWhiteSpace(WebsiteDomainBox.Text) ||
                 !StartOnLogonToggle.IsEnabled) throw new DashboardConflictException();
             var live=JsonSerializer.SerializeToUtf8Bytes(new { _engineSettings, _quotaState.TotalQuotaGb,
                 rules=_database.GetWebsiteBlockRules().OrderBy(r=>r.Domain).Select(r=>new {r.Domain,r.IsEnabled}) });

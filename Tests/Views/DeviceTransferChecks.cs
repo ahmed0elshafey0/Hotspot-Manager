@@ -52,7 +52,7 @@ internal static class DeviceTransferChecks
         var session=Guid.NewGuid();
         var exported=(MainWindow.Profile)window.TransferDevices(new("exportProfile",session),()=>{});
         var profile=MainWindow.ReadProfile(JsonSerializer.Serialize(exported));
-        if(profile.Options.WebAccounts.Length!=0 || profile.Options.WebAddress!=null ||
+        if(profile.Options.GatewayAddress!=null || profile.Options.WebAccounts.Length!=0 || profile.Options.WebAddress!=null ||
             profile.Options.ProtectedPassword!=null || profile.Options.WebCredential!=null ||
             profile.Options.InternetAdapterId!=null || profile.Options.TargetAdapterId!=null ||
             profile.Options.Ssid!="" || !profile.Backup.Devices.Contains(saved))
@@ -67,6 +67,33 @@ internal static class DeviceTransferChecks
             catch(DashboardConflictException){return;}
             throw new Exception("Accepted stale preview");
         }
+        var cap=(System.Windows.Controls.TextBox)window.FindName("TotalQuotaBox");
+        var originalCap=cap.Text;
+        var settingsField=typeof(MainWindow).GetField("_engineSettings",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+        HotspotManager.Engine.EngineSettings Current()=>(HotspotManager.Engine.EngineSettings)settingsField.GetValue(window);
+        var local=(Current().Ssid, Current().ProtectedPassword, Current().WebCredential, Current().GatewayAddress);
+        Guid PreviewProfile()
+        {
+            var incoming=MainWindow.ReadProfile(JsonSerializer.Serialize(exported));
+            incoming.Options.Ssid="untrusted-network";
+            incoming.Options.ProtectedPassword="invalid";
+            incoming.Options.WebCredential="invalid";
+            return JsonSerializer.SerializeToElement(window.TransferDevices(
+                new("preview",session,incoming.Backup,Profile:incoming),()=>{})).GetProperty("ticket").GetGuid();
+        }
+        var pending=new DeviceTransfer("apply",session,Ticket:PreviewProfile());
+        cap.Text="3.67";
+        Reject(pending);
+        if(cap.Text!="3.67")throw new Exception("Profile replaced an unsaved limit");
+        cap.Text=originalCap;
+        var approved=pending with {Ticket=PreviewProfile()};
+        Reject(approved with {Session=Guid.NewGuid()});
+        window.TransferDevices(approved,()=>{});
+        Reject(approved);
+        if(local!=(Current().Ssid,Current().ProtectedPassword,Current().WebCredential,Current().GatewayAddress) ||
+           !window.CreateDeviceBackup().Devices.Contains(saved))
+            throw new Exception("Profile changed local credentials or access");
+        Console.WriteLine("Profile round trip, foreign session, draft conflict and replay passed");
         var file=FileData with { Devices=[saved with {Allowed=false},FileData.Devices.Single() with {Period="Session",Received=10,Monthly=0}] };
         var first=Preview(file);
         var command=new DeviceTransfer("apply",session,Ticket:first);

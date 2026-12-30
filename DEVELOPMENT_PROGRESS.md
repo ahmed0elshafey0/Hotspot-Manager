@@ -2,7 +2,7 @@
 
 Verified v1.0.66 at 7c2a047. Main build 52836138723 and publication 52836138686 succeeded. Public Setup_1.0.66.exe had 64,095,108 bytes. Its SHA-256 289ee15330596ab26d739e03a3a50e63e4db2526d5c3843e84ec53fde5732eec matched the asset digest and manifest. Site requests opened newest first in the same-second WPF regression.
 
-On audit/hotspot-67 the release candidate is 5218340. The implementation commits are listed in AUDIT_REPORT.md. The first Windows fixture had a local variable conflict fixed in b4a8cb0. The corrected Windows build and ranking checks passed. Verify both workflows against the final SHA before declaring the next release published.
+On audit/hotspot-67 the release candidate is 5218340. An additional review found a profile could overwrite an unsaved hotspot limit. Reject the conflicting preview or apply and omit the local gateway from web exports. The implementation commits are listed in AUDIT_REPORT.md. The first Windows fixture had a local variable conflict fixed in b4a8cb0. The corrected Windows build and ranking checks passed. Verify both workflows against the final SHA before declaring the next release published.
 
 17 of 22 tasks closed (77.3%). Five remain open. Web coverage is 73 partial, two missing and two local constraints. See WEB_FEATURE_PARITY.md for the stricter evidence measure. No network settings changed in tests.
 
