@@ -23,3 +23,9 @@ The dashboard now shows previous approvals for manual review and distinguishes g
 ## Access recovery after 1.0.57
 
 A malformed or locked access file could leave permissions from the older traffic snapshot active. Both interfaces now see denied access in that case. An independent-access marker distinguishes saved modern snapshots from legacy migration. A valid empty list is authoritative. Before the first marked save, an unmarked old snapshot whose independent list has already disappeared remains indistinguishable from a legacy install. Keep backups and review old permissions manually.
+
+## Interrupted import recovery
+
+Device imports now capture the previous quota, traffic and access files under the app data folder. Full profile imports include engine settings. The pending folder is published after flushed copies and a matching pending receipt. SQLite records completion in the same transaction as the device rows and website rules. Startup checks this before creating the window or offering either interface. Uncommitted changes are rolled back. Missing original files return to absent. A committed import retains its permissions even if cleanup was interrupted. A mismatched receipt prevents startup and leaves evidence for recovery. Back up the application data directory before investigating any mismatch.
+
+The journal protects against process interruption. It does not guarantee durability against physical disk failure. Incomplete staging or retired folders can survive a crash and may contain policy data. Review conservative cleanup with the retention task. The web does not yet accept import files.

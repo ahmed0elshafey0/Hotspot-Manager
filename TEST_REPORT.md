@@ -1,3 +1,14 @@
+# 1.0.58 validation
+
+Both checks on v1.0.57 main succeeded. The published installer digest matched SHA256SUMS.txt.
+
+- Portable TrafficChecks passed. Added damaged, missing, stale temporary and backup files, and explicit empty decisions. Existing Windows API platform warnings apply on Linux.
+- Final .NET 8 Release cross-build of Tests/Views passed with no errors or warnings.
+- [Initial Windows run](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52665400389) passed on 585aa47.
+- [Final Windows run](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52665557163) passed on ef54460 including traffic checks, SQLite, WPF, HTTPS, browser checks at 320, 360, 390, 768, 1366 and 1920 pixels, standalone publish and upgrade validation.
+- Temporary storage tests reopen after simulated failure at five points from before writing through the final approval update. They check original file bytes, missing quota files, repeated recovery, unrelated journal rejection, committed revocation and isolation of device-only imports from local settings. Browser checks verify the access warning appears and clears.
+- Remaining tests include physical power loss, locked storage on Windows, two real clients, adapter changes and DHCP. Full remote import is still missing. Confirm both main workflows and published checksum after integration.
+
 # 1.0.57 validation
 
 The baseline release v1.0.56 was published and its installer digest matched the release checksum. The following checks target the access and session changes.

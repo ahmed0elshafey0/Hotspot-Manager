@@ -1,3 +1,16 @@
+# RoutePilot 1.0.58
+
+Baseline 88af9cf. See [session](SESSION_STATE.md), [backlog](TASK_BACKLOG.md), [test evidence](TEST_REPORT.md), [audit](AUDIT_REPORT.md) and [desktop and web matrix](WEB_FEATURE_PARITY.md).
+
+| Commit | Changed areas |
+|---|---|
+| 1bcb4c4 | Engine/TrafficEngine.cs and Tests/Program.cs distinguish missing independent access, invalid lists, empty lists and legacy upgrades. |
+| 09fa79a | App.xaml.cs, MainWindow.DeviceBackup, DatabaseService and DeviceImportJournal protect interrupted imports. MainWindow, MainWindow.Web and Web/dashboard.html share approval failure status. StorageChecks and BrowserChecks exercise both. |
+| 585aa47 | Version metadata, scripts, installer definition, README and bilingual release notes. |
+| ef54460 | MainWindow.Maintenance, device restore, journal and storage checks cover profile settings and device-only isolation. |
+
+7 of 21 backlog items complete (33.3%). 77 operations, 47 partial, 28 missing and two local limitations. 20 rows have partial test evidence and 57 have no test evidence. No confirmed broken row. No row meets every end-to-end verification criterion yet. Import controls remain desktop only.
+
 # RoutePilot 1.0.57
 
 Starting point bb05f75. See [checkpoint](SESSION_STATE.md), [test evidence](TEST_REPORT.md), [audit](AUDIT_REPORT.md), [web matrix](WEB_FEATURE_PARITY.md) and [backlog](TASK_BACKLOG.md).

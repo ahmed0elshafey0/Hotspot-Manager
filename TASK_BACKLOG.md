@@ -5,7 +5,7 @@ Count only completed items with evidence. Split tasks as evidence emerges. Each 
 - [x] P0 Remove shared default credential, enforce consistent new password rules, preserve existing custom login.
 - [x] P0 Revalidate queued dashboard commands against live session and host state.
 - [x] P0 Test removal with failed access writes and failed SQLite transactions.
-- [ ] P0 Check stale copies and recovery after interrupted imports.
+- [x] P0 Check stale copies and recovery after interrupted imports.
 - [ ] P0 Verify route startup, adapter changes, DHCP, gateway and firewall cleanup without modifying a live user's network.
 - [x] P1 Match device permission review and shared quota indicators on both surfaces.
 - [x] P1 Refresh the browser access switch when device data changes.
@@ -17,7 +17,7 @@ Count only completed items with evidence. Split tasks as evidence emerges. Each 
 - [ ] P1 Verify tab reopen, persistence across restart and concurrent account changes on both surfaces.
 - [ ] P2 Fill device management, profile, group and desktop settings gaps.
 - [ ] P2 Match report scopes, export formats, icons, status and history controls.
-- [ ] P2 Audit retention, query cost, backups, migrations and data minimization.
+- [ ] P2 Audit retention, query cost, backups, orphaned import folders, migrations and data minimization.
 - [ ] P2 Verify updater resume, integrity, setup, upgrade and uninstall.
 - [ ] P2 Audit source files, resource disposal, dependencies and long-run performance.
 - [ ] P3 Verify responsive layout, keyboard, empty and error states, RTL and themes.

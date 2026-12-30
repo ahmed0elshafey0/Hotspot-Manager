@@ -4,6 +4,8 @@ This is a first-pass inventory of user operations, grouped by purpose. Add newly
 
 Evidence sources are MainWindow.xaml and partial classes, GroupsEditor, Web/dashboard.html, Services/LanDashboard.cs, MainWindow.Web.cs and Tests/Views. API names are /api actions or session routes. The browser also manages accounts and revocation. Those web-only operations are outside the desktop denominator.
 
+In 1.0.58 both surfaces use the same approval failure flag. Browser checks cover warning visibility and clearing. Storage tests cover local rollback only. The web still lacks both import controls.
+
 | Feature Name | Desktop Location | Desktop Status | Web Location | Web Status | API Status | Test Status | Missing Functionality | Priority | Implementation Status |
 |---|---|---|---|---|---|---|---|---|---|
 | Connection status | Routing | Complete | Overview | Partial | Partial | Partial | Validate recovery and stale status on adapters | P1 | Partial |
@@ -22,12 +24,12 @@ Evidence sources are MainWindow.xaml and partial classes, GroupsEditor, Web/dash
 | WAN usage and charts | Overview | Complete | Overview | Partial | Partial | Not Tested | Compare WAN and LAN fixture results | P1 | Partial |
 | Connected device list | Overview | Complete | Overview | Partial | Partial | Not Tested | Match search and ordering | P1 | Partial |
 | Quota percentage and group fallback | Overview | Complete | Overview | Partial | Partial | Partial | Compare shared and unmetered cases | P1 | Partial |
-| Per-device Internet switch | Overview | Complete | Devices | Partial | Partial | Not Tested | Verify enforcement and concurrent edits | P1 | Partial |
+| Per-device Internet switch | Overview | Complete | Devices | Partial | Partial | Partial | Verify live enforcement and concurrent edits after startup warnings | P1 | Partial |
 | Search and status filters | Devices | Complete | Devices | Partial | Partial | Partial | Match all desktop filter choices | P2 | Partial |
-| Previous approvals for manual review | Devices | Complete | Devices | Partial | Partial | Partial | Check end-to-end event projection | P1 | Partial |
+| Previous approvals for manual review | Devices | Complete | Devices | Partial | Partial | Partial | Check end-to-end event projection after missing approvals | P1 | Partial |
 | Rename device | Devices | Complete | Devices | Partial | Partial | Not Tested | Compare persisted aliases across reload | P2 | Partial |
 | Remove selected and clear devices | Devices | Complete | - | Missing | Missing | Partial | Delete without restoring stale access | P1 | Missing |
-| Device export and import | Devices | Complete | - | Missing | Missing | Not Tested | Validate protected upload and merge | P2 | Missing |
+| Device export and import | Devices | Complete | - | Missing | Missing | Partial | Desktop rollback tested. Web needs protected upload and merge | P2 | Missing |
 | Create and edit speed profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Concurrent edit and equivalent validation | P1 | Partial |
 | Remove unused profiles | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Guard assigned profiles | P2 | Missing |
 | Group members and shared limits | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Compare move and rollover accounting | P1 | Partial |
@@ -68,7 +70,7 @@ Evidence sources are MainWindow.xaml and partial classes, GroupsEditor, Web/dash
 | Site icon privacy preference | About and settings | Complete | - | Missing | Missing | Not Tested | Explicit consent and cache behavior | P2 | Missing |
 | Notifications | About and settings | Complete | - | Missing | Missing | Not Tested | Match event preferences | P2 | Missing |
 | Diagnostics and health | About and settings | Complete | Routing | Partial | Partial | Not Tested | Sanitized diagnostics and error history | P1 | Partial |
-| Backup and restore profile | About and settings | Complete | - | Missing | Missing | Not Tested | Encryption and validation before merge | P0 | Missing |
+| Backup and restore profile | About and settings | Complete | - | Missing | Missing | Partial | Local import recovery tested. Web needs protected transfer and validation | P0 | Missing |
 | Retention and cleanup | About and settings | Complete | - | Missing | Missing | Not Tested | Preview and validate cleanup | P2 | Missing |
 | Enable dashboard and choose bind IP | Web settings | Complete | - | Technical Limitation | Missing | Not Tested | Local bootstrap required when listener is off | P0 | Technical Limitation |
 | Firewall and certificate export | Web settings | Complete | - | Missing | Missing | Not Tested | Prevent remote exposure and preserve local trust | P0 | Missing |
