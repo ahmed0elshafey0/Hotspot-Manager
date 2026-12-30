@@ -593,8 +593,10 @@ internal static class ViewChecks
                     bar.Value != (percent ?? 0)) throw new Exception("Quota meter value " + percent);
                 if (percent == null) continue;
                 var indicator = (FrameworkElement)bar.Template.FindName("PART_Indicator", bar);
-                if (indicator.Opacity != 1 || Math.Abs(indicator.ActualWidth - bar.ActualWidth * percent.Value / 100) > 1 ||
-                    ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFFF354F" : percent >= 50 ? "#FFFF9800" : "#FF00C86B"))
+                if (bar.ActualHeight < 28 || caption.VerticalAlignment != VerticalAlignment.Center ||
+                    Math.Abs(caption.TranslatePoint(new System.Windows.Point(caption.ActualWidth/2,caption.ActualHeight/2),bar).Y - bar.ActualHeight/2) > 1 ||
+                    indicator.Opacity != 1 || Math.Abs(indicator.ActualWidth - bar.ActualWidth * percent.Value / 100) > 1 ||
+                    ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFAE445A" : percent >= 50 ? "#FFC3782D" : "#FF176648"))
                     throw new Exception("Quota meter fill " + percent);
             }
         }

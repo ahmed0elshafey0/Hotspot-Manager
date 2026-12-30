@@ -74,14 +74,16 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         Unloaded+=(_,_)=>_timer.Stop();
     }
 
+    private readonly DeviceRow _usageMeter = new();
     private void RefreshUsage()
     {
         var g=_read().Groups.Find(g=>g.Id==_id);
         if (g==null) { Summary.ToolTip=null;Summary.Text=L("New group","مجموعة جديدة");Usage.Visibility=Visibility.Collapsed;return; }
         var online=_devices().Count(d=>d.IsOnline && g.Members.Contains(d.MacAddress,StringComparer.OrdinalIgnoreCase));
         Usage.Visibility=g.Shared ? Visibility.Visible : Visibility.Collapsed;
-        Usage.Value=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0;
-        var allowance=g.Shared ? $" / {MainWindow.FormatUsage(g.AvailableBytes)}  ·  {100d*g.Used/g.AvailableBytes:0.#}%" : "";
+        _usageMeter.QuotaPercent=g.AvailableBytes>0 ? (int)Math.Min(100,100m*g.Used/g.AvailableBytes) : 0;
+        Usage.Content=_usageMeter;
+        var allowance=g.Shared ? $" / {MainWindow.FormatUsage(g.AvailableBytes)}" : "";
         Summary.ToolTip=$"{g.Used/(decimal)Mb:N1} MB"+(g.Shared?$" / {g.AvailableBytes/(decimal)Mb:N1} MB":"");
         var cycle=g.Shared ? $"{L("Renews","التجديد")} {g.Renewal(DateTime.Today):d}" : L("No shared limit","بدون حد مشترك");
         Summary.Text=$"{online}/{g.Members.Length} {L("online","متصل")}  ·  {MainWindow.FormatUsage(g.Used)}{allowance}  ·  {cycle}";

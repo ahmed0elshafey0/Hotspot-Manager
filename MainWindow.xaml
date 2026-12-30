@@ -556,9 +556,9 @@
         <SolidColorBrush x:Key="CellDivider" Color="{DynamicResource BodyBrushColor}" Opacity="0.11"/>
         <DataTemplate x:Key="QuotaUsageCell">
             <Grid Height="30" Margin="6,3" VerticalAlignment="Center" FlowDirection="LeftToRight">
-                <ProgressBar x:Name="Meter" Height="8" VerticalAlignment="Bottom" Minimum="0" Maximum="100" Value="{Binding QuotaPercent, Mode=OneWay, TargetNullValue=0}"
+                <ProgressBar x:Name="Meter" Height="30" VerticalAlignment="Center" Minimum="0" Maximum="100" Value="{Binding QuotaPercent, Mode=OneWay, TargetNullValue=0}"
                              AutomationProperties.Name="{Binding [RPQuotaUsed], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
-                             Background="{DynamicResource PageBrush}" Foreground="#00C86B">
+                             Background="{DynamicResource PageBrush}" Foreground="#176648">
                     <ProgressBar.Template>
                         <ControlTemplate TargetType="ProgressBar">
                             <Grid>
@@ -570,13 +570,16 @@
                         </ControlTemplate>
                     </ProgressBar.Template>
                 </ProgressBar>
-                <TextBlock x:Name="UsageCaption" Text="{Binding QuotaPercent, StringFormat={}{0}%, TargetNullValue=—}" FontSize="14"
-                           TextAlignment="Center" VerticalAlignment="Top" FontWeight="SemiBold"
+                <Border x:Name="CaptionPlate" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        CornerRadius="5" Padding="6,1" Background="{DynamicResource PanelBrush}">
+                <TextBlock x:Name="UsageCaption" Margin="0" Text="{Binding QuotaPercent, StringFormat={}{0}%, TargetNullValue=—}" FontSize="14"
+                           TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextBrush}"/>
+                </Border>
             </Grid>
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding QuotaBand}" Value="Medium"><Setter TargetName="Meter" Property="Foreground" Value="#FF9800"/></DataTrigger>
-                <DataTrigger Binding="{Binding QuotaBand}" Value="High"><Setter TargetName="Meter" Property="Foreground" Value="#FF354F"/></DataTrigger>
+                <DataTrigger Binding="{Binding QuotaBand}" Value="Medium"><Setter TargetName="Meter" Property="Foreground" Value="#C3782D"/></DataTrigger>
+                <DataTrigger Binding="{Binding QuotaBand}" Value="High"><Setter TargetName="Meter" Property="Foreground" Value="#AE445A"/></DataTrigger>
                 <DataTrigger Binding="{Binding UsesGroupQuota}" Value="True">
                     <Setter TargetName="UsageCaption" Property="Text">
                         <Setter.Value>
@@ -589,7 +592,7 @@
                     <Setter TargetName="UsageCaption" Property="FontSize" Value="12"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding QuotaPercent}" Value="{x:Null}">
-                    <Setter TargetName="UsageCaption" Property="VerticalAlignment" Value="Center"/>
+                    <Setter TargetName="CaptionPlate" Property="Background" Value="Transparent"/>
                     <Setter TargetName="Meter" Property="Visibility" Value="Collapsed"/>
                     <Setter TargetName="UsageCaption" Property="Text" Value="{Binding MonthlyUsageText}"/>
                     <Setter TargetName="UsageCaption" Property="ToolTip" Value="{Binding [RPMonthlyFallback], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>

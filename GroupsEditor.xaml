@@ -44,7 +44,7 @@
   <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
    <StackPanel Margin="4,0,12,8">
     <TextBlock Name="Summary" FontWeight="SemiBold" FontSize="17"/>
-    <ProgressBar Name="Usage" Height="7" Maximum="100" Foreground="{DynamicResource AccentBrush}"/>
+    <ContentPresenter Name="Usage" ContentTemplate="{DynamicResource QuotaUsageCell}"/>
     <UniformGrid Columns="2">
      <StackPanel Margin="0,0,10,0"><TextBlock Name="GroupLabel"/><TextBox Name="GroupName" MaxLength="60" MinHeight="34"/></StackPanel>
      <StackPanel>
