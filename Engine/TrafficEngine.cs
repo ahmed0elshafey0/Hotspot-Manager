@@ -217,13 +217,25 @@ public sealed class TrafficEngine
     {
         lock (_gate)
         {
-            _lifetimeTotalBytes = 0;
-            foreach (var device in _devices.Values)
+            var previous = _lifetimeTotalBytes;
+            var devices = _devices.Values.Select(d=>(Item:d,d.LifetimeReceivedBytes,d.LifetimeSentBytes)).ToArray();
+            try
             {
-                device.LifetimeReceivedBytes = 0;
-                device.LifetimeSentBytes = 0;
+                _lifetimeTotalBytes = 0;
+                foreach (var (device,_,_) in devices)
+                    device.LifetimeReceivedBytes = device.LifetimeSentBytes = 0;
+                SavePersistentState(strict:true);
             }
-            SavePersistentState();
+            catch
+            {
+                _lifetimeTotalBytes = previous;
+                foreach (var (device,down,up) in devices)
+                {
+                    device.LifetimeReceivedBytes=down;
+                    device.LifetimeSentBytes=up;
+                }
+                throw;
+            }
         }
     }
 

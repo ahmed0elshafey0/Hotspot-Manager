@@ -244,7 +244,7 @@ internal static class WebChecks
                 .Single(u=>u.GetProperty("username").GetString()==username).GetProperty("revision").GetGuid();
             var userToken=await SignIn(username,"test-pass");
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
-            foreach (var endpoint in new[]{"devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
+            foreach (var endpoint in new[]{"maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
             foreach (var action in new[]{"start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})

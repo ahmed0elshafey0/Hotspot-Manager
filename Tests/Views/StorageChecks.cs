@@ -102,6 +102,18 @@ internal static class StorageChecks
             var records = db.GetSiteVisitReports();
             if (records.Count != 2 || records.Single(x=>x.Domain=="a.example").Outcome != "Blocked")
                 throw new Exception("Batched visit priority");
+            var review = db.ReviewHistory(stamp.AddDays(-1),stamp.AddDays(1),mac,true);
+            db.RecordSiteVisit(mac,"new.example",stamp.AddSeconds(1));
+            void Apply(Action validate) => db.ReviewHistory(stamp.AddDays(-1),stamp.AddDays(1),mac,true,
+                delete:true,expected:review,validate:validate);
+            int validations=0;
+            try { Apply(()=>{if(++validations==2) throw new OperationCanceledException();}); throw new Exception("Expired history operation"); }
+            catch (OperationCanceledException) { }
+            if (db.GetSiteVisitReports().Count!=3) throw new Exception("Partial history deletion");
+            Apply(()=>{});
+            if (db.GetSiteVisitReports().Single().Domain!="new.example") throw new Exception("Deleted post-preview visit");
+            try { Apply(()=>{}); throw new Exception("Stale history deletion accepted"); }
+            catch(DashboardConflictException) { }
             db.ClearSiteVisits(mac);
             Console.WriteLine("Bounded dispatcher, shutdown flush and batched history passed");
             db.UpsertDiscoveredDevice(mac,"192.168.1.5");

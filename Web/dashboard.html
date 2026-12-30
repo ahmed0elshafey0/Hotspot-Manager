@@ -253,6 +253,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 </section>
 <section id="clients" class="stack" hidden>
 <details id="deviceTransfer" hidden></details>
+<details id="counterTools" hidden></details>
 <div class="row" id="policyActions" hidden></div>
 <form id="policyForm" class="stack" hidden></form>
 <div id="groupStats" class="stack" hidden></div>
@@ -261,6 +262,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <div id="detail" hidden class="stack"></div><div id="devices"></div>
 </section>
 <section id="reports" class="stack" hidden>
+<details id="historyTools" hidden></details>
 <form id="query" class="stack"><div class="row"><label>من<input type="date" id="from" required></label><label>إلى<input type="date" id="to" required></label>
 <select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="domains">النطاقات الأكثر طلبًا</option><option value="deniedDomains">أكثر النطاقات حظرًا</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
 <button>عرض</button><button type="button" class="soft" id="csv" disabled>CSV</button></div>
@@ -466,7 +468,7 @@ function loginView(on){
  (on?$('langSlot'):$('login')).append(language);
  $('accountForm').reset();delete $('accountForm').dataset.revision;$('ownDevice').replaceChildren();$('accountName').readOnly=false;$('userList').replaceChildren();$('clientOnly').replaceChildren();
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
-$('login').hidden=on;$('app').hidden=!on;if(!on){$('deviceTransfer').replaceChildren();$('deviceTransfer').open=false;$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
+$('login').hidden=on;$('app').hidden=!on;if(!on){for(const id of ['counterTools','historyTools']){$(id).replaceChildren();$(id).open=false}$('deviceTransfer').replaceChildren();$('deviceTransfer').open=false;$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
  $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];signedIn=false;sessionSerial++;state=null;actor={};$('pass').value=''}}
 async function post(path,data){
  const serial=sessionSerial;
@@ -835,6 +837,7 @@ function renderPreferences(s){
 }
 function render(){
  const s=state;
+ maintenancePanel('historyTools',s);
  if(actor.role==='Client'){
   $('clientOnly').replaceChildren(language);
   $('title').textContent=tr('My device','جهازي');
@@ -1568,6 +1571,86 @@ function createCard(c,viewer,canEdit){
  button(limits,tr("Save quota",'حفظ الحصة'),()=>submit('quota',{value:Number(q.value),period:cycle.value,unit:unit.value}));
  return card;
 }
+function maintenancePanel(id,s){
+ const panel=$(id),history=id==='historyTools';
+ panel.hidden=actor.role!=='Administrator';
+ if(panel.hidden){panel.replaceChildren();return}
+ if(panel.childElementCount&&panel.lang===root.lang){
+  const days=panel.querySelector('input[type=number]');
+  if(days&&days.value===days.defaultValue&&s.retentionDays!=null)days.defaultValue=String(s.retentionDays);
+  return;
+ }
+ panel.lang=root.lang;panel.replaceChildren();
+ node(panel,'summary',history?tr('History and retention','السجل ومدة الاحتفاظ'):tr('Counters and monthly limits','العدادات وحدود الشهر'));
+ const box=node(panel,'div','','stack');
+ const options=node(box,'div','','row'),review=node(box,'div','','stack');
+ const status=node(box,'div','');status.setAttribute('role','status');
+ const actions=history?[
+  ['visits',tr('Clear site requests','مسح طلبات المواقع'),tr('All dates for this device selection. Other reports will stay intact.','كل التواريخ للأجهزة المحددة. لن تتغير التقارير الأخرى.')],
+  ['range',tr('Delete date range','حذف فترة'),tr('All report types for the selected dates and devices. Search filters are ignored. A local snapshot is kept.','جميع التقارير للفترة والأجهزة المحددة، بغض النظر عن البحث. سيتم حفظ نسخة محلية.')],
+  ['retention',tr('Review retention','مراجعة مدة الاحتفاظ'),tr('Applies to all devices now and at startup. Zero keeps all history.','يسري على كل الأجهزة الآن وعند بدء التشغيل. الصفر يحتفظ بكل السجل.')]
+ ]:[
+  ['month',tr('Reset monthly usage','تصفير استهلاك الشهر'),tr('All devices, including offline. Renews monthly quotas and groups renewing on day 1. Some devices may regain access.','كل الأجهزة بما فيها غير المتصلة. تتجدد الحصص الشهرية ومجموعات أول الشهر. قد يعود الإنترنت لبعض الأجهزة.')],
+  ['totals',tr('Reset device totals','تصفير الإجماليات'),tr('All devices, including offline. Monthly counters, quotas and history stay intact.','جميع الأجهزة بما فيها غير المتصلة. لا تتغير عدادات الشهر والحصص والسجل.')],
+  ['limits',tr('Recover monthly limits','استعادة الحدود الشهرية'),tr('Only missing limits. Devices over quota may lose access.','الحدود المفقودة فقط. قد ينقطع الإنترنت عن الأجهزة المتجاوزة للحصة.')]
+ ];
+ let days;
+ for(const [kind,title,warning] of actions){
+  if(kind==='retention'){
+   days=node(node(options,'label',tr('Keep days (0 keeps all)','أيام الاحتفاظ (0 للكل)')),'input','');
+   days.type='number';days.required=true;days.min=0;days.max=3650;days.defaultValue=String(s.retentionDays??0);
+  }
+  button(options,title,async()=>{
+   status.textContent='';review.replaceChildren();
+   const scope={kind};
+   if(kind==='retention'){
+    if(!days.reportValidity())return;
+    scope.days=days.valueAsNumber;
+   }else if(history){
+    if($('device').selectedIndex<0)return;
+    scope.target=$('device').value||'all';
+    if(kind==='range'){
+     if(!$('from').reportValidity()||!$('to').reportValidity())return;
+     scope.from=$('from').value;scope.to=$('to').value;
+    }
+   }
+   if(!history&&drafts.size){status.textContent=tr('Finish device edits first.','أكمل تعديل الأجهزة أولاً.');return}
+   panel.inert=true;
+   try{
+    const data=await post('maintenance/preview',scope);
+    node(review,'strong',title+' · '+(history?tr('Rows','سجلات'):tr('Devices','أجهزة'))+' '+data.count);
+    node(review,'p',warning);
+    if(scope.target)node(review,'bdi',scope.target==='all'?tr('All devices','كل الأجهزة'):scope.target);
+    if(scope.from)node(review,'bdi',scope.from+' – '+scope.to);
+    if(kind==='retention')node(review,'bdi',scope.days+' '+tr('days','يوم'));
+    if(kind==='month')node(review,'bdi',data.month+' · '+data.usage);
+    for(const d of data.limits)node(review,'bdi',d.mac+' · '+d.value+' '+d.unit);
+    if(!data.count&&kind!=='retention')return;
+    const form=node(review,'form','','stack');
+    const password=node(node(form,'label',tr('Current password','كلمة المرور الحالية')),'input','');
+    password.type='password';password.autocomplete='current-password';password.required=true;password.maxLength=128;
+    const row=node(form,'div','','row');
+    node(row,'button',tr('Confirm','تأكيد'),'red').type='submit';
+    button(row,tr('Cancel','إلغاء'),()=>review.replaceChildren(),'soft');
+    form.onsubmit=async e=>{
+     e.preventDefault();
+     if(!password.value||panel.inert)return;
+     panel.inert=true;review.replaceChildren();
+     try{
+      await post('maintenance/apply',{ticket:data.ticket,current:password.value,confirm:true});
+      if(history){
+       rows=[];filtered=[];$('results').replaceChildren();$('reportActions').replaceChildren();$('comparison').textContent='';
+       $('csv').disabled=true;
+       if(kind==='retention')days.defaultValue=days.value=String(scope.days);
+      }
+      status.textContent=tr('Saved','تم الحفظ');
+      await send();
+     }catch(err){status.textContent=err.message}finally{panel.inert=false}
+    };
+   }catch(err){status.textContent=err.message}finally{panel.inert=false}
+  },'soft');
+ }
+}
 function deviceTransferPanel(){
  const panel=$('deviceTransfer');
  panel.hidden=actor.role!=='Administrator';
@@ -1644,6 +1727,7 @@ function renderImport(review,data,apply){
  form.onsubmit=e=>{e.preventDefault();if(ok.checked&&password.value)apply(password.value,access.checked)};
 }
 function refreshDeviceCards(next){
+ maintenancePanel('counterTools',next);
  deviceTransferPanel();
  const viewer=actor.role==='Viewer',canEdit=actor.role==='Administrator'||(actor.role==='Operator'&&actor.manageRules);
  const membership=renderGroups(next,viewer);

@@ -6,7 +6,7 @@ using HotspotManager.Services;
 namespace HotspotManager;
 
 internal sealed record DeviceTransfer(string Operation, Guid Session, MainWindow.DeviceBackup? Backup = null,
-    Guid Ticket = default, bool RestoreAccess = false);
+    Guid Ticket = default, bool RestoreAccess = false, MaintenanceScope? Scope = null);
 internal sealed record ImportConfirmation(Guid Ticket, string Current, bool Confirm, bool RestoreAccess);
 internal sealed class SharingBusyException : InvalidOperationException;
 

@@ -112,6 +112,20 @@ internal static class DeviceSyncChecks
         try { Request(toggle with { Preference="startOnLogon", PreferenceValue=true }); throw new Exception("Missing startup consent"); }
         catch(ArgumentException) { }
         Console.WriteLine("Host settings synchronization, icon consent and concurrent preference checks passed");
+        var session=Guid.NewGuid();
+        foreach(var kind in new[]{"totals","month"})
+        {
+            var review=window.ReviewMaintenance(new("review",session,Scope:new(kind)),()=>{}).GetAwaiter().GetResult();
+            var ticket=JsonSerializer.SerializeToElement(review).GetProperty("ticket").GetGuid();
+            var confirm=new DeviceTransfer("maintain",session,Ticket:ticket);
+            window.ReviewMaintenance(confirm,()=>{}).GetAwaiter().GetResult();
+            try { window.ReviewMaintenance(confirm,()=>{}).GetAwaiter().GetResult(); throw new Exception("Replay accepted"); }
+            catch(DashboardConflictException) { }
+            var after=window.CreateDeviceBackup().Devices.Single(d=>d.Mac==saved.Mac);
+            if(after.Received!=0 || after.Sent!=0 || after.Allowed!=saved.Allowed ||
+               after.Monthly!=(kind=="month"?0:saved.Monthly) || after.Quota!=2)
+                throw new Exception("Web reset leaked into other counters or approval");
+        }
         Console.WriteLine("Desktop dashboard sync, conflict and monthly usage after session reset passed");
     }
 }

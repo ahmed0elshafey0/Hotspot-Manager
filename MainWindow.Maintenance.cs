@@ -143,9 +143,18 @@ public partial class MainWindow
         if (days>0 && ThemedMessageDialog.Show(T($"Delete report history older than {days} days now and on each launch? Quota counters stay unchanged.",
             $"هل تريد حذف سجلات التقارير الأقدم من {days} يومًا الآن وعند كل تشغيل؟ لن تتغير عدادات الحصة."),
             "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        try { SaveRetention(days); await ApplyRetentionAsync(days); }
+        catch(Exception ex) { HealthResult.Text=ex.Message; }
+    }
+
+    private void SaveRetention(int days)
+    {
+        if (days is <0 or >3650) throw new ArgumentException();
+        var old=_engineSettings.RetentionDays;
         _engineSettings.RetentionDays=days;
-        SaveEngineSettings();
-        await ApplyRetentionAsync(days);
+        try { WriteSettings(); }
+        catch { _engineSettings.RetentionDays=old; throw; }
+        finally { KeepDays.Text=_engineSettings.RetentionDays.ToString(System.Globalization.CultureInfo.InvariantCulture); }
     }
 
     private async Task ApplyRetentionAsync(int days)

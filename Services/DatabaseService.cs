@@ -29,31 +29,57 @@ public sealed partial class DatabaseService
         source.BackupDatabase(copy);
     }
 
-    public int PurgeHistory(DateTime from, DateTime until, string? mac, bool backup)
+    // A preview records the high-water mark for each table. Rows arriving while
+    // the administrator reviews a deletion are never part of that operation.
+    internal sealed record HistoryPart(string Table, long Last, int Count);
+    private static readonly (string Table,string Stamp,string Device)[] HistoryTables = [
+        ("AppEvents","TimestampUtc","DeviceMac"), ("SiteVisits","TimestampUtc","DeviceMac"),
+        ("QuotaAlerts","TimestampUtc","DeviceMac"), ("UsageRecords","RecordedAtUtc","DeviceId"),
+        ("DeviceSessions","StartedUtc","DeviceMac") ];
+
+    public int PurgeHistory(DateTime from, DateTime until, string? mac, bool backup) =>
+        ReviewHistory(from,until,mac,false,backup,true).Sum(p=>p.Count);
+
+    internal HistoryPart[] ReviewHistory(DateTime from, DateTime until, string? mac, bool visitsOnly,
+        bool backup = false, bool delete = false, HistoryPart[]? expected = null, Action? validate = null)
     {
-        if (until <= from) throw new ArgumentException("Invalid interval");
+        if (until <= from || mac!=null && string.IsNullOrWhiteSpace(mac)) throw new ArgumentException("Invalid scope");
         using var connection = Open();
-        if (backup) Snapshot(connection);
-        using var tx = connection.BeginTransaction();
-        int count=0;
-        foreach (var (table, stamp, device) in new[] {
-            ("AppEvents","TimestampUtc","DeviceMac"), ("SiteVisits","TimestampUtc","DeviceMac"),
-            ("QuotaAlerts","TimestampUtc","DeviceMac"), ("UsageRecords","RecordedAtUtc","DeviceId"),
-            ("DeviceSessions","StartedUtc","DeviceMac") })
+        if (delete && backup) Snapshot(connection);
+        using var tx = connection.BeginTransaction(deferred: !delete);
+        var result = new List<HistoryPart>();
+        foreach (var (table, stamp, device) in HistoryTables)
         {
+            if (visitsOnly && table!="SiteVisits") continue;
+            var prior = expected?.Single(p=>p.Table==table);
             using var cmd = connection.CreateCommand();
             cmd.Transaction=tx;
-            cmd.CommandText=$"DELETE FROM {table} WHERE {stamp} >= $from AND {stamp} < $until AND ($mac IS NULL OR UPPER({device})=UPPER($mac))"
-                + (table=="DeviceSessions" ? " AND EndedUtc IS NOT NULL" : "");
+            var where = $" FROM {table} WHERE {stamp} >= $from AND {stamp} < $until"
+                + (mac==null ? "" : $" AND UPPER({device})=UPPER($mac)")
+                + (table=="DeviceSessions" ? " AND EndedUtc IS NOT NULL" : "")
+                + (prior==null ? "" : " AND Id <= $last");
+            if (prior!=null) cmd.Parameters.AddWithValue("$last",prior.Last);
             cmd.Parameters.AddWithValue("$from",from.ToUniversalTime().ToString("O"));
             cmd.Parameters.AddWithValue("$until",until.ToUniversalTime().ToString("O"));
-            cmd.Parameters.AddWithValue("$mac",string.IsNullOrWhiteSpace(mac) ? (object)DBNull.Value : mac);
-            count+=cmd.ExecuteNonQuery();
+            if(mac!=null) cmd.Parameters.AddWithValue("$mac",mac);
+            if (!delete)
+            {
+                cmd.CommandText="SELECT COUNT(*),COALESCE(MAX(Id),0)"+where;
+                using var row=cmd.ExecuteReader();
+                row.Read();
+                result.Add(new(table,row.GetInt64(1),row.GetInt32(0)));
+                continue;
+            }
+            validate?.Invoke();
+            cmd.CommandText="DELETE"+where;
+            int count=cmd.ExecuteNonQuery();
+            if (prior!=null && prior.Count!=count) throw new DashboardConflictException();
+            result.Add(new(table,0,count));
         }
+        validate?.Invoke();
         tx.Commit();
-        return count;
+        return result.ToArray();
     }
-
     public string CheckStorage()
     {
         using var c=Open();

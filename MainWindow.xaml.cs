@@ -3283,7 +3283,11 @@ public partial class MainWindow : Window
             "The monthly summary and Monthly column will start at zero. Approved devices blocked by a monthly quota can regain access. " +
             "Session, daily, weekly and Total counters and report history are preserved.",
             "Reset monthly usage", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer == MessageBoxResult.Yes) ResetMonthlyUsage();
+        if (answer == MessageBoxResult.Yes)
+        {
+            try { ResetMonthlyUsage(); }
+            catch (Exception ex) { QuotaStatusText.Message = ex.Message; }
+        }
     }
 
     private void ResetMonthlyUsage()
@@ -3298,6 +3302,9 @@ public partial class MainWindow : Window
         EnsureCurrentMonthUsage(localTime: now);
         EnsureDeviceQuotaPeriods(localTime: now);
         var month = GetQuotaPeriodKey("Monthly", now);
+        MeterCheckpoint.Recover(MeterFolder);
+        var prior = JsonSerializer.Deserialize<QuotaState>(JsonSerializer.Serialize(_quotaState))!;
+        var pending = _meterSavePending;
         _quotaState.ManualResetMonths.Add(month);
         _quotaState.MonthlyUsedBytes = 0;
         _quotaState.UsageMonthKey = month;
@@ -3314,10 +3321,23 @@ public partial class MainWindow : Window
             _quotaState.DeviceQuotaPeriodKeys[mac] = month;
             _quotaState.DeviceQuotaWarningsShown.Remove(mac);
         }
+        var previousUsage = monthlyDevices.ToDictionary(mac=>mac,mac=>_trafficEngine.GetDevice(mac)?.QuotaUsedBytes);
         _trafficEngine.ResetQuotaUsage(monthlyDevices, persist: false);
         _meterSavePending = true;
+        try { SaveQuotaState(strict:true); }
+        catch
+        {
+            // The rename publishes both snapshots. A published pair must complete on recovery.
+            if (!Directory.Exists(IOPath.Combine(MeterFolder,"meter.pending")))
+            {
+                _quotaState=prior;
+                _meterSavePending=pending;
+                foreach (var (mac,used) in previousUsage)
+                    if (used.HasValue) _trafficEngine.SetDeviceQuotaUsedBytes(mac,used.Value,persist:false);
+            }
+            throw;
+        }
         SyncMonitorClientsAndPolicies();
-        SaveQuotaState();
         UpdateMonthlyUsageFooter();
         UpdateDeviceRowsFromEngine();
         UpdateHomeDashboard();
@@ -3334,6 +3354,12 @@ public partial class MainWindow : Window
             "This cannot be undone. Monthly usage, sessions, quotas, approvals and report history are preserved.",
             "Reset device totals", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
+        try { ResetDeviceTotals(); }
+        catch (Exception ex) { QuotaStatusText.Message = ex.Message; }
+    }
+
+    private void ResetDeviceTotals()
+    {
         CollectTrafficSamples();
         _trafficEngine.ResetLifetimeTotals();
         UpdateDeviceRowsFromEngine();

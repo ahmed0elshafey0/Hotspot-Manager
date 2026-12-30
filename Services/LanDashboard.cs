@@ -315,7 +315,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                     await res.WriteAsJsonAsync(new { current.Weak,sessionId=current.Id,current.User.Username,current.User.Role,current.User.ManageRules, remainingMs=current.Until-now });
                     return;
                 }
-                if (req.Path.StartsWithSegments("/devices") && transfer != null)
+                if ((req.Path.StartsWithSegments("/devices") || req.Path.StartsWithSegments("/maintenance")) && transfer != null)
                 {
                     if (!await _transferGate.WaitAsync(0, context.RequestAborted)) { res.StatusCode=409; return; }
                     try
@@ -346,7 +346,16 @@ internal sealed class LanDashboard : IAsyncDisposable
                             await res.WriteAsJsonAsync(preview);
                             return;
                         }
-                        if (req.Path != "/devices/apply") { res.StatusCode=404; return; }
+                        if (req.Path == "/maintenance/preview")
+                        {
+                            var scope = await req.ReadFromJsonAsync<MaintenanceScope>();
+                            var review = await transfer(new("review",current.Id, Scope:scope),RequireLiveSession);
+                            RequireLiveSession();
+                            await res.WriteAsJsonAsync(review);
+                            return;
+                        }
+                        bool maintain = req.Path == "/maintenance/apply";
+                        if (!maintain && req.Path != "/devices/apply") { res.StatusCode=404; return; }
                         var change = await req.ReadFromJsonAsync<ImportConfirmation>();
                         if (change is not { Confirm: true } || change.Ticket == Guid.Empty || !ValidPassword(change.Current))
                         { res.StatusCode=400; return; }
@@ -363,9 +372,9 @@ internal sealed class LanDashboard : IAsyncDisposable
                             if (!CryptographicOperations.FixedTimeEquals(Hash(change.Current,secret[..16]),secret[16..]))
                             { res.StatusCode=400; return; }
                             RequireLiveSession();
-                            var applied = await transfer(new("apply",current.Id,Ticket:change.Ticket,
+                            var applied = await transfer(new(maintain ? "maintain" : "apply",current.Id,Ticket:change.Ticket,
                                 RestoreAccess:change.RestoreAccess),RequireLiveSession);
-                            Log(current.User.Username, change.RestoreAccess ? "imported devices and access" : "imported devices");
+                            Log(current.User.Username, maintain ? "confirmed maintenance" : change.RestoreAccess ? "imported devices and access" : "imported devices");
                             await res.WriteAsJsonAsync(applied);
                         }
                         finally { _credentialGate.Release(); }

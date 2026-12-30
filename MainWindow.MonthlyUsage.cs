@@ -41,14 +41,18 @@ public partial class MainWindow
 
     // Historical limits can cut off a device. Only restore after an explicit preview,
     // never on startup, and never overwrite an existing quota or imported policy.
-    private void OfferMissingLimits()
-    {
-        bool Missing(string mac, decimal value, string unit) =>
+    private bool Missing(string mac, decimal value, string unit) =>
             !_quotaState.DeviceQuotas.ContainsKey(mac) && !_quotaState.DeviceQuotaPeriods.ContainsKey(mac) &&
             _trafficEngine.GetDevice(mac) is { } device &&
             (!device.QuotaEnabled || device.QuotaBytes == (long)QuotaToBytes(value, unit));
-        var limits = _database.RecordedMonthlyLimits()
-            .Where(pair => Missing(pair.Key, pair.Value.Value, pair.Value.Unit)).ToArray();
+
+    private KeyValuePair<string,(decimal Value,string Unit)>[] MissingLimits() =>
+        _database.RecordedMonthlyLimits().Where(pair => Missing(pair.Key, pair.Value.Value, pair.Value.Unit))
+            .OrderBy(p=>p.Key,StringComparer.Ordinal).ToArray();
+
+    private void OfferMissingLimits()
+    {
+        var limits = MissingLimits();
         if (limits.Length == 0) return;
         var preview = string.Join("\n", limits.Select(pair =>
             $"{pair.Key}  ·  {pair.Value.Value:0.###} {pair.Value.Unit}"));
@@ -56,6 +60,11 @@ public partial class MainWindow
             "استعادة حدود الشهر المفقودة من السجل؟ قد ينقطع الإنترنت عن الأجهزة التي تجاوزت حصتها.");
         if (ThemedMessageDialog.Show(prompt + "\n\n" + preview, T("Monthly limits","حدود الشهر"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        RestoreMissingLimits(limits);
+    }
+
+    private void RestoreMissingLimits(KeyValuePair<string,(decimal Value,string Unit)>[] limits)
+    {
         foreach (var (mac, limit) in limits)
         {
             if (!Missing(mac, limit.Value, limit.Unit)) continue;

@@ -176,6 +176,7 @@ public partial class MainWindow
             var dashboard = _web;
             _web = null;
             ClearImport();
+            _review = null;
             if (dashboard != null) await dashboard.DisposeAsync();
         }
         catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
@@ -190,6 +191,7 @@ public partial class MainWindow
             var previous = _web;
             _web = null;
             ClearImport();
+            _review = null;
             if (previous != null) await previous.DisposeAsync();
             CloseWebFirewall();
             WebStatus.Text = T("Web dashboard off","لوحة الويب متوقفة");
@@ -246,8 +248,10 @@ public partial class MainWindow
                 transfer:(request,validate)=>Dispatcher.InvokeAsync(()=>
                 {
                     if (_web!=candidate) throw new InvalidOperationException();
-                    return TransferDevices(request,validate);
-                }).Task,
+                    validate();
+                    return request.Operation is "review" or "maintain" ? ReviewMaintenance(request,validate)
+                        : Task.FromResult(TransferDevices(request,validate));
+                }).Task.Unwrap(),
                 clientSummary:(mac, requireSession)=>Dispatcher.InvokeAsync(()=>
                 {
                     requireSession();
@@ -266,6 +270,7 @@ public partial class MainWindow
             var failed = _web;
             _web = null;
             ClearImport();
+            _review = null;
             if (failed != null)
             {
                 try { await failed.DisposeAsync(); }
@@ -549,7 +554,7 @@ public partial class MainWindow
         var full = data.Rules;
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
-            preferences = CurrentPreferences(),
+            preferences = CurrentPreferences(), retentionDays = _engineSettings.RetentionDays,
             accessLoadFailed = _trafficEngine.AccessLoadFailed,
             mapSource=mapSource?.Name,upstream=mapSource?.DefaultGatewayIPv4,mapOutput,
             internet, source = adapter?.Name, sourceState = adapter?.Status,
