@@ -146,6 +146,27 @@ public partial class MainWindow
                 LifetimeSentBytes = d.Sent, QuotaEnabled = d.Quota > 0, QuotaBytes = (long)QuotaToBytes(d.Quota, d.Unit),
                 QuotaUsedBytes = used, QuotaUsageInitialized = true });
         }
+        // Calendar-month counters cannot reconstruct a custom billing cycle or a
+        // separately reset group. Replace only contributions tracking the full month.
+        if (groups==null)
+        {
+            var imported=snapshots.Select(d=>d.DeviceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var month=DeviceCalendarUsage.MonthStart(now);
+            for(int i=0;i<q.Policies.Groups.Count;i++)
+            {
+                var group=q.Policies.Groups[i];
+                if (group.RenewalDay!=1 || group.Cycle!=month || group.Contributions==null) continue;
+                foreach(var member in group.Members)
+                {
+                    var mac=member.ToUpperInvariant();
+                    if (imported.Contains(mac) && group.Contributions.TryGetValue(mac,out var prior) &&
+                        prior==previous.Calendar.Monthly.GetValueOrDefault(mac))
+                        group.Contributions[mac]=q.Calendar.Monthly.GetValueOrDefault(mac);
+                }
+                var total=group.Contributions.Values.Aggregate(0L,SaturatingAdd);
+                q.Policies.Groups[i]=group with {Used=total};
+            }
+        }
         q.MonthlyUsedBytes = SaturatingAdd(unattributed, MonthlySum(q.Calendar));
         FlushReportUsageBuffer();
         MeterCheckpoint.Recover(MeterFolder);
@@ -178,6 +199,12 @@ public partial class MainWindow
                 throw new IOException(T("Check storage and restart RoutePilot to recover the device import.",
                     "راجع التخزين وأعد تشغيل البرنامج لاستعادة بيانات الأجهزة."), ex);
             }
+        }
+        if (AllDevicesGrid.SelectedItem is DeviceRow selected &&
+            snapshots.Any(d=>d.DeviceKey.Equals(selected.MacAddress,StringComparison.OrdinalIgnoreCase)))
+        {
+            LoadQuotaEditor(selected);
+            LoadSpeedEditor(_trafficEngine.GetDevice(selected.MacAddress));
         }
         UpdateMonthlyUsageFooter();
     }

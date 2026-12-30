@@ -70,11 +70,23 @@ internal static class DeviceSyncChecks
         JsonElement CurrentGroup()=>snapshot.GetProperty("groups").EnumerateArray()
             .Single(g=>g.GetProperty("name").GetString()=="Web group");
         if(CurrentGroup().GetProperty("extraMb").GetDecimal()!=25.5m)throw new Exception("Extra allowance lost");
+        var changedMonth=restored with {Monthly=1048576,Used=1048576};
+        void ImportMonth(MainWindow.BackupEntry entry)
+        {
+            window.RestoreDeviceBackup(new(1,DateTime.Today,[entry]));
+            snapshot=Request(new("state",DevicesOnly:true));
+        }
+        ImportMonth(changedMonth);
+        if(CurrentGroup().GetProperty("percent").GetDouble()<=0.7)throw new Exception("Group missed replacement usage");
+        ImportMonth(restored);
         var reset=group with {Id=CurrentGroup().GetProperty("id").GetGuid(),Revision=PolicyRevision()};
         snapshot=Request(new("resetGroup",Policy:reset));
         if(CurrentGroup().GetProperty("percent").GetDouble()!=0)throw new Exception("Group usage reset failed");
         try { Request(new("resetGroup",Policy:reset));throw new Exception("Repeated reset allowed"); }
         catch(DashboardConflictException) { }
+        ImportMonth(changedMonth);
+        if(CurrentGroup().GetProperty("percent").GetDouble()!=0)throw new Exception("Import undid manual group reset");
+        ImportMonth(restored);
         snapshot=Request(new("deleteGroup",Policy:reset with {Revision=PolicyRevision()}));
         if(snapshot.GetProperty("groups").EnumerateArray().Any(g=>g.GetProperty("id").GetGuid()==reset.Id) ||
            window.CreateDeviceBackup().Devices.Single(d=>d.Mac==saved.Mac)!=restored)
