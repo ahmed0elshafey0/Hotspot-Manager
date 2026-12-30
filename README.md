@@ -1,4 +1,13 @@
-# RoutePilot 1.0.58
+# RoutePilot 1.0.59
+
+- عند انتظار المسار المحفوظ يظهر مؤشر للمحاولة في التطبيق والويب. يمكنك إلغاء الانتظار دون تعطيل استعادة الجلسات القادمة.
+- يتحقق مؤشر Ethernet من حالة الكارتين بالإضافة إلى تسجيل المشاركة في ويندوز. يظل إيقاف المشاركة متاحًا عند انقطاع الكابل.
+- حدّث صفحة الويب بعد الترقية. تُرفض أوامر المشاركة القديمة إذا تغيّر الكارت حتى لو احتفظ بنفس الاسم.
+- Desktop and web now show pending recovery. Cancel retry skips this saved start without disabling future restores.
+- Ethernet status checks both live links and the configured ICS pair. Stop remains available if the link drops.
+- Reload the dashboard after upgrading. Sharing commands now require a current route confirmation, including when a replacement adapter has the same name.
+
+## 1.0.58
 
 - عند انقطاع استيراد الأجهزة أو الملف الشخصي، يراجع البرنامج حالة العملية عند التشغيل ويستعيد ملفات الصلاحيات والاستهلاك والكوتة إذا لم يكتمل الحفظ.
 - لو تعذر تحميل صلاحيات الأجهزة بعد نقلها للملف المستقل، تظل الأجهزة مغلقة ويظهر تنبيه في البرنامج ولوحة الويب. راجع السماحات قبل إعادة تشغيل المشاركة.
