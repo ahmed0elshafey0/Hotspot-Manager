@@ -27,7 +27,41 @@ if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TrafficChecks"
         throw new Exception("Deadline missing");
     }
     catch (TimeoutException) { }
-    Console.WriteLine("Process pipe pressure and timeout checks passed");
+    foreach (bool cancel in new[]{false,true})
+    {
+        using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--test-stall")
+        {
+            UseShellExecute=false, CreateNoWindow=true, RedirectStandardInput=true, RedirectStandardOutput=true
+        })!;
+        using var end = new CancellationTokenSource();
+        if (cancel) end.CancelAfter(250);
+        try
+        {
+            await NativeClassifier.ExchangeAsync(child, cancel?new string('x',262144):null, end.Token,cancel?8000:300)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            throw new Exception("Stalled classifier responded");
+        }
+        catch(OperationCanceledException) { }
+        finally
+        {
+            if(!child.WaitForExit(2500)) { child.Kill(); throw new Exception("Stalled classifier left running"); }
+        }
+    }
+    Console.WriteLine("Process pipe pressure, timeout and classifier cancellation checks passed");
+}
+{
+    var empty=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+    for(int n=0;n<50;n++)
+    {
+        using var classifier = new NativeClassifier((_,_,_,_,_,_,_)=>throw new Exception("Unexpected match"),empty);
+        classifier.Submit("sample.example","fixture",IPAddress.Loopback,IPAddress.Loopback);
+        if (n==0) await Task.Delay(100);
+        var stopped=classifier.StopAsync();
+        classifier.Dispose();
+        if(!ReferenceEquals(stopped,classifier.StopAsync()))throw new Exception("Duplicate classifier shutdown");
+        await stopped.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+    Console.WriteLine("50 classifier shutdown and retry cancellation cycles passed");
 }
 GroupChecks.Run();
 DuplexChecks.Run();

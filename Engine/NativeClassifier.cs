@@ -12,6 +12,9 @@ namespace HotspotManager.Engine;
 internal sealed class NativeClassifier : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
+    private readonly Task _worker;
+    private readonly object _shutdown = new();
+    private Task? _stopped;
     private sealed record Sample(string? Host, byte[]? Packet, string Mac, IPAddress Client, IPAddress Server, long Time);
     private readonly Channel<Sample> _queue = Channel.CreateBounded<Sample>(128);
     internal Func<string,bool>? ScopedHost { get; init; }
@@ -21,7 +24,17 @@ internal sealed class NativeClassifier : IDisposable
     public string Status => $"nDPI {_state} · TLS {Interlocked.Read(ref _checked)} · QUIC {Interlocked.Read(ref _udp)} · matches {Interlocked.Read(ref _matched)} · skipped {Interlocked.Read(ref _skipped)}";
     internal NativeClassifier(Action<NativeClassifier, string, IPAddress, IPAddress, string, string?, bool> match, string? testDirectory = null)
     {
-        _ = Task.Run(() => Run(match, _stop.Token, testDirectory));
+        _worker = Task.Run(async () =>
+        {
+            try { await Run(match, _stop.Token, testDirectory).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+            catch (Exception ex) { _state = $"unavailable ({ex.GetType().Name}) · built-in rules active"; }
+            finally
+            {
+                _queue.Writer.TryComplete();
+                while (_queue.Reader.TryRead(out _)) { }
+            }
+        });
     }
 
     public void Submit(string host, string mac, IPAddress client, IPAddress server)
@@ -69,6 +82,32 @@ internal sealed class NativeClassifier : IDisposable
         Enqueue(new(null, packet, mac, client, server, Environment.TickCount64));
     }
 
+    // Some Windows pipe operations cannot be interrupted by cancelling the await alone.
+    // Bound the write and read together, and close the owned child on cancellation.
+    internal static async Task<string> ExchangeAsync(Process child, string? input, CancellationToken token,
+        int timeoutMs = 10000)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(timeoutMs);
+        using var registration = timeout.Token.Register(static state =>
+        {
+            var process = (Process)state!;
+            try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        }, child);
+        try
+        {
+            if (input!=null) await child.StandardInput.WriteLineAsync(input.AsMemory(), timeout.Token).ConfigureAwait(false);
+            var line=await child.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+            timeout.Token.ThrowIfCancellationRequested();
+            return line ?? throw new EndOfStreamException();
+        }
+        catch (Exception) when (timeout.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(timeout.Token);
+        }
+    }
+
     private async Task Run(Action<NativeClassifier, string, IPAddress, IPAddress, string, string?, bool> match, CancellationToken token, string? testDirectory)
     {
         // Single-file builds may extract managed content into a temp directory.
@@ -91,21 +130,14 @@ internal sealed class NativeClassifier : IDisposable
             {
                 if (!File.Exists(exe)) throw new FileNotFoundException("Classifier.exe missing");
                 started = process.Start();
-                async Task<string> Read()
-                {
-                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    timeout.CancelAfter(10000);
-                    return await process.StandardOutput.ReadLineAsync(timeout.Token) ?? throw new EndOfStreamException();
-                }
-                if (await Read() != "ready") throw new InvalidDataException();
+                if (await ExchangeAsync(process,null,token) != "ready") throw new InvalidDataException();
                 _state = "ready";
                 await foreach (var item in _queue.Reader.ReadAllAsync(token))
                 {
                     token.ThrowIfCancellationRequested();
                     if (Environment.TickCount64 - item.Time > 5000) { Interlocked.Increment(ref _skipped); continue; }
                     string input = item.Host ?? "@" + Convert.ToHexString(item.Packet!);
-                    await process.StandardInput.WriteLineAsync(input.AsMemory(), token);
-                    var response = await Read();
+                    var response = await ExchangeAsync(process,input,token);
                     if (item.Host == null) Interlocked.Increment(ref _udp);
                     else Interlocked.Increment(ref _checked);
                     string? host = item.Host;
@@ -159,9 +191,21 @@ internal sealed class NativeClassifier : IDisposable
         catch (TimeoutException) { return false; }
     }
 
-    public void Dispose()
+    internal Task StopAsync()
+    {
+        lock (_shutdown) return _stopped ??= DrainAsync();
+    }
+
+    private async Task DrainAsync()
     {
         _queue.Writer.TryComplete();
-        _stop.Cancel();
+        try
+        {
+            await _stop.CancelAsync().ConfigureAwait(false);
+            await _worker.ConfigureAwait(false);
+        }
+        finally { _stop.Dispose(); }
     }
+
+    public void Dispose() => _ = StopAsync();
 }
