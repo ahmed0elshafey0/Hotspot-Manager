@@ -6,7 +6,7 @@ Count only completed items with evidence. Split tasks as evidence emerges. Each 
 - [x] P0 Revalidate queued dashboard commands against live session and host state.
 - [x] P0 Test removal with failed access writes and failed SQLite transactions.
 - [x] P0 Check stale copies and recovery after interrupted imports.
-- [ ] P0 Verify route startup, adapter changes, DHCP, gateway and firewall cleanup without modifying a live user's network.
+- [x] P0 Verify route startup, adapter changes, DHCP, gateway and firewall cleanup without modifying a live user's network.
 - [x] P1 Match device permission review and shared quota indicators on both surfaces.
 - [x] P1 Refresh the browser access switch when device data changes.
 - [ ] P1 Synchronize remaining device policy and connection changes without overwriting edits.

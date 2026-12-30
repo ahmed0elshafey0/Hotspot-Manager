@@ -6,11 +6,13 @@ Evidence sources are MainWindow.xaml and partial classes, GroupsEditor, Web/dash
 
 In 1.0.58 both surfaces use the same approval failure flag. Browser checks cover warning visibility and clearing. Storage tests cover local rollback only. The web still lacks both import controls.
 
+In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators can cancel pending recovery. Role checks, route identity, saved gateway reload and visual states have separate regression coverage. Physical network tests remain outstanding.
+
 | Feature Name | Desktop Location | Desktop Status | Web Location | Web Status | API Status | Test Status | Missing Functionality | Priority | Implementation Status |
 |---|---|---|---|---|---|---|---|---|---|
-| Connection status | Routing | Complete | Overview | Partial | Partial | Partial | Validate recovery and stale status on adapters | P1 | Partial |
-| Start and stop Wi-Fi hotspot | Routing | Complete | Overview | Partial | Partial | Not Tested | Real wireless client and DHCP | P1 | Partial |
-| Start and stop Ethernet ICS | Routing | Complete | Overview | Partial | Partial | Not Tested | Validate Windows forwarding and rollback | P1 | Partial |
+| Connection status | Routing | Complete | Overview | Partial | Partial | Partial | Test disconnect and reconnect on two physical clients | P1 | Partial |
+| Start and stop Wi-Fi hotspot | Routing | Complete | Overview | Partial | Partial | Partial | Verify physical Wi-Fi and DHCP after reconnect | P1 | Partial |
+| Start and stop Ethernet ICS | Routing | Complete | Overview | Partial | Partial | Partial | Verify actual Windows forwarding and stop after link loss | P1 | Partial |
 | Source selection and refresh | Routing | Complete | Routing | Partial | Partial | Not Tested | Write source and enumerate options | P1 | Partial |
 | Output adapter and mode | Routing | Complete | Routing | Partial | Partial | Not Tested | Write adapter pair safely | P1 | Partial |
 | Custom gateway | Routing | Complete | Routing | Partial | Partial | Not Tested | Validate subnets and save address | P1 | Partial |
@@ -66,7 +68,7 @@ In 1.0.58 both surfaces use the same approval failure flag. Browser checks cover
 | Language and direction | About and settings | Complete | Settings | Partial | Partial | Partial | Desktop preference write and mixed strings | P3 | Partial |
 | Themes and appearance | About and settings | Complete | Settings | Partial | Partial | Partial | Browser-specific selection versus host setting | P3 | Partial |
 | Startup and background | About and settings | Complete | - | Missing | Missing | Not Tested | Persist startup choices safely | P2 | Missing |
-| Restore routing and gateway | About and settings | Complete | - | Missing | Missing | Not Tested | Guard changes on active interfaces | P1 | Missing |
+| Restore routing and gateway | About and settings | Complete | Overview | Partial | Partial | Partial | Admin can cancel retry. Persistent restore and gateway preferences are still local | P1 | Partial |
 | Site icon privacy preference | About and settings | Complete | - | Missing | Missing | Not Tested | Explicit consent and cache behavior | P2 | Missing |
 | Notifications | About and settings | Complete | - | Missing | Missing | Not Tested | Match event preferences | P2 | Missing |
 | Diagnostics and health | About and settings | Complete | Routing | Partial | Partial | Not Tested | Sanitized diagnostics and error history | P1 | Partial |

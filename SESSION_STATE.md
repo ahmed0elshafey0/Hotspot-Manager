@@ -1,11 +1,9 @@
 # RoutePilot session checkpoint
 
-Baseline v1.0.57 (88af9cf), tag and release digest verified. Latest application commit ef54460 on audit/import-recovery-58 for v1.0.58. Check current GitHub main, local status, active work, release and CI first. Read DEVELOPMENT_PROGRESS.md, TEST_REPORT.md, AUDIT_REPORT.md and WEB_FEATURE_PARITY.md. Never overwrite concurrent changes.
+Baseline v1.0.58 (03ca8ca), both workflows and published checksum verified. Latest application change b48db68, version commit fb3a839 for v1.0.59. Check git status, main and remote workflow state for newer changes. Skip parallel edits during active work. Read DEVELOPMENT_PROGRESS.md, TASK_BACKLOG.md, AUDIT_REPORT.md, WEB_FEATURE_PARITY.md and TEST_REPORT.md.
 
-7 of 21 backlog items closed. Simulated interrupted imports, missing approvals and stale journals have regression coverage. Tests use temporary data. Physical power loss and driver behavior remain unverified. A pre-marker snapshot without its original access list cannot be distinguished from a legacy upgrade.
+8 of 21 items closed. Simulated routing and isolated Windows checks cover retry waits, link identity, ICS repair guards, DHCP policy, gateway recovery and WFP cleanup. Physical client forwarding, cable changes and reboot remain unverified. No real customer network changes.
 
-Next P0 task is simulated route startup, adapter loss/replacement, DHCP and gateway recovery and filter cleanup. Compare desktop and web status on failed starts and stops. Inspect existing coverage before adding regression cases. No live network changes, production data or credentials. Preserve languages, themes and preferences. Do not reintroduce standalone Static Gateway or Site Speeds.
+Next P1 item is device policy and connection synchronization. Inspect Web/dashboard.html refreshDeviceCards and cardIdentity, stale device details, disappearing clients, drafts, conflicts and desktop changes. Verify with synthetic browser state and role tests. Keep desktop and web logic together and preserve languages, themes and settings. Do not add standalone Static Gateway or Site Speeds.
 
-Keep desktop and web changes together. Update evidence, matrix, backlog and checkpoint after milestones. Run portable checks and Windows validation before integration. Group stable changes into releases. No local Setup. Check both main workflows and installer digest after publication.
-
-Next scheduled checkpoint 2026-12-30 09:36:45 Africa/Cairo, then every five hours. Skip concurrent edits if another session is working. Timing does not guarantee available quota.
+Record progress after each milestone. Test before integration. Group stable releases. No local Setup. Verify both main workflows and the published checksum. Next scheduled checkpoint 2026-12-30 09:36:45 Africa/Cairo, then every five hours subject to availability.

@@ -1,3 +1,14 @@
+# RoutePilot 1.0.59
+
+Baseline 03ca8ca. [Session](SESSION_STATE.md) · [Backlog](TASK_BACKLOG.md) · [Evidence](TEST_REPORT.md) · [Audit](AUDIT_REPORT.md) · [Web coverage](WEB_FEATURE_PARITY.md)
+
+| Commit | Changed areas |
+|---|---|
+| b48db68 | MainWindow session, routing and dashboard state, InternetConnectionSharingService, UiLanguage, LanDashboard, Web/dashboard.html and Windows regressions. Visible retry, cancellation, link detection and route confirmation. |
+| fb3a839 | Build and installer versions, README and release notes. |
+
+8 of 21 backlog items complete (38.1%). The network item covers simulation and isolated runner checks. Physical verification remains open. Of 77 operations, 48 have partial dashboard support, 27 are missing and 2 require local Windows access. 23 have partial evidence, 54 have no test evidence and none meet every parity criterion. No confirmed broken row.
+
 # RoutePilot 1.0.58
 
 Baseline 88af9cf. See [session](SESSION_STATE.md), [backlog](TASK_BACKLOG.md), [test evidence](TEST_REPORT.md), [audit](AUDIT_REPORT.md) and [desktop and web matrix](WEB_FEATURE_PARITY.md).

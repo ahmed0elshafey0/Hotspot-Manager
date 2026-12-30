@@ -1,3 +1,12 @@
+# 1.0.59 validation
+
+[Windows verification for fb3a839](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52671555304) passed. Local cross-build of Tests/Views had zero errors and warnings. Node syntax check passed.
+
+- Simulated late adapters, retry cancellation, gateway reload and preservation, link loss on either side, same-name replacement and ICS repair guards passed. A pending restore is distinct from a stopped route. Cancelling retains the global preference.
+- DHCP response policy for new and returning clients passed. Windows filter registration and cleanup passed on the isolated runner with an unused interface.
+- WPF, restricted dashboard actions and browser status tests passed at 320, 360, 390, 768, 1366 and 1920 pixels. GitHub Actions also passed standalone publication, installer compilation and upgrade checks.
+- Still needed on disposable hardware: DHCP lease on first start after reboot, cable removal and return, real forwarding, active client rules and browser controls during network changes. Recheck the main release digest after publication.
+
 # 1.0.58 validation
 
 Both checks on v1.0.57 main succeeded. The published installer digest matched SHA256SUMS.txt.
