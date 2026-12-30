@@ -8,6 +8,7 @@ Baseline v1.0.59 (98513b7). [Session](SESSION_STATE.md) · [Backlog](TASK_BACKLO
 | 655cf96, 3315d1a | Centered quota bars in desktop devices and groups. Matching browser bars and threshold checks in 2f3cea8. |
 | 659822c | P0. Removed prefilled Wi-Fi credentials from initial and reset selections. Protected custom passwords survive reload. |
 | 4c5f7d2 | P1. Exact warning boundaries and persistence. Reject quotas below one byte. |
+| ef0d0ee | Explicit state refresh on HTTP 409. Added a browser test with two conflicting edits. |
 | 3ba783c, 3de1966 | Shared legacy quota units and stable group member rows during refresh. |
 | 029b079, fd7664a | Version files, upgrade fixture, README and bilingual release notes. |
 

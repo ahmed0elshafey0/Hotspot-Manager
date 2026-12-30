@@ -40,7 +40,7 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Group speed pooling and fallback | Profiles and groups | Complete | Devices | Partial | Partial | Not Tested | Validate concurrent transfers | P1 | Partial |
 | Reset group usage | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preview and guard current cycle | P1 | Missing |
 | Delete group | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preserve per-device decisions | P2 | Missing |
-| Set upload and download rates | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Validate LAN exclusions and throughput on real hardware | P1 | Partial |
+| Set upload and download rates | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Conflict refresh tested. Validate throughput and LAN exclusions on hardware | P1 | Partial |
 | Session daily weekly monthly quota | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Compare live period changes across midnight and crash recovery | P1 | Partial |
 | Device session reset | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Verify live traffic at reset and active sessions | P1 | Partial |
 | Reset device totals | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Preview and verify scope | P1 | Missing |

@@ -1,6 +1,6 @@
 # RoutePilot session checkpoint
 
-Starting point v1.0.59 at 98513b7. The 1.0.60 batch is on audit/device-sync-60, last application and browser regression change 3de1966. Before resuming, fetch main, check the branch, tags, latest release, checksums and both workflows. If main already contains this batch, continue from the published tag. Skip parallel edits during active work. Read DEVELOPMENT_PROGRESS.md, TASK_BACKLOG.md, TEST_REPORT.md, AUDIT_REPORT.md and WEB_FEATURE_PARITY.md.
+Starting point v1.0.59 at 98513b7. The 1.0.60 batch is on audit/device-sync-60, last application and browser regression change ef0d0ee. Before resuming, fetch main, check the branch, tags, latest release, checksums and both workflows. If main already contains this batch, continue from the published tag. Skip parallel edits during active work. Read DEVELOPMENT_PROGRESS.md, TASK_BACKLOG.md, TEST_REPORT.md, AUDIT_REPORT.md and WEB_FEATURE_PARITY.md.
 
 10 of 22 audit tasks closed, including the new P0 prefilled hotspot credential issue. Device changes synchronize in place, stale writes require review, shared meters show centered percentages, and warning and legacy-unit logic match enforcement. Seven more matrix rows have partial evidence. See TEST_REPORT.md for verification boundaries.
 
