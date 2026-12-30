@@ -1,4 +1,11 @@
-# RoutePilot 1.0.57
+# RoutePilot 1.0.58
+
+- عند انقطاع استيراد الأجهزة أو الملف الشخصي، يراجع البرنامج حالة العملية عند التشغيل ويستعيد ملفات الصلاحيات والاستهلاك والكوتة إذا لم يكتمل الحفظ.
+- لو تعذر تحميل صلاحيات الأجهزة بعد نقلها للملف المستقل، تظل الأجهزة مغلقة ويظهر تنبيه في البرنامج ولوحة الويب. راجع السماحات قبل إعادة تشغيل المشاركة.
+- RoutePilot checks interrupted device and profile imports before loading policies. If the database transaction did not commit, it restores the previous access, traffic and quota files.
+- Unreadable or missing independent permissions no longer revive approvals from marked traffic snapshots. Review device access on the desktop or web dashboard if a startup warning appears.
+
+## 1.0.57
 
 - اختر كلمة مرور جديدة من 8 إلى 128 حرفًا عند تفعيل الويب لأول مرة أو تغيير كلمة المرور. لو كنت تستخدم كلمة المرور الافتراضية القديمة، افتح «عن التطبيق ← لوحة الويب» على الكمبيوتر، ثم عيّن كلمة مرور جديدة وفعّل الويب. كلمات المرور المخصصة المحفوظة ما زالت تعمل.
 - تعيد لوحة الويب التحقق من الجلسة عند تنفيذ أوامر سطح المكتب. لا تُنفّذ الأوامر المنتظرة إذا انتهت الجلسة أو أُلغيت.
