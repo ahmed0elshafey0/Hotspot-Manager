@@ -8,6 +8,8 @@ In 1.0.58 both surfaces use the same approval failure flag. Browser checks cover
 
 In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators can cancel pending recovery. Role checks, route identity, saved gateway reload and visual states have separate regression coverage. Physical network tests remain outstanding.
 
+In 1.0.60 the device list, details, quota units and draft conflicts have browser and dispatcher coverage. Threshold jumps have simulated checks. Seven additional rows have partial evidence. A test on the desktop alone does not give the web implementation credit. Across 77 operations the web has 48 partial, 27 missing, 2 local limitations, 0 confirmed broken and 0 fully verified. Test evidence covers 30 partially and 47 remain untested. Full parity is 0% on either denominator.
+
 | Feature Name | Desktop Location | Desktop Status | Web Location | Web Status | API Status | Test Status | Missing Functionality | Priority | Implementation Status |
 |---|---|---|---|---|---|---|---|---|---|
 | Connection status | Routing | Complete | Overview | Partial | Partial | Partial | Test disconnect and reconnect on two physical clients | P1 | Partial |
@@ -16,7 +18,7 @@ In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators
 | Source selection and refresh | Routing | Complete | Routing | Partial | Partial | Not Tested | Write source and enumerate options | P1 | Partial |
 | Output adapter and mode | Routing | Complete | Routing | Partial | Partial | Not Tested | Write adapter pair safely | P1 | Partial |
 | Custom gateway | Routing | Complete | Routing | Partial | Partial | Not Tested | Validate subnets and save address | P1 | Partial |
-| SSID and hotspot password | Routing | Complete | - | Missing | Missing | Not Tested | Protected credential editing | P1 | Missing |
+| SSID and hotspot password | Routing | Complete | - | Missing | Missing | Partial | Desktop default and protected reload tested. Web still needs protected editing | P1 | Missing |
 | Configure DNS | Routing | Complete | Routing | Partial | Partial | Not Tested | Apply and restore original servers | P1 | Partial |
 | Repair DHCP and sharing | Routing | Complete | - | Missing | Missing | Not Tested | Guard active connections and confirm | P1 | Missing |
 | Reset routing | Routing | Complete | - | Missing | Missing | Not Tested | Remote disconnection warning and rollback | P1 | Missing |
@@ -24,12 +26,12 @@ In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators
 | Network topology | Routing | Complete | Routing map | Partial | Partial | Partial | Verify live changes across map and desktop | P2 | Partial |
 | Live network monitor | Routing | Complete | Routing | Partial | Partial | Not Tested | Match live samples and outage history | P2 | Partial |
 | WAN usage and charts | Overview | Complete | Overview | Partial | Partial | Not Tested | Compare WAN and LAN fixture results | P1 | Partial |
-| Connected device list | Overview | Complete | Overview | Partial | Partial | Not Tested | Match search and ordering | P1 | Partial |
+| Connected device list | Overview | Complete | Overview | Partial | Partial | Partial | Check discovery and ordering on real links | P1 | Partial |
 | Quota percentage and group fallback | Overview | Complete | Overview | Partial | Partial | Partial | Compare shared and unmetered cases | P1 | Partial |
 | Per-device Internet switch | Overview | Complete | Devices | Partial | Partial | Partial | Verify live enforcement and concurrent edits after startup warnings | P1 | Partial |
 | Search and status filters | Devices | Complete | Devices | Partial | Partial | Partial | Match all desktop filter choices | P2 | Partial |
 | Previous approvals for manual review | Devices | Complete | Devices | Partial | Partial | Partial | Check end-to-end event projection after missing approvals | P1 | Partial |
-| Rename device | Devices | Complete | Devices | Partial | Partial | Not Tested | Compare persisted aliases across reload | P2 | Partial |
+| Rename device | Devices | Complete | Devices | Partial | Partial | Partial | Compare aliases after physical rediscovery and restart | P2 | Partial |
 | Remove selected and clear devices | Devices | Complete | - | Missing | Missing | Partial | Delete without restoring stale access | P1 | Missing |
 | Device export and import | Devices | Complete | - | Missing | Missing | Partial | Desktop rollback tested. Web needs protected upload and merge | P2 | Missing |
 | Create and edit speed profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Concurrent edit and equivalent validation | P1 | Partial |
@@ -38,9 +40,9 @@ In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators
 | Group speed pooling and fallback | Profiles and groups | Complete | Devices | Partial | Partial | Not Tested | Validate concurrent transfers | P1 | Partial |
 | Reset group usage | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preview and guard current cycle | P1 | Missing |
 | Delete group | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preserve per-device decisions | P2 | Missing |
-| Set upload and download rates | Quota and bandwidth | Complete | Devices | Partial | Partial | Not Tested | Validate LAN exclusions and throughput | P1 | Partial |
-| Session daily weekly monthly quota | Quota and bandwidth | Complete | Devices | Partial | Partial | Not Tested | Unit selection and period changes | P1 | Partial |
-| Device session reset | Quota and bandwidth | Complete | Devices | Partial | Partial | Not Tested | Check independent monthly usage | P1 | Partial |
+| Set upload and download rates | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Validate LAN exclusions and throughput on real hardware | P1 | Partial |
+| Session daily weekly monthly quota | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Compare live period changes across midnight and crash recovery | P1 | Partial |
+| Device session reset | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Verify live traffic at reset and active sessions | P1 | Partial |
 | Reset device totals | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Preview and verify scope | P1 | Missing |
 | Reset monthly usage | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Verify reset boundaries | P1 | Missing |
 | Recover recorded monthly limits | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Preview before applying | P1 | Missing |
@@ -59,7 +61,7 @@ In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators
 | Site requests and blocked attempts | Reports | Complete | Reports | Partial | Partial | Not Tested | Validate detection and deduplication | P1 | Partial |
 | Site status colors and icons | Reports | Complete | Reports | Partial | Partial | Partial | Compare allowed blocked and unknown states | P3 | Partial |
 | Top domains | Reports | Complete | Reports | Partial | Partial | Not Tested | Compare ranking and intervals | P2 | Partial |
-| Quota alerts | Reports | Complete | Reports | Partial | Partial | Not Tested | Verify 80 and 90 percent transitions | P1 | Partial |
+| Quota alerts | Reports | Complete | Reports | Partial | Partial | Partial | Verify persisted report and notification delivery across clock changes | P1 | Partial |
 | Export CSV | Reports | Complete | Reports | Partial | Partial | Not Tested | Compare rows and spreadsheet safety | P2 | Partial |
 | Export workbook | Reports | Complete | - | Missing | Missing | Not Tested | Provide equivalent XLSX | P2 | Missing |
 | Delete visits by device or all | Reports | Complete | - | Missing | Missing | Not Tested | Authorize and preview deletion | P1 | Missing |

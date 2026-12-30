@@ -1,3 +1,12 @@
+# 1.0.60 validation
+
+- The [initial Windows run](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52679196752) rejected the old table test after the centered label moved inside a contrast border. Commit 3315d1a checks the new structure and keeps the alignment and fill assertions.
+- [Windows run for fd7664a](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52679928519) passed TrafficChecks, application build and the Views step. Coverage includes credential protection, role checks, HTTP 409, WPF layout, clock boundaries, quota warning jumps, browser controls, database recovery, live dashboard writes through the dispatcher and preserved monthly usage after session reset.
+- After 3ba783c and 3de1966 the local script syntax and Chromium checks passed at 320, 360, 390, 768, 1366 and 1920 px. The fixtures exercise Arabic and English, all four themes, quota bands, live group rows, stale drafts, removals and open details.
+- Synthetic Chromium check on this host, 100 simulated clients and 30 full changes of displayed speeds per width, with a forced layout read. No card replacements, lost focus, lost draft or scroll movement. Median update was 26.3 ms at 390 px and 18.2 ms at 1366 px. These exclude network latency.
+- For the exact release commit check [branch runs](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions?query=branch%3Aaudit%2Fdevice-sync-60) and [main workflows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions?query=branch%3Amain). The upgrade fixture uses the production installer directives with version labels 1.0.59 and 1.0.60 and preserved test JSON. Prerequisite installation and launch actions are excluded.
+- Needs real testing on isolated Windows equipment. Verify hotspot first setup, client forwarding, WAN throughput during simultaneous LAN transfers, real-device reconnects, suspended browser tabs, reboot and recovery after sudden power loss.
+
 # 1.0.59 validation
 
 [Windows verification for fb3a839](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52671555304) passed. Local cross-build of Tests/Views had zero errors and warnings. Node syntax check passed.

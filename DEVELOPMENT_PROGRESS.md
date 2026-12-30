@@ -1,3 +1,18 @@
+# RoutePilot 1.0.60
+
+Baseline v1.0.59 (98513b7). [Session](SESSION_STATE.md) · [Backlog](TASK_BACKLOG.md) · [Verification](TEST_REPORT.md) · [Audit](AUDIT_REPORT.md) · [Matrix](WEB_FEATURE_PARITY.md)
+
+| Commit | Changes |
+|---|---|
+| e5b35ec, 2f3cea8, 18d81b5 | P1. Dashboard device snapshots, revision guards, desktop draft preservation, live details, removal, conflict and role tests. |
+| 655cf96, 3315d1a | Centered quota bars in desktop devices and groups. Matching browser bars and threshold checks in 2f3cea8. |
+| 659822c | P0. Removed prefilled Wi-Fi credentials from initial and reset selections. Protected custom passwords survive reload. |
+| 4c5f7d2 | P1. Exact warning boundaries and persistence. Reject quotas below one byte. |
+| 3ba783c, 3de1966 | Shared legacy quota units and stable group member rows during refresh. |
+| 029b079, fd7664a | Version files, upgrade fixture, README and bilingual release notes. |
+
+10 of 22 tasks complete (45.5%). The extra task is the discovered Wi-Fi credential issue. No row has full web parity. See the matrix for evidence and unresolved tests. Next P1 is interrupted accounting writes and reconciliation around calendar and group renewals. Confirm remote status before changing main or publishing.
+
 # RoutePilot 1.0.59
 
 Baseline 03ca8ca. [Session](SESSION_STATE.md) · [Backlog](TASK_BACKLOG.md) · [Evidence](TEST_REPORT.md) · [Audit](AUDIT_REPORT.md) · [Web coverage](WEB_FEATURE_PARITY.md)

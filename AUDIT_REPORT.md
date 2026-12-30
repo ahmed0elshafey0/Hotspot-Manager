@@ -1,5 +1,15 @@
 # RoutePilot audit
 
+## 1.0.60 findings
+
+- P0. New and reset hotspot selections included a common prefilled password. MainWindow.xaml.cs now uses an empty password and checks for blank input. The existing DPAPI load path remains intact. Users who kept the old shared value should replace it. The application does not rotate saved credentials automatically.
+- P1. Device updates refreshed a subset of browser fields and could overwrite a newer policy. MainWindow.Web.cs, Services/DeviceEdits.cs and Services/LanDashboard.cs check a per-device revision and local unsaved edits on the dispatcher. Policy revisions protect groups and profiles. Missing devices and outdated edits return 409. Previously open browser tabs must reload after the upgrade. Role checks run before conflict checks. A desktop group editor blocks remote group saves until closed.
+- P1. Web/dashboard.html updates existing cards and open details using device keys, preserves edits, removes deleted devices and skips overlapping polls. The visible Devices panel requests a compact snapshot every three seconds after the previous request completes. This skips unrelated report, website and network queries. The 30-day detail report loads when opened. Live values refresh separately. Conflicts require manual review. Drafts last for the current page only.
+- P1. A large transfer could generate a late near-limit warning after exhaustion. Engine/QuotaWarnings.cs and MainWindow.xaml.cs now separate 80% and 90% warnings from the monitor's exhaustion event. Equivalent limits keep the previous warning state. Limits that would truncate to zero bytes are rejected.
+- P1. Unitless stored quotas were enforced as GB while warning calculations and editor defaults could use MB. QuotaState.UnitFor matches existing enforcement for stored limits and defaults a new editor to MB.
+- UI. The 8-pixel strip placed the caption above it. MainWindow.xaml, GroupsEditor and dashboard meters use a centered 30-pixel track. Green #176648 below 50%, orange #C3782D below 80%, then red #AE445A. The no-limit monthly fallback remains.
+- Remaining risk. Verify a crash between separate engine, calendar and report writes. Physical throughput, reboot, packet filtering and update behavior require isolated Windows hardware. No claim of a complete code audit.
+
 ## Baseline v1.0.56
 
 The previous release has a separate allowlist. Desktop and web share SaveDeviceAccess. Missing decisions do not authorize a device from its history. The new desktop review filter and shared quota display still need browser coverage.

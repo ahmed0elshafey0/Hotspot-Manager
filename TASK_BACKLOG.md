@@ -2,6 +2,7 @@
 
 Count only completed items with evidence. Split tasks as evidence emerges. Each feature requires shared logic, desktop and web behavior, live synchronization, authorization, regression checks and matrix updates. Avoid changes to working behavior outside each fix.
 
+- [x] P0 Remove the prefilled Wi-Fi hotspot secret on fresh setup and routing reset. Preserve protected custom credentials.
 - [x] P0 Remove shared default credential, enforce consistent new password rules, preserve existing custom login.
 - [x] P0 Revalidate queued dashboard commands against live session and host state.
 - [x] P0 Test removal with failed access writes and failed SQLite transactions.
@@ -9,8 +10,8 @@ Count only completed items with evidence. Split tasks as evidence emerges. Each 
 - [x] P0 Verify route startup, adapter changes, DHCP, gateway and firewall cleanup without modifying a live user's network.
 - [x] P1 Match device permission review and shared quota indicators on both surfaces.
 - [x] P1 Refresh the browser access switch when device data changes.
-- [ ] P1 Synchronize remaining device policy and connection changes without overwriting edits.
-- [ ] P1 Verify metering, calendar boundaries, shared quotas, alerts and crash recovery.
+- [x] P1 Synchronize remaining device policy and connection changes without overwriting edits.
+- [ ] P1 Verify metering, calendar boundaries, shared quotas, alerts and crash recovery. Threshold and jump tests added in 1.0.60. Next, simulate interrupted writes between counter stores and verify group and calendar reconciliation.
 - [ ] P1 Validate WAN shaping, concurrent clients, upload and download accuracy.
 - [ ] P1 Review DNS, TLS, QUIC, IPv6, application matching and timed rules, including false positives.
 - [x] P1 Share session policy editing and invalidate sessions on save.
