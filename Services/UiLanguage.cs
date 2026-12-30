@@ -108,6 +108,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["SourceHint"] = ("Choose an internet source", "اختر مصدر الإنترنت"),
         ["TargetHint"] = ("Choose an output adapter", "اختر محوّل المشاركة"),
         ["AddressHint"] = ("Choose an IP address", "اختر عنوان IP"),
+        ["UnknownDevices"] = ("Unknown devices", "الأجهزة غير المعروفة"),
         ["DeviceHint"] = ("Name, IP or MAC", "الاسم أو IP أو MAC"),
         ["DomainHint"] = ("example.com", "example.com"),
         ["ReportHint"] = ("Device, site or event", "جهاز أو موقع أو حدث"),

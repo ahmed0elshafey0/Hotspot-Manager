@@ -197,10 +197,11 @@ public partial class MainWindow : Window
         TargetAdapterSelector.ItemsSource = _targetAdapters;
         DevicesGrid.ItemsSource = CreateDeviceView(_devices);
         var connectedView = CreateDeviceView(_devices, item => ((DeviceRow)item).MatchesSearch(HomeDeviceSearch.Text.Trim()));
-        HomeConnectedDevicesGrid.ItemsSource = connectedView;
+        GroupDeviceRows(HomeConnectedDevicesGrid, connectedView);
         HomeDeviceSearch.TextChanged += (_, _) => connectedView.Refresh();
-        _allDevicesView = CreateDeviceView(_allDevices, FilterManagementDevice);
-        AllDevicesGrid.ItemsSource = _allDevicesView;
+        var managementView = CreateDeviceView(_allDevices, FilterManagementDevice);
+        _allDevicesView = managementView;
+        GroupDeviceRows(AllDevicesGrid, managementView);
         try { ReportsTabs.SelectedIndex = 0; } catch { }
         LoadQuotaState();
         EnsureCurrentMonthUsage(saveWhenChanged: true);
@@ -727,6 +728,7 @@ public partial class MainWindow : Window
                 throw new InvalidDataException("Invalid saved rules or accounts.");
         });
 
+        ShowUnknownDevices = _engineSettings.ShowUnknownDevices;
         PrimaryDnsBox.Text = _engineSettings.PrimaryDns;
         SecondaryDnsBox.Text = _engineSettings.SecondaryDns;
         RefreshNotificationControls();
@@ -2189,6 +2191,43 @@ public partial class MainWindow : Window
             catch (Exception ex) { _previouslyAllowed.Clear(); ManagementStatusText.Message = ex.Message; }
         }
         _allDevicesView.Refresh();
+    }
+
+    public static readonly DependencyProperty ShowUnknownDevicesProperty =
+        DependencyProperty.Register(nameof(ShowUnknownDevices), typeof(bool), typeof(MainWindow), new PropertyMetadata(true));
+
+    public bool ShowUnknownDevices
+    {
+        get => (bool)GetValue(ShowUnknownDevicesProperty);
+        private set => SetValue(ShowUnknownDevicesProperty, value);
+    }
+
+    private void GroupDeviceRows(DataGrid grid, ListCollectionView view)
+    {
+        var sections = new PropertyGroupDescription(nameof(DeviceRow.IsUnknown));
+        sections.SortDescriptions.Add(new(nameof(CollectionViewGroup.Name), ListSortDirection.Ascending));
+        view.GroupDescriptions.Add(sections);
+        view.IsLiveGrouping = true;
+        grid.GroupStyle.Add((GroupStyle)FindResource("DeviceSections"));
+        grid.ItemsSource = view;
+    }
+
+    private void ToggleUnknown_Click(object sender, RoutedEventArgs e)
+    {
+        _engineSettings.ShowUnknownDevices = !ShowUnknownDevices;
+        try { WriteSettings(); }
+        catch (Exception error)
+        {
+            _engineSettings.ShowUnknownDevices = ShowUnknownDevices;
+            ThemedMessageDialog.Show(error.Message, T("Unknown devices","الأجهزة غير المعروفة"), MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+        ShowUnknownDevices = _engineSettings.ShowUnknownDevices;
+        if (!ShowUnknownDevices)
+        {
+            if (AllDevicesGrid.SelectedItem is DeviceRow { IsUnknown: true }) AllDevicesGrid.UnselectAll();
+            if (HomeConnectedDevicesGrid.SelectedItem is DeviceRow { IsUnknown: true }) HomeConnectedDevicesGrid.UnselectAll();
+        }
     }
 
     internal static ListCollectionView CreateDeviceView(ObservableCollection<DeviceRow> rows, Predicate<object>? filter = null)

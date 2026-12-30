@@ -497,7 +497,7 @@ public partial class MainWindow
                 .Select(d =>
             {
                 var editor = QuotaEditorValues(d.MacAddress);
-                return new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
+                return new { mac = d.MacAddress, name = d.DeviceType, unknown = d.IsUnknown, ip = d.IpAddress,
                 deviceToken = DeviceToken(d), period = editor.Period, amount = editor.Amount, unit = editor.Unit,
                 effective = _quotaState.Policies.For(d.MacAddress)!=null && _trafficEngine.GetDevice(d.MacAddress) is { } snap ?
                     _quotaState.Policies.Resolve(snap) : (EffectiveAccess?)null,

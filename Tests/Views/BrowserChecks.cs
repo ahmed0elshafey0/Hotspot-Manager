@@ -141,10 +141,10 @@ internal static class BrowserChecks
                     meter(probe,percent);
                     const bar=probe.firstChild,fill=bar.querySelector('span'),caption=bar.querySelector('b');
                     const rect=bar.getBoundingClientRect(),label=caption.getBoundingClientRect();
-                    if(rect.height<28 || Math.abs(rect.top+rect.height/2-label.top-label.height/2)>1 ||
+                    if(getComputedStyle(caption).backgroundColor!=='rgba(0, 0, 0, 0)'||!getComputedStyle(caption).backgroundImage.includes('gradient')||rect.height<28 || Math.abs(rect.top+rect.height/2-label.top-label.height/2)>1 ||
                        Math.abs(rect.left+rect.width/2-label.left-label.width/2)>1 || caption.textContent!==percent+'%' ||
                        Math.abs(fill.getBoundingClientRect().width-rect.width*percent/100)>1 ||
-                       getComputedStyle(fill).backgroundColor!==(percent>=80?'rgb(174, 68, 90)':percent>=50?'rgb(195, 120, 45)':'rgb(23, 102, 72)'))
+                       getComputedStyle(fill).backgroundColor!==(percent>=80?'rgb(174, 68, 90)':percent>=50?'rgb(172, 85, 13)':'rgb(23, 102, 72)'))
                       throw Error('Quota bar '+percent);
                     probe.remove();
                   }
@@ -158,6 +158,22 @@ internal static class BrowserChecks
                      fields[0].value!=='7'||fields[2].value!=='42'||fields[3].value!=='Monthly'||fields[4].value!=='GB'||
                      accessCard.querySelector('[data-conflict]').hidden||$('devices').querySelectorAll('article').length!==2)
                     throw Error('Draft, quota or membership sync');
+                  const extra={...device,mac:'02:00:00:10:01:20',name:'Unknown',unknown:true,online:true};
+                  state.clients.push(extra);refreshOnline(state);refreshDeviceCards(state);
+                  const hiddenRow=$('devices').querySelector('[data-unknown=true]');
+                  const hiddenLive=$('online').querySelector('[data-unknown=true]');
+                  if(!hiddenRow||!hiddenLive||hiddenRow.hidden||hiddenLive.hidden)throw Error('Unknown devices default');
+                  $('devices').querySelector('.unknown-toggle').click();
+                  refreshDeviceCards(state);refreshOnline(state);
+                  if(!hiddenRow.hidden||!hiddenLive.hidden||localStorage.getItem('showUnknownDevices')!=='false')
+                    throw Error('Unknown devices collapsed');
+                  Object.assign(extra,{unknown:false,name:'Named'});
+                  refreshDeviceCards(state);refreshOnline(state);
+                  if(hiddenRow.hidden||hiddenLive.hidden)throw Error('Renamed device hidden');
+                  extra.unknown=true;refreshDeviceCards(state);
+                  $('devices').querySelector('.unknown-toggle').click();
+                  if(hiddenRow.hidden||localStorage.getItem('showUnknownDevices')!=='true')throw Error('Unknown devices restored');
+                  state.clients.pop();refreshDeviceCards(state);refreshOnline(state);
                   const originalPost=post;
                   post=async()=>({sessions:[],requests:[]});
                   showDetail(device);

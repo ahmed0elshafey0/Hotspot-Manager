@@ -10,6 +10,7 @@ public enum NotificationKind
 
 public sealed class EngineSettings
 {
+    public bool ShowUnknownDevices { get; set; } = true;
     public List<SiteRule> SiteRules { get; set; } = [];
     // A device can remain in the editor even before its first rule is added.
     public Dictionary<string, bool> DeviceBlockGroups { get; set; } = [];

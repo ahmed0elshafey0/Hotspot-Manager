@@ -73,9 +73,12 @@ summary{color:var(--ink)}
 .quota{position:relative;isolation:isolate;overflow:hidden;background:var(--page);text-align:center;font-weight:700;color:var(--ink);direction:ltr;font-size:14px;margin-block:6px}
 .quota{display:grid;place-items:center;min-height:30px;border-radius:6px}
 .quota.unmetered{background:var(--soft);border:1px solid var(--line);font-size:12px}
-.quota b{background:var(--panel);border-radius:5px;padding:1px 6px;line-height:1.35}
+.quota b{width:100%;line-height:1.35}
+.quota[role=progressbar] b{background:linear-gradient(to right,#fff var(--used),var(--ink) var(--used));background-clip:text;-webkit-background-clip:text;color:transparent}
+@media(forced-colors:active){.quota[role=progressbar] b{color:CanvasText;background:none}}
+.unknown-toggle{width:100%;background:var(--soft);color:var(--ink);text-align:start}
 .quota span{position:absolute;inset:0 auto 0 0;z-index:-1;background:#176648;border-radius:5px}
-.quota .medium{background:#c3782d}.quota .high{background:#ae445a}
+.quota .medium{background:#ac550d}.quota .high{background:#ae445a}
 #scope,#hours{padding:14px;background:var(--page)}
 #scope input[type=search]{background:var(--panel)}
 #choices{max-height:200px;overflow:auto}
@@ -569,15 +572,49 @@ function reports(usage){
 }
 $('visitsTab').onclick=()=>reports(false);
 $('usageTab').onclick=()=>reports(true);
+let showUnknown=localStorage.getItem('showUnknownDevices')!=='false';
+function groupUnknown(list){
+ const table=list.id==='online';
+ let header=list.querySelector('[data-unknown-header]');
+ const rows=[...list.querySelectorAll(':scope > [data-mac]')];
+ const unknown=rows.filter(r=>r.dataset.unknown==='true');
+ if(!unknown.length){header?.remove();return}
+ if(!header){
+  header=node(list,table?'tr':'div','');
+  header.dataset.unknownHeader='1';
+  const host=table?node(header,'td',''):header;
+  if(table)host.colSpan=4;
+  button(host,'',()=>{
+   showUnknown=!showUnknown;
+   try{localStorage.setItem('showUnknownDevices',String(showUnknown))}catch{toast(tr('Could not save display preference','تعذر حفظ اختيار العرض'))}
+   groupUnknown($('online'));$('clientSearch').oninput();
+  },'unknown-toggle');
+ }
+ // Move only rows that have changed sections. Keep existing editors and drafts.
+ for(const row of rows){
+  const after=!!(header.compareDocumentPosition(row)&Node.DOCUMENT_POSITION_FOLLOWING);
+  if(row.dataset.unknown==='true'){if(!after)list.append(row)}
+  else if(after)header.before(row);
+ }
+ const count=unknown.filter(r=>r.dataset.filtered!=='true').length;
+ header.hidden=!count;
+ const toggle=header.querySelector('button');
+ toggle.textContent=(showUnknown?'▼ ':root.dir==='rtl'?'◀ ':'▶ ')+tr('Unknown devices','الأجهزة غير المعروفة')+' ('+count+')';
+ toggle.setAttribute('aria-expanded',String(showUnknown));
+ for(const row of unknown)row.hidden=!showUnknown||row.dataset.filtered==='true';
+}
 function filter(id,term,message){
  const root=$(id);
  root.querySelector('.empty')?.remove();
  let visible=0;
  for(const row of root.children){
+  if(row.hasAttribute('data-unknown-header'))continue;
   row.hidden=!row.dataset.search.includes(term.trim().toLowerCase()) ||
     (id==='devices' && $('reviewAccess').checked && row.dataset.review!=='true');
+  if(id==='devices')row.dataset.filtered=String(row.hidden);
   if(!row.hidden)visible++;
  }
+ if(id==='devices')groupUnknown(root);
  if(!visible)node(root,'p',term||(id==='devices'&&$('reviewAccess').checked)?tr("No matches.",'لا توجد نتائج مطابقة.'):message,'empty');
 }
 $('clientSearch').oninput=()=>filter('devices',$('clientSearch').value,tr("No devices recorded.",'لا توجد أجهزة مسجلة.'));
@@ -598,6 +635,7 @@ function meter(parent,percent){
  if(percent==null){node(parent,'span','—','muted');return}
  percent=Math.min(100,Math.max(0,Math.floor(percent)));
  const bar=node(parent,'div','','quota');
+ bar.style.setProperty('--used',percent+'%');
  node(bar,'b',percent+'%');
  bar.setAttribute('role','progressbar');
  bar.setAttribute('aria-label',tr("Quota usage",'استهلاك الحصة'));
@@ -1346,6 +1384,8 @@ function refreshOnline(s){
    node(row,'td','').dir='ltr';node(row,'td','').dir='ltr';node(row,'td','');
   }
   rows.delete(c.mac);
+  row.dataset.unknown=String(!!c.unknown);
+  if(!c.unknown)row.hidden=false;
   const [name,ip,speed,quota]=row.children;
   if(name.textContent!==c.name)name.firstChild.textContent=c.name;
   if(ip.textContent!==c.ip)ip.textContent=c.ip;
@@ -1354,6 +1394,7 @@ function refreshOnline(s){
   if(quota.dataset.key!==key){quota.replaceChildren();overviewMeter(quota,c);quota.dataset.key=key}
  }
  for(const row of rows.values())row.remove();
+ groupUnknown(list);
  const empty=list.querySelector('.empty');
  if(count)empty?.parentElement.remove();
  else if(!empty)node(node(list,'tr',''),'td',tr("No devices online.",'لا توجد أجهزة متصلة.'),'empty').colSpan=4;
@@ -1463,6 +1504,7 @@ function refreshDeviceCards(next){
   if(expanded&&card.querySelector('details'))card.querySelector('details').open=true;
   }
   card.client=c;
+  card.dataset.unknown=String(!!c.unknown);
   const search=[c.name,c.ip,c.mac,g?.name,g?.profile].join(' ').toLowerCase();
   if(card.dataset.search!==search)card.dataset.search=search;
   if(card.dataset.review!==String(!!c.reviewAccess))card.dataset.review=String(!!c.reviewAccess);

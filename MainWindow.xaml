@@ -554,6 +554,45 @@
         </Style>
         <SolidColorBrush x:Key="RuleGreen" Color="{DynamicResource RuleInkColor}"/>
         <SolidColorBrush x:Key="CellDivider" Color="{DynamicResource BodyBrushColor}" Opacity="0.11"/>
+        <controls:QuotaClip x:Key="QuotaClip"/>
+        <GroupStyle x:Key="DeviceSections">
+            <GroupStyle.ContainerStyle>
+                <Style TargetType="GroupItem">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="GroupItem">
+                                <StackPanel>
+                                    <Button x:Name="UnknownHeader" Visibility="Collapsed" Click="ToggleUnknown_Click"
+                                            Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource EdgeBrush}"
+                                            Foreground="{DynamicResource TextBrush}" HorizontalContentAlignment="Left"
+                                            Style="{StaticResource ThemedButtonStyle}" Padding="12,7" Margin="0,4,0,2">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="UnknownArrow" Text="▼" FontSize="11" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding [UnknownDevices], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" Margin="9,0" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding ItemCount}" Foreground="{DynamicResource MutedBrush}"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <ItemsPresenter x:Name="SectionRows"/>
+                                </StackPanel>
+                                <ControlTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Name}" Value="True">
+                                        <Setter TargetName="UnknownHeader" Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Name}" Value="True"/>
+                                            <Condition Binding="{Binding ShowUnknownDevices, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter TargetName="UnknownArrow" Property="Text" Value="▶"/>
+                                        <Setter TargetName="SectionRows" Property="Visibility" Value="Collapsed"/>
+                                    </MultiDataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </GroupStyle.ContainerStyle>
+        </GroupStyle>
         <DataTemplate x:Key="QuotaUsageCell">
             <Grid Height="30" Margin="6,3" VerticalAlignment="Center" FlowDirection="LeftToRight">
                 <ProgressBar x:Name="Meter" Height="30" VerticalAlignment="Center" Minimum="0" Maximum="100" Value="{Binding QuotaPercent, Mode=OneWay, TargetNullValue=0}"
@@ -570,15 +609,23 @@
                         </ControlTemplate>
                     </ProgressBar.Template>
                 </ProgressBar>
-                <Border x:Name="CaptionPlate" VerticalAlignment="Center" HorizontalAlignment="Center"
-                        CornerRadius="5" Padding="6,1" Background="{DynamicResource PanelBrush}">
-                <TextBlock x:Name="UsageCaption" Margin="0" Text="{Binding QuotaPercent, StringFormat={}{0}%, TargetNullValue=—}" FontSize="14"
+                <TextBlock x:Name="UsageCaption" Text="{Binding QuotaPercent, StringFormat={}{0}%, TargetNullValue=—}" FontSize="14"
                            TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextBrush}"/>
-                </Border>
+                <Grid IsHitTestVisible="False">
+                    <Grid.Clip>
+                        <MultiBinding Converter="{StaticResource QuotaClip}">
+                            <Binding ElementName="Meter" Path="ActualWidth"/>
+                            <Binding ElementName="Meter" Path="ActualHeight"/>
+                            <Binding ElementName="Meter" Path="Value"/>
+                        </MultiBinding>
+                    </Grid.Clip>
+                    <TextBlock Text="{Binding Text, ElementName=UsageCaption}" FontSize="{Binding FontSize, ElementName=UsageCaption}"
+                               TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="White"/>
+                </Grid>
             </Grid>
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding QuotaBand}" Value="Medium"><Setter TargetName="Meter" Property="Foreground" Value="#C3782D"/></DataTrigger>
+                <DataTrigger Binding="{Binding QuotaBand}" Value="Medium"><Setter TargetName="Meter" Property="Foreground" Value="#AC550D"/></DataTrigger>
                 <DataTrigger Binding="{Binding QuotaBand}" Value="High"><Setter TargetName="Meter" Property="Foreground" Value="#AE445A"/></DataTrigger>
                 <DataTrigger Binding="{Binding UsesGroupQuota}" Value="True">
                     <Setter TargetName="UsageCaption" Property="Text">
@@ -596,7 +643,7 @@
                     <Setter TargetName="Meter" Property="AutomationProperties.Name" Value="{Binding [RPMonthlyFallback], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                     <Setter TargetName="UsageCaption" Property="FontSize" Value="12"/>
                     <Setter TargetName="UsageCaption" Property="Text" Value="{Binding MonthlyUsageText, StringFormat='∞  {0}'}"/>
-                    <Setter TargetName="CaptionPlate" Property="ToolTip" Value="{Binding [RPMonthlyFallback], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                    <Setter TargetName="UsageCaption" Property="ToolTip" Value="{Binding [RPMonthlyFallback], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>

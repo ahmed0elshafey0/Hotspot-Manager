@@ -58,7 +58,7 @@ internal static class ViewChecks
             {
                 var root = (FrameworkElement)column.CellTemplate.LoadContent();
                 var centered = root is Grid meter && column.SortMemberPath == "QuotaPercent"
-                    ? meter.Children.OfType<Border>().Single().Child is TextBlock caption &&
+                    ? !meter.Children.OfType<Border>().Any() && meter.Children.OfType<TextBlock>().Single() is TextBlock caption && caption.Background == null &&
                       caption.TextAlignment == TextAlignment.Center && caption.VerticalAlignment == VerticalAlignment.Center &&
                       meter.Children.OfType<ProgressBar>().Count() == 1
                     : root is TextBlock label ? label.TextAlignment == TextAlignment.Center :
@@ -606,7 +606,7 @@ internal static class ViewChecks
                 if (bar.ActualHeight < 28 || caption.VerticalAlignment != VerticalAlignment.Center ||
                     Math.Abs(caption.TranslatePoint(new System.Windows.Point(caption.ActualWidth/2,caption.ActualHeight/2),bar).Y - bar.ActualHeight/2) > 1 ||
                     indicator.Opacity != 1 || Math.Abs(indicator.ActualWidth - bar.ActualWidth * (percent ?? 0) / 100) > 1 ||
-                    percent.HasValue && ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFAE445A" : percent >= 50 ? "#FFC3782D" : "#FF176648"))
+                    percent.HasValue && ((SolidColorBrush)bar.Foreground).Color.ToString() != (percent >= 80 ? "#FFAE445A" : percent >= 50 ? "#FFAC550D" : "#FF176648"))
                     throw new Exception("Quota meter fill " + percent);
             }
         }
@@ -798,8 +798,30 @@ internal static class ViewChecks
         deviceView.SortDescriptions.Clear();
         deviceView.SortDescriptions.Add(new(nameof(DeviceRow.MacAddress), System.ComponentModel.ListSortDirection.Ascending));
         Scan(3);
-        if (!((DeviceRow)devices.Items[0]).IsUnknown)
-            throw new InvalidOperationException("Polling must preserve manual sorts");
+        if (((DeviceRow)devices.Items[0]).DeviceType != "Zed" || !((DeviceRow)devices.Items[2]).IsUnknown)
+            throw new InvalidOperationException("Manual sort inside named and unknown sections");
+        if (!window.ShowUnknownDevices || deviceView.Groups.Count!=2)
+            throw new Exception("Unknown group default");
+        window.UpdateLayout();
+        Button FindUnknown(DependencyObject parent)
+        {
+            if (parent is Button { Name: "UnknownHeader", IsVisible: true } result) return result;
+            for (int i=0; i<VisualTreeHelper.GetChildrenCount(parent); i++)
+                if (FindUnknown(VisualTreeHelper.GetChild(parent,i)) is Button found) return found;
+            return null;
+        }
+        var unknownHeader = FindUnknown(devices) ?? throw new Exception("Missing unknown device header");
+        var section = (GroupItem)unknownHeader.TemplatedParent;
+        var members = (ItemsPresenter)section.Template.FindName("SectionRows",section);
+        unknownHeader.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
+        if (members.Visibility!=Visibility.Collapsed) throw new Exception("Unknown rows still shown");
+        ReloadRoute();
+        if (window.ShowUnknownDevices || rows.Count!=3) throw new Exception("Unknown collapse persistence");
+        CallRoute("ToggleUnknown_Click",window,new RoutedEventArgs());
+        ReloadRoute();
+        if (!window.ShowUnknownDevices) throw new Exception("Unknown expand persistence");
+        Console.WriteLine("Unknown device grouping and preferences passed");
         Console.WriteLine("Device ordering and in-place updates passed");
         nav.SelectedIndex = 4;
         ((TabControl)window.FindName("PolicyTabs")).SelectedIndex = 2;
