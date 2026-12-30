@@ -1595,12 +1595,13 @@ function maintenancePanel(id,s){
  const panel=$(id),history=id==='historyTools';
  panel.hidden=actor.role!=='Administrator';
  if(panel.hidden){panel.replaceChildren();return}
- if(panel.childElementCount&&panel.lang===root.lang){
+ const registry=history?'':JSON.stringify((s.clients||[]).map(c=>[c.mac,c.name]));
+ if(panel.childElementCount&&panel.lang===root.lang&&panel.registry===registry){
   const days=panel.querySelector('input[type=number]');
   if(days&&days.value===days.defaultValue&&s.retentionDays!=null)days.defaultValue=String(s.retentionDays);
   return;
  }
- panel.lang=root.lang;panel.replaceChildren();
+ panel.registry=registry;panel.lang=root.lang;panel.replaceChildren();
  node(panel,'summary',history?tr('History and retention','السجل ومدة الاحتفاظ'):tr('Counters and monthly limits','العدادات وحدود الشهر'));
  const box=node(panel,'div','','stack');
  const options=node(box,'div','','row'),review=node(box,'div','','stack');
@@ -1612,10 +1613,18 @@ function maintenancePanel(id,s){
  ]:[
   ['month',tr('Reset monthly usage','تصفير استهلاك الشهر'),tr('All devices, including offline. Renews monthly quotas and groups renewing on day 1. Some devices may regain access.','كل الأجهزة بما فيها غير المتصلة. تتجدد الحصص الشهرية ومجموعات أول الشهر. قد يعود الإنترنت لبعض الأجهزة.')],
   ['totals',tr('Reset device totals','تصفير الإجماليات'),tr('All devices, including offline. Monthly counters, quotas and history stay intact.','جميع الأجهزة بما فيها غير المتصلة. لا تتغير عدادات الشهر والحصص والسجل.')],
+  ['remove',tr('Review deletion','مراجعة الحذف'),tr('Permanently removes the selected device records, approvals, quotas, requests and metering history. Stop sharing first.','حذف نهائي للأجهزة المحددة وصلاحياتها وحصصها وطلباتها وسجلّ الاستهلاك. أوقف المشاركة أولًا.')],
   ['limits',tr('Recover monthly limits','استعادة الحدود الشهرية'),tr('Only missing limits. Devices over quota may lose access.','الحدود المفقودة فقط. قد ينقطع الإنترنت عن الأجهزة المتجاوزة للحصة.')]
  ];
- let days;
+ let days,remove;
  for(const [kind,title,warning] of actions){
+  if(kind==='remove'){
+   remove=node(node(options,'label',tr('Delete saved devices','حذف الأجهزة المحفوظة')),'select','');
+   remove.required=true;remove.add(new Option(tr('Select a device','اختر جهازًا'),''));
+   for(const d of s.clients||[])remove.add(new Option(d.name+' · '+d.mac,d.mac));
+   remove.add(new Option(tr('ALL saved devices','جميع الأجهزة المحفوظة'),'all'));
+   searchableDevices(remove);remove.onchange=()=>review.replaceChildren();
+  }
   if(kind==='retention'){
    days=node(node(options,'label',tr('Keep days (0 keeps all)','أيام الاحتفاظ (0 للكل)')),'input','');
    days.type='number';days.required=true;days.min=0;days.max=3650;days.defaultValue=String(s.retentionDays??0);
@@ -1623,6 +1632,10 @@ function maintenancePanel(id,s){
   button(options,title,async()=>{
    status.textContent='';review.replaceChildren();
    const scope={kind};
+   if(kind==='remove'){
+    if(!remove.value){remove.reportValidity();return}
+    scope.target=remove.value;
+   }
    if(kind==='retention'){
     if(!days.reportValidity())return;
     scope.days=days.valueAsNumber;
@@ -1658,7 +1671,7 @@ function maintenancePanel(id,s){
      panel.inert=true;review.replaceChildren();
      try{
       await post('maintenance/apply',{ticket:data.ticket,current:password.value,confirm:true});
-      if(history){
+      if(history||kind==='remove'){
        clearReport();
        if(kind==='retention')days.defaultValue=days.value=String(scope.days);
       }

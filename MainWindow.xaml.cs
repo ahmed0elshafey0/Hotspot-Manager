@@ -2455,43 +2455,7 @@ public partial class MainWindow : Window
                 MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
-        try
-        {
-            FlushReportUsageBuffer();
-            // Revoke approval before deleting the saved record.
-            if (_trafficMonitor?.IsRunning == true)
-                _trafficMonitor.SetDevicePolicy(device.MacAddress, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
-
-            _trafficEngine.RemoveDevice(device.MacAddress, () => _database.DeleteDevice(device.MacAddress));
-            _deviceEdits.Invalidate(device.MacAddress);
-            if (_editingMac == device.MacAddress) _editingMac = null;
-            _quotaState.DeviceQuotas.Remove(device.MacAddress);
-            _quotaState.DeviceQuotaUnits.Remove(device.MacAddress);
-            _quotaState.DeviceQuotaPeriods.Remove(device.MacAddress);
-            _quotaState.Calendar.Remove(device.MacAddress);
-            _quotaState.Policies.RemoveMember(device.MacAddress);
-            ReconcileGroups(_quotaState.Policies);
-            foreach (var key in _reportUsageBuffer.Keys.Where(k => string.Equals(k.Mac, device.MacAddress, StringComparison.OrdinalIgnoreCase)).ToArray())
-                _reportUsageBuffer.Remove(key);
-            _quotaState.DeviceQuotaPeriodUsedBytes.Remove(device.MacAddress);
-            _quotaState.DeviceQuotaPeriodKeys.Remove(device.MacAddress);
-            _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
-            SaveQuotaState();
-            SyncMonitorClientsAndPolicies();
-
-            for (var i = _devices.Count - 1; i >= 0; i--)
-                if (_devices[i].MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase)) _devices.RemoveAt(i);
-            for (var i = _allDevices.Count - 1; i >= 0; i--)
-                if (_allDevices[i].MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase)) _allDevices.RemoveAt(i);
-
-            ManagementDetailsText.Message = "Select a device to view its details.";
-            ResetDeviceSessionButton.IsEnabled = false;
-            ManagementStatusText.Message = currentlyConnected
-                ? "Saved record deleted. Because the device is still connected, it may return as a fresh record on the next scan."
-                : "Device record and saved per-device data deleted.";
-            UpdateManagementSummary();
-            UpdateQuotaStatus();
-        }
+        try { RemoveSavedDevice(device,currentlyConnected); }
         catch (Exception ex)
         {
             SyncMonitorClientsAndPolicies();
@@ -2499,6 +2463,44 @@ public partial class MainWindow : Window
             ThemedMessageDialog.Show("The device record could not be fully deleted.\n\n" + ex.Message,
                 "Delete failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void RemoveSavedDevice(DeviceRow device,bool currentlyConnected)
+    {
+        FlushReportUsageBuffer();
+        // Revoke approval before deleting the saved record.
+        if (_trafficMonitor?.IsRunning == true)
+            _trafficMonitor.SetDevicePolicy(device.MacAddress, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
+
+        _trafficEngine.RemoveDevice(device.MacAddress, () => _database.DeleteDevice(device.MacAddress));
+        _deviceEdits.Invalidate(device.MacAddress);
+        if (_editingMac == device.MacAddress) _editingMac = null;
+        _quotaState.DeviceQuotas.Remove(device.MacAddress);
+        _quotaState.DeviceQuotaUnits.Remove(device.MacAddress);
+        _quotaState.DeviceQuotaPeriods.Remove(device.MacAddress);
+        _quotaState.Calendar.Remove(device.MacAddress);
+        _quotaState.Policies.RemoveMember(device.MacAddress);
+        ReconcileGroups(_quotaState.Policies);
+        foreach (var key in _reportUsageBuffer.Keys.Where(k => string.Equals(k.Mac, device.MacAddress, StringComparison.OrdinalIgnoreCase)).ToArray())
+            _reportUsageBuffer.Remove(key);
+        _quotaState.DeviceQuotaPeriodUsedBytes.Remove(device.MacAddress);
+        _quotaState.DeviceQuotaPeriodKeys.Remove(device.MacAddress);
+        _quotaState.DeviceQuotaWarningsShown.Remove(device.MacAddress);
+        SaveQuotaState(strict:true);
+        SyncMonitorClientsAndPolicies();
+
+        for (var i = _devices.Count - 1; i >= 0; i--)
+            if (_devices[i].MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase)) _devices.RemoveAt(i);
+        for (var i = _allDevices.Count - 1; i >= 0; i--)
+            if (_allDevices[i].MacAddress.Equals(device.MacAddress, StringComparison.OrdinalIgnoreCase)) _allDevices.RemoveAt(i);
+
+        ManagementDetailsText.Message = "Select a device to view its details.";
+        ResetDeviceSessionButton.IsEnabled = false;
+        ManagementStatusText.Message = currentlyConnected
+            ? "Saved record deleted. Because the device is still connected, it may return as a fresh record on the next scan."
+            : "Device record and saved per-device data deleted.";
+        UpdateManagementSummary();
+        UpdateQuotaStatus();
     }
 
     private void DeleteAllDevices_Click(object sender, RoutedEventArgs e)
@@ -2515,43 +2517,7 @@ public partial class MainWindow : Window
                 MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
-        try
-        {
-            FlushReportUsageBuffer();
-            // Revoke approvals before discarding local policy records.
-            if (_trafficMonitor?.IsRunning == true)
-            {
-                foreach (var snapshot in _trafficEngine.Devices.ToArray())
-                    _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
-            }
-
-            _trafficEngine.ClearDevices(_database.DeleteAllDevices);
-            _editingMac = null;
-            _deviceEdits.Retain(Array.Empty<string>());
-            _quotaState.DeviceQuotas.Clear();
-            _quotaState.DeviceQuotaUnits.Clear();
-            _quotaState.DeviceQuotaPeriods.Clear();
-            _quotaState.Calendar = new DeviceCalendarUsage { Day = DateTime.Today };
-            _reportUsageBuffer.Clear();
-            _quotaState.DeviceQuotaPeriodUsedBytes.Clear();
-            _quotaState.DeviceQuotaPeriodKeys.Clear();
-            _quotaState.Policies.RemoveMember(null);
-            ReconcileGroups(_quotaState.Policies);
-            _quotaState.DeviceQuotaWarningsShown.Clear();
-            SaveQuotaState();
-            SyncMonitorClientsAndPolicies();
-
-            _allDevices.Clear();
-            // Keep the live Hotspot tab intact; active clients can be rediscovered and saved as new records.
-            ManagementDetailsText.Message = "Device history cleared. Connected devices may be added again as fresh records.";
-            ResetDeviceSessionButton.IsEnabled = false;
-            ManagementStatusText.Message = connectedCount > 0
-                ? "All saved device records cleared. Connected clients may return on the next scan."
-                : "All saved device records, per-device quotas, and per-device metering history cleared.";
-            UpdateManagementSummary();
-            UpdateDeviceRowsFromEngine();
-            UpdateQuotaStatus();
-        }
+        try { RemoveAllSavedDevices(connectedCount); }
         catch (Exception ex)
         {
             SyncMonitorClientsAndPolicies();
@@ -2559,6 +2525,44 @@ public partial class MainWindow : Window
             ThemedMessageDialog.Show("Device records could not be fully cleared.\n\n" + ex.Message,
                 "Clear all failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void RemoveAllSavedDevices(int connectedCount)
+    {
+        FlushReportUsageBuffer();
+        // Revoke approvals before discarding local policy records.
+        if (_trafficMonitor?.IsRunning == true)
+        {
+            foreach (var snapshot in _trafficEngine.Devices.ToArray())
+                _trafficMonitor.SetDevicePolicy(snapshot.DeviceKey, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
+        }
+
+        _trafficEngine.ClearDevices(_database.DeleteAllDevices);
+        _editingMac = null;
+        _deviceEdits.Retain(Array.Empty<string>());
+        _quotaState.DeviceQuotas.Clear();
+        _quotaState.DeviceQuotaUnits.Clear();
+        _quotaState.DeviceQuotaPeriods.Clear();
+        _quotaState.Calendar = new DeviceCalendarUsage { Day = DateTime.Today };
+        _reportUsageBuffer.Clear();
+        _quotaState.DeviceQuotaPeriodUsedBytes.Clear();
+        _quotaState.DeviceQuotaPeriodKeys.Clear();
+        _quotaState.Policies.RemoveMember(null);
+        ReconcileGroups(_quotaState.Policies);
+        _quotaState.DeviceQuotaWarningsShown.Clear();
+        SaveQuotaState(strict:true);
+        SyncMonitorClientsAndPolicies();
+
+        _allDevices.Clear();
+        // Keep the live Hotspot tab intact; active clients can be rediscovered and saved as new records.
+        ManagementDetailsText.Message = "Device history cleared. Connected devices may be added again as fresh records.";
+        ResetDeviceSessionButton.IsEnabled = false;
+        ManagementStatusText.Message = connectedCount > 0
+            ? "All saved device records cleared. Connected clients may return on the next scan."
+            : "All saved device records, per-device quotas, and per-device metering history cleared.";
+        UpdateManagementSummary();
+        UpdateDeviceRowsFromEngine();
+        UpdateQuotaStatus();
     }
 
     private void RenameManagementDevice_Click(object sender, RoutedEventArgs e)

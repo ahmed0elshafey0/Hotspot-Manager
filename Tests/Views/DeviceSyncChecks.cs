@@ -132,6 +132,13 @@ internal static class DeviceSyncChecks
                after.Monthly!=(kind=="month"?0:saved.Monthly) || after.Quota!=2)
                 throw new Exception("Web reset leaked into other counters or approval");
         }
+        const string removeMac="02:00:00:00:02:11";
+        var removal=window.ReviewMaintenance(new("review",session,Scope:new("remove",removeMac)),()=>{}).GetAwaiter().GetResult();
+        var removalTicket=JsonSerializer.SerializeToElement(removal).GetProperty("ticket").GetGuid();
+        window.ReviewMaintenance(new("maintain",session,Ticket:removalTicket),()=>{}).GetAwaiter().GetResult();
+        var left=window.CreateDeviceBackup().Devices;
+        if(left.Any(d=>d.Mac==removeMac)||!left.Any(d=>d.Mac==saved.Mac&&d.Allowed))
+            throw new Exception("Selected deletion scope");
         Console.WriteLine("Desktop dashboard sync, conflict and monthly usage after session reset passed");
     }
 }

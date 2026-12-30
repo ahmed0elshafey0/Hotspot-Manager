@@ -23,6 +23,7 @@ public partial class MainWindow
             prior.Until<=Environment.TickCount64 || prior.Today!=today)) throw new DashboardConflictException();
         _review=null;
         var scope=(apply ? prior!.Scope : request.Scope) ?? throw new ArgumentException();
+        bool removal=scope.Kind=="remove";
         bool history=scope.Kind is "range" or "visits" or "retention";
         var retention=_engineSettings.RetentionDays;
         var revision=DashboardPolicyEdit.Version(_quotaState.Policies);
@@ -65,10 +66,23 @@ public partial class MainWindow
         }
         else
         {
-            if (scope.Kind is not ("month" or "totals" or "limits")) throw new ArgumentException();
+            if (scope.Kind is not ("month" or "totals" or "limits" or "remove")) throw new ArgumentException();
             if (GroupHost.Content is GroupsEditor || _editingMac is string editing && HasDesktopDraft(editing,"quota"))
                 throw new DashboardConflictException();
             devices=_database.GetDevices().Select(d=>d.MacAddress).Order(StringComparer.Ordinal).ToArray();
+            if (removal)
+            {
+                if (_restoringRoute || _startingRoute || WaitingForSavedRoute || _routeGate.CurrentCount==0 ||
+                    _ethernetSharingActive || _managedHotspot!=null || _trafficMonitor?.IsRunning==true || IsWifiHotspotActive())
+                    throw new SharingBusyException();
+                if (scope.Target!="all" && !devices.Contains(scope.Target)) throw new DashboardConflictException();
+                var selected=_allDevices.Where(d=>scope.Target=="all" || d.MacAddress==scope.Target)
+                    .OrderBy(d=>d.MacAddress,StringComparer.Ordinal).ToArray();
+                if (selected.Length!=(scope.Target=="all"?devices.Length:1) ||
+                    selected.Any(d=>HasDesktopDraft(d.MacAddress,"rename")||HasDesktopDraft(d.MacAddress,"limits")))
+                    throw new DashboardConflictException();
+                revision+=string.Join("/",selected.Select(d=>DeviceToken(d)));
+            }
             if (scope.Kind=="limits") limits=MissingLimits();
             if (apply && (!devices.SequenceEqual(prior!.Devices) || !limits.SequenceEqual(prior.Limits) ||
                 revision!=prior.Revision)) throw new DashboardConflictException();
@@ -79,12 +93,18 @@ public partial class MainWindow
         {
             var ticket=Guid.NewGuid();
             _review=new(ticket,request.Session,Environment.TickCount64+300000,today,scope,retention,devices,revision,limits,rows);
-            return new { ticket, count=history ? rows.Sum(p=>p.Count) : scope.Kind=="limits" ? limits.Length : devices.Length,
+            return new { ticket, count=history ? rows.Sum(p=>p.Count) : scope.Kind=="limits" ? limits.Length : removal && scope.Target!="all" ? 1 : devices.Length,
                 limits=limits.Select(p=>new {mac=p.Key,p.Value.Value,p.Value.Unit}).ToArray(),
                 month=today.ToString("yyyy-MM",CultureInfo.InvariantCulture), usage=FormatUsage(_quotaState.MonthlyUsedBytes) };
         }
         switch (scope.Kind)
         {
+            case "remove":
+                if (scope.Target=="all") RemoveAllSavedDevices(0);
+                else RemoveSavedDevice(_allDevices.Single(d=>d.MacAddress==scope.Target),false);
+                ClearImport();
+                UpdateHomeDashboard();
+                break;
             case "month":
                 ResetMonthlyUsage();
                 break;
