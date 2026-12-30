@@ -48,6 +48,19 @@ internal static class DeviceSyncChecks
         try { Request(editLimit);throw new Exception("Desktop limit draft overwritten"); }
         catch(DashboardConflictException) { }
         sessionBox.Text=initialText;
+        // Deny replacement of the synthetic fixture file while permitting ordinary reads.
+        void DenyWrite(string member, WebCommand command)
+        {
+            var path=(string)typeof(MainWindow).GetField(member,flags).GetValue(window);
+            var original=System.IO.File.ReadAllBytes(path);
+            using var held=System.IO.File.Open(path,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.Read);
+            try { Request(command);throw new Exception("Blocked settings replacement accepted"); }
+            catch(System.IO.IOException) { }
+            if (!System.IO.File.ReadAllBytes(path).SequenceEqual(original)) throw new Exception("Blocked write altered file");
+        }
+        DenyWrite("_quotaStatePath",editLimit);
+        if(Request(new("state")).GetProperty("hotspot").GetProperty("limitMb").GetDecimal()!=beforeLimit ||
+            sessionBox.Text!=initialText)throw new Exception("Quota rollback failure");
         var limited=Request(editLimit);
         if(limited.GetProperty("hotspot").GetProperty("limitMb").GetDecimal()!=1280)throw new Exception("Wi-Fi limit units");
         try { Request(editLimit);throw new Exception("Stale session limit"); }
@@ -58,6 +71,10 @@ internal static class DeviceSyncChecks
         var change=new WebCommand("wifiCredentials",RouteToken:restoredWifi.GetProperty("routeToken").GetGuid(),Consent:true,
             Ssid:"Test Wi-Fi",Passphrase:"fixture-wifi-67");
         typeof(MainWindow).GetField("_wifiDraft",flags).SetValue(window,false);
+        var priorPassword=passBox.Password;
+        DenyWrite("_engineSettingsPath",change);
+        if (priorPassword!=passBox.Password || Request(new("state")).GetProperty("routeToken").GetGuid()!=change.RouteToken)
+            throw new Exception("Credential rollback changed current route");
         var resultWifi=Request(change);
         if(passBox.Password!=change.Passphrase || resultWifi.GetRawText().Contains(change.Passphrase) ||
             resultWifi.GetProperty("hotspot").GetProperty("name").GetString()!=change.Ssid)
@@ -221,5 +238,6 @@ internal static class DeviceSyncChecks
         if(left.Any(d=>d.Mac==removeMac)||!left.Any(d=>d.Mac==saved.Mac&&d.Allowed))
             throw new Exception("Selected deletion scope");
         Console.WriteLine("Desktop dashboard sync, conflict and monthly usage after session reset passed");
+        ResourceChecks.Sample(Request,saved.Mac);
     }
 }
