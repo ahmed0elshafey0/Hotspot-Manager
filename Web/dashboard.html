@@ -193,7 +193,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 </aside>
 <main>
 <header><div class="row"><h1 id="title">نظرة عامة</h1><span id="status"></span></div>
-<div class="row"><button id="security" class="soft">تغيير كلمة المرور</button><button id="reload" class="soft">تحديث</button><button id="exit" class="red">تسجيل الخروج</button></div></header>
+<div class="row"><button id="quickSearch" class="soft" aria-keyshortcuts="Control+K" title="Ctrl+K" hidden>بحث</button><button id="security" class="soft">تغيير كلمة المرور</button><button id="reload" class="soft">تحديث</button><button id="exit" class="red">تسجيل الخروج</button></div></header>
 <article hidden id="weak">كلمة المرور ضعيفة أو افتراضية. غيّرها من الإعدادات.</article>
 <article id="clientOnly" class="stack" hidden></article>
 <section id="routing" class="stack" hidden><article class="stack" id="network"></article><button id="mapToggle" class="soft" aria-expanded="false" aria-controls="mapBody">خريطة الشبكة</button>
@@ -550,6 +550,7 @@ async function acceptSession(session){
  const admin=actor.role==='Administrator',client=actor.role==='Client';
  root.dataset.role=actor.role;
  for(const id of ['security','change','sessionAdmin','accounts','sharing'])$(id).hidden=!admin;
+ $('quickSearch').hidden=client||typeof HTMLDialogElement==='undefined'||!HTMLDialogElement.prototype.showModal;
  $('clientOnly').hidden=!client;
  document.querySelector('aside').hidden=client;
  $('status').hidden=client;
@@ -572,6 +573,79 @@ $('endOthers').onclick=async()=>{
  try{await post('revoke-others',{});$('listSessions').click()}catch(e){failure(e)}
 };
 $('reload').onclick=()=>send();
+function canSearch(){
+ return signedIn&&state&&!busy&&['Administrator','Operator','Viewer'].includes(actor.role)&&!$('devicePopup')&&
+  typeof HTMLDialogElement!=='undefined'&&HTMLDialogElement.prototype.showModal;
+}
+function openSearch(){
+ if(!canSearch())return;
+ const dialog=node(document.body,'dialog','');dialog.id='devicePopup';
+ const title=tr('Find a page or device','ابحث عن صفحة أو جهاز');
+ dialog.setAttribute('aria-label',title);
+ const row=node(dialog,'div','','row between');node(row,'h2',title);
+ button(row,tr('Close','إغلاق'),()=>dialog.close(),'soft');
+ const q=node(dialog,'input','');q.type='search';q.autocomplete='off';
+ q.placeholder=tr('Page, report, name, IP or MAC','صفحة، تقرير، اسم، IP أو MAC');q.setAttribute('aria-label',title);
+ const results=node(dialog,'div','','stack');
+ const serial=sessionSerial;
+ function filter(){
+  const term=q.value.trim().toLowerCase();
+  results.replaceChildren();
+  function add(label,go,keywords=''){
+   if(results.childElementCount>=60||!(label+' '+keywords).toLowerCase().includes(term))return;
+   button(results,label,()=>{
+    dialog.close();
+    if(signedIn&&!busy&&sessionSerial===serial)go();
+   },'soft');
+  }
+  for(const link of document.querySelectorAll('nav [data-panel]')){
+   if(!link.hidden)add(link.textContent.trim(),()=>navigate(link.dataset.panel),link.dataset.panel);
+  }
+  if(actor.role==='Administrator'){
+   for(const [target,label] of [
+    ['hostPreferences',tr('Startup and preferences','بدء التشغيل والتفضيلات')],
+    ['healthTools',tr('System health and certificate','صحة النظام والشهادة')],
+    ['webUpdates',tr('Software updates','تحديثات البرنامج')],
+    ['networkReview',tr('Network tools on the PC','أدوات الشبكة على الكمبيوتر')],
+    ['accounts',tr('Accounts','الحسابات')],
+    ...(state.hotspot?.wifi?[['hotspotSettings',tr('Wi-Fi hotspot','نقطة اتصال واي فاي')]]:[])
+   ])add(label,()=>{
+    navigate('settings');
+    const panel=$(target);if(panel.tagName==='DETAILS')panel.open=true;
+    panel.scrollIntoView({block:'center'});
+   },target);
+  }
+  for(const option of $('category').options){
+   add(tr('Reports','التقارير')+' · '+option.text,()=>{
+    navigate('reports');
+    const category=$('category');
+    if(category.value!==option.value){category.value=option.value;category.dispatchEvent(new Event('change'))}
+    category.focus();
+   },option.value);
+  }
+  for(const c of state.clients||[]){
+   add([c.name,c.ip,c.mac].filter(Boolean).join(' · '),()=>{
+    if(!state.clients.some(item=>item.mac===c.mac)){toast(tr('Device removed.','تم حذف الجهاز.'));return}
+    navigate('clients');$('reviewAccess').checked=false;
+    $('clientSearch').value=c.mac;$('clientSearch').oninput();$('clientSearch').focus();
+   });
+  }
+  if(!results.childElementCount)node(results,'small',tr('No matches.','لا توجد نتائج مطابقة.'));
+ }
+ q.oninput=filter;
+ q.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click()}
+  if(e.key==='ArrowDown'){e.preventDefault();results.querySelector('button')?.focus()}
+ };
+ dialog.onclose=()=>dialog.remove();filter();dialog.showModal();q.focus();
+}
+$('quickSearch').onclick=openSearch;
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&e.key.toLowerCase()==='k'&&canSearch()){
+  e.preventDefault();openSearch();
+ }
+});
 function navigate(id){
  const wasClients=!$('clients').hidden;
  if(state && snapshotChanged && !busy){render();snapshotChanged=false}
@@ -1037,6 +1111,7 @@ function renderPreferences(s){
  }
 }
 function render(){
+ $('quickSearch').textContent=tr('Search','بحث');
  const s=state;
  maintenancePanel('historyTools',s);
  if(actor.role==='Client'){

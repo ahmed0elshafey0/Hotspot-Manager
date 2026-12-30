@@ -39,8 +39,9 @@ public partial class MainWindow
             var reports=T("Reports","التقارير");
             entries.Add(new(T("Software updates","تحديثات البرنامج"),settings,()=>About(0,UpdateCard),"update download install تحديث تنزيل تثبيت"));
             entries.Add(new(T("Appearance and startup","المظهر وبدء التشغيل"),settings,()=>About(0),"theme settings language اللغة الثيم ويندوز"));
-            entries.Add(new(T("Web dashboard","لوحة الويب"),settings,()=>About(1),"web login password sessions تسجيل الدخول الجلسات كلمة المرور"));
-            entries.Add(new(T("Privacy","الخصوصية"),settings,()=>About(2),"privacy"));
+            entries.Add(new(T("Notifications","الإشعارات"),settings,()=>About(1),"alerts notifications تنبيهات"));
+            entries.Add(new(T("Web dashboard","لوحة الويب"),settings,()=>About(2),"web login password sessions تسجيل الدخول الجلسات كلمة المرور"));
+            entries.Add(new(T("Privacy","الخصوصية"),settings,()=>About(3),"privacy"));
             entries.Add(new(T("Routing","التوجيه"),"Wi-Fi · Ethernet · ICS",()=>MainTabControl.SelectedIndex=1,"hotspot gateway dns بوابة"));
             entries.Add(new(T("Network monitor","المراقبة"),T("Network map and diagnostics","خريطة الشبكة والتشخيص"),()=>OpenMonitor(this,new RoutedEventArgs()),"topology monitor"));
             entries.Add(new(T("Profiles and groups","الباقات والمجموعات"),T("Shared quota","الكوتة المشتركة"),()=>Groups(null,null),"profiles groups"));

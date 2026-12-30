@@ -312,6 +312,14 @@ internal static class BrowserChecks
                   if(!hp.hidden||hp.children.length)throw Error('Hotspot shown on Ethernet');
                   actor={role:'Viewer'};renderHotspot(hs);
                   if(!hp.hidden||hp.children.length)throw Error('Hotspot shown for viewer');
+                  signedIn=true;state={clients:[{mac:'02:00:00:07:07:07',name:'Search fixture',ip:'192.0.2.134'}]};
+                  document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));
+                  const lookup=$('devicePopup')?.querySelector('input');
+                  if(!lookup||$('devicePopup').textContent.includes('System health'))throw Error('Viewer search');
+                  lookup.value='192.0.2.134';lookup.oninput();
+                  if(!$('devicePopup').textContent.includes('Search fixture'))throw Error('Device search');
+                  $('devicePopup').remove();actor={role:'Client'};openSearch();
+                  if($('devicePopup'))throw Error('Client search permission');
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
                 })();
