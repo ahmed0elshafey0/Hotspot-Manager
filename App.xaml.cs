@@ -59,6 +59,15 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        try { new DatabaseService().RecoverDeviceImport(); }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show("Cannot recover the interrupted device import. Check storage and restart RoutePilot.\n" +
+                "تعذر استعادة بيانات الأجهزة. راجع التخزين وأعد تشغيل البرنامج.\n" + ex.Message,
+                "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
         Services.ThemeService.Initialize();
         base.OnStartup(e);
         // Explicit startup is required so WPF never creates a window in a secondary process.

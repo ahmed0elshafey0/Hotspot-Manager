@@ -450,6 +450,7 @@ public partial class MainWindow
         var now = DateTime.Now;
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
+            accessLoadFailed = _trafficEngine.AccessLoadFailed,
             mapSource=mapSource?.Name,upstream=mapSource?.DefaultGatewayIPv4,mapOutput,
             internet, source = adapter?.Name, sourceState = adapter?.Status,
             targetState = (TargetAdapterSelector.SelectedItem as AdapterRow)?.Status,

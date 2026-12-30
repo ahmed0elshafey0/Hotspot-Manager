@@ -36,6 +36,7 @@ internal static class StorageChecks
             db.Initialize();
             if (folder.GetFiles("*.bak").Length!=1 || db.GetDevices().Single().UserAlias!="Legacy")
                 throw new Exception("Migration failed to preserve data or snapshot exactly once");
+            CheckImportJournal(db, path);
             db.RecordEvent(mac, "INTERNET_ALLOWED", "approved");
             db.RecordEvent(mac, "CONNECTED", "activity");
             if (!db.LastAllowedDevices().Contains(mac)) throw new Exception("Missing access history");
@@ -94,5 +95,53 @@ internal static class StorageChecks
             Console.WriteLine("Legacy migration, snapshots, local boundaries and scoped deletion passed");
         }
         finally { folder.Delete(true); }
+    }
+
+    private static void CheckImportJournal(DatabaseService db, string path)
+    {
+        string file(string name) => Path.Combine(Path.GetDirectoryName(path)!, name);
+        var traffic = file("engine-traffic-state.json");
+        var access = traffic + ".access.json";
+        var quota = file("quota-state.json");
+        var engine = new HotspotManager.Engine.TrafficEngine(traffic);
+        engine.SetDeviceInternetEnabled("original", true);
+        var initial = File.ReadAllBytes(traffic);
+        for (var stop = 0; stop <= 3; stop++)
+        {
+            var receipt = db.BeginDeviceImport();
+            try
+            {
+                db.MergeDeviceRecords([], () =>
+                {
+                    if (stop >= 1) File.WriteAllText(quota, "{}");
+                    if (stop >= 2) File.WriteAllText(traffic, "{}");
+                    if (stop >= 3) File.WriteAllText(access, """{"Allowed":["new"]}""");
+                    throw new IOException("Simulated import interruption");
+                }, receipt);
+                throw new Exception("Expected aborted transaction");
+            }
+            catch (IOException ex) when (ex.Message == "Simulated import interruption") { }
+            var reopened = new DatabaseService(path);
+            reopened.RecoverDeviceImport();
+            reopened.RecoverDeviceImport();
+            var restored = new HotspotManager.Engine.TrafficEngine(traffic);
+            if (File.Exists(quota) || !initial.SequenceEqual(File.ReadAllBytes(traffic)) ||
+                !restored.EnsureDevice("original").InternetEnabled || restored.EnsureDevice("new").InternetEnabled)
+                throw new Exception($"Import rollback failed at {stop}");
+        }
+        var id = db.BeginDeviceImport();
+        db.MergeDeviceRecords([], () => File.WriteAllText(access, """{"Allowed":[]}"""), id);
+        new DatabaseService(path).RecoverDeviceImport();
+        if (new HotspotManager.Engine.TrafficEngine(traffic).EnsureDevice("original").InternetEnabled)
+            throw new Exception("Committed revocation was undone");
+        var pending = file("device-import.pending");
+        Directory.CreateDirectory(pending);
+        File.WriteAllText(Path.Combine(pending, "receipt"), Guid.NewGuid().ToString("N"));
+        try { db.RecoverDeviceImport(); throw new Exception("Unrelated import journal accepted"); }
+        catch (InvalidDataException) { }
+        if (!Directory.Exists(pending) || new HotspotManager.Engine.TrafficEngine(traffic).EnsureDevice("original").InternetEnabled)
+            throw new Exception("An unrelated journal changed access");
+        Directory.Delete(pending, true);
+        Console.WriteLine("Interrupted and committed device import recovery passed");
     }
 }

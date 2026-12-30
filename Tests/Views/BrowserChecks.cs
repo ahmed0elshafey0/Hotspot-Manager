@@ -91,6 +91,10 @@ internal static class BrowserChecks
                   const device=state.clients[0];
                   Object.assign(device,{quotaPercent:null,overviewPercent:66,reviewAccess:true,access:false});
                   render();
+                  state.accessLoadFailed=true;render();
+                  if(!$('accessWarning'))throw Error('Missing device approval warning');
+                  state.accessLoadFailed=false;render();
+                  if($('accessWarning'))throw Error('Stale device approval warning');
                   const shared=$('online').querySelector('[role=progressbar]');
                   if(shared?.getAttribute('aria-valuenow')!=='66'||!$('online').textContent.includes(tr('Group','مجموعة')))
                     throw Error('Overview group allowance');

@@ -258,7 +258,10 @@ public partial class MainWindow : Window
         CloseToTrayToggle.IsChecked = _engineSettings.CloseToTray;
         KeepDays.Text = _engineSettings.RetentionDays.ToString();
         Loaded += async (_, _) => await ApplyRetentionAsync(_engineSettings.RetentionDays);
-        if (_trafficEngine.AccessSaveFailed)
+        if (_trafficEngine.AccessLoadFailed)
+            Loaded += (_, _) => ManagementStatusText.Message = T("Device approvals could not be loaded at startup. Review access before sharing.",
+                "تعذر تحميل صلاحيات الأجهزة عند بدء التشغيل. راجع السماحات قبل المشاركة.");
+        else if (_trafficEngine.AccessSaveFailed)
             Loaded += (_, _) => ManagementStatusText.Message = T("Could not back up device access. Check write permissions.",
                 "تعذر حفظ نسخة من صلاحيات الأجهزة. راجع أذونات الكتابة.");
         if (_settingsFile.LoadFailed || _quotaFile.LoadFailed || _trafficEngine.LoadFailed)

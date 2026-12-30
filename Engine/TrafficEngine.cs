@@ -19,8 +19,8 @@ public sealed class TrafficEngine
     private readonly StateFile _accessFile = new();
     private string AccessPath => _statePath + ".access.json";
     private bool _independentAccess;
-    private bool _missingAccess;
-    internal bool LoadFailed => _file.LoadFailed || _accessFile.LoadFailed || _missingAccess;
+    internal bool AccessLoadFailed { get; private set; }
+    internal bool LoadFailed => _file.LoadFailed || AccessLoadFailed;
     internal bool AccessSaveFailed { get; private set; }
     private sealed class AccessList
     {
@@ -143,7 +143,8 @@ public sealed class TrafficEngine
             // A damaged or locked list must never resurrect an old approval.
             if (_accessFile.LoadFailed || _independentAccess)
             {
-                _missingAccess = true;
+                AccessLoadFailed = true;
+                _independentAccess = true;
                 foreach (var device in _devices.Values) device.InternetEnabled = false;
                 return;
             }
@@ -424,8 +425,7 @@ public sealed class TrafficEngine
                 _devices.Clear();
                 foreach (var pair in original) _devices[pair.Key] = pair.Value;
                 _lifetimeTotalBytes = total;
-                SavePersistentState(true);
-                SaveAccess();
+                // DeviceImportJournal restores the exact previous files, including absent ones.
                 throw;
             }
         }

@@ -6,7 +6,7 @@ using HotspotManager.Models;
 namespace HotspotManager.Services;
 
 /// <summary>Persistent registry for every hotspot client ever discovered by this app.</summary>
-public sealed class DatabaseService
+public sealed partial class DatabaseService
 {
     private readonly string _dbPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -612,7 +612,7 @@ public sealed class DatabaseService
         return cmd.ExecuteNonQuery();
     }
 
-    public void MergeDeviceRecords(IEnumerable<DeviceRow> devices, Action savePolicies, Dictionary<string,bool>? rules = null)
+    public void MergeDeviceRecords(IEnumerable<DeviceRow> devices, Action savePolicies, string importId, Dictionary<string,bool>? rules = null)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
@@ -648,6 +648,10 @@ public sealed class DatabaseService
                 cmd.ExecuteNonQuery();
             }
         }
+        cmd.Parameters.Clear();
+        cmd.CommandText = "INSERT OR REPLACE INTO Settings(Key,Value) VALUES('LastDeviceImport',$id)";
+        cmd.Parameters.AddWithValue("$id", importId);
+        cmd.ExecuteNonQuery();
         savePolicies();
         transaction.Commit();
     }

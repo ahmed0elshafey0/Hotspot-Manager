@@ -131,6 +131,7 @@ public partial class MainWindow
                 QuotaUsedBytes = used, QuotaUsageInitialized = true });
         }
         q.MonthlyUsedBytes = SaturatingAdd(unattributed, MonthlySum(q.Calendar));
+        var importId = _database.BeginDeviceImport();
         try
         {
             _trafficEngine.MergeSnapshots(snapshots, save => _database.MergeDeviceRecords(rows, () =>
@@ -138,14 +139,25 @@ public partial class MainWindow
                 _quotaState = q;
                 SaveQuotaState(true);
                 save();
-            }, rules));
-            UpdateMonthlyUsageFooter();
+            }, importId, rules));
         }
         catch
         {
             _quotaState = previous;
-            SaveQuotaState(true);
             throw;
         }
+        finally
+        {
+            try { _database.RecoverDeviceImport(); }
+            catch (Exception ex)
+            {
+                // Do not accept further policy edits over an unresolved import.
+                _exiting = true;
+                System.Windows.Application.Current.Shutdown(1);
+                throw new IOException(T("Check storage and restart RoutePilot to recover the device import.",
+                    "راجع التخزين وأعد تشغيل البرنامج لاستعادة بيانات الأجهزة."), ex);
+            }
+        }
+        UpdateMonthlyUsageFooter();
     }
 }
