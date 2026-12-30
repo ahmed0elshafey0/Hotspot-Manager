@@ -395,7 +395,7 @@ public partial class MainWindow
             case "quota":
                 if (c.Value is <= 0 or > 100000000 || c.Period is not ("Session" or "Daily" or "Weekly" or "Monthly"))
                     throw new ArgumentException();
-                if (c.Unit is not (null or "MB" or "GB")) throw new ArgumentException();
+                if (c.Unit is not (null or "MB" or "GB") || QuotaToBytes(c.Value, c.Unit ?? "MB") < 1) throw new ArgumentException();
                 ApplyQuota(Client(),c.Value,c.Unit ?? "MB",c.Period);
                 if (_editingMac == c.Mac) LoadQuotaEditor(Client());
                 break;

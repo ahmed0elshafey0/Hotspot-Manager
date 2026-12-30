@@ -6,6 +6,17 @@ internal static class GroupChecks
     public static void Run()
     {
         static void Check(bool ok) { if (!ok) throw new Exception("Group policy regression"); }
+        var shown = new List<int>();
+        Check(QuotaWarnings.Take(799,1000,shown)==0 && QuotaWarnings.Take(800,1000,shown)==80);
+        shown=JsonSerializer.Deserialize<List<int>>(JsonSerializer.Serialize(shown))!;
+        Check(QuotaWarnings.Take(899,1000,shown)==0 && QuotaWarnings.Take(900,1000,shown)==90);
+        shown=JsonSerializer.Deserialize<List<int>>(JsonSerializer.Serialize(shown))!;
+        Check(QuotaWarnings.Take(999,1000,shown)==0 && QuotaWarnings.Take(1000,1000,shown)==0);
+        shown.Clear();
+        Check(QuotaWarnings.Take(1050,1000,shown)==0 && shown.Count==0);
+        Check(QuotaWarnings.Take(long.MaxValue-1,long.MaxValue,shown)==90 && shown.SequenceEqual([80,90]));
+        Check(QuotaWarnings.Take(90,100,shown)==0 && QuotaWarnings.Take(80,100,shown)==0);
+        Console.WriteLine("Quota warning boundaries, jumps and persisted suppression passed");
         var pool=new GroupRate();
         pool.Configure(625000,125000,0);
         // Three clients consume a single 150 ms burst at 5 Mbps.

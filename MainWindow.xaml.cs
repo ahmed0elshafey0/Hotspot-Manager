@@ -2859,13 +2859,13 @@ public partial class MainWindow : Window
 
     private void SetTotalQuota_Click(object sender, RoutedEventArgs e)
     {
+        var unit = (TotalQuotaUnitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "GB";
         if (!decimal.TryParse(TotalQuotaBox.Text, System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.CurrentCulture, out var value) || value <= 0 || value > 100000000)
+                System.Globalization.CultureInfo.CurrentCulture, out var value) || value <= 0 || value > 100000000 || QuotaToBytes(value, unit) < 1)
         {
             QuotaStatusText.Message = "Enter a valid total quota greater than zero.";
             return;
         }
-        var unit = (TotalQuotaUnitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "GB";
         _quotaState.TotalQuotaGb = QuotaToBytes(value, unit) / (1024m * 1024m * 1024m);
         _quotaStopRequested = false;
         _trafficEngine.SetTotalQuota((long)QuotaToBytes(value, unit), !_ethernetSharingActive);
@@ -2887,16 +2887,16 @@ public partial class MainWindow : Window
             return;
         }
         var valueText = managementSelected ? ManagementDeviceQuotaBox.Text : DeviceQuotaBox.Text;
+        var unitCombo = managementSelected ? ManagementDeviceQuotaUnitCombo : DeviceQuotaUnitCombo;
+        var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "MB";
         if (!decimal.TryParse(valueText, System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.CurrentCulture, out var value) || value <= 0 || value > 100000000)
+                System.Globalization.CultureInfo.CurrentCulture, out var value) || value <= 0 || value > 100000000 || QuotaToBytes(value, unit) < 1)
         {
             var message = "Enter a valid device quota greater than zero.";
             QuotaStatusText.Message = message;
             ManagementStatusText.Message = message;
             return;
         }
-        var unitCombo = managementSelected ? ManagementDeviceQuotaUnitCombo : DeviceQuotaUnitCombo;
-        var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "MB";
         var selectedPeriod = managementSelected ? GetSelectedManagementQuotaPeriod() : GetDeviceQuotaPeriod(device.MacAddress);
         ApplyQuota(device,value,unit,selectedPeriod);
         if (managementSelected) _savedQuotaInputs = QuotaInputs;
@@ -2913,12 +2913,15 @@ public partial class MainWindow : Window
         if (selectedPeriod == GetDeviceQuotaPeriod(mac))
             used = Math.Max(used, _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(mac));
 
+        var sameAllowance = selectedPeriod == GetDeviceQuotaPeriod(mac) &&
+            _quotaState.DeviceQuotas.TryGetValue(mac, out var prior) &&
+            QuotaToBytes(prior, _quotaState.DeviceQuotaUnits.GetValueOrDefault(mac, "MB")) == QuotaToBytes(value, unit);
         _quotaState.DeviceQuotas[mac] = value;
         _quotaState.DeviceQuotaUnits[mac] = unit;
         _quotaState.DeviceQuotaPeriods[mac] = selectedPeriod;
         _quotaState.DeviceQuotaPeriodUsedBytes[mac] = used;
         _quotaState.DeviceQuotaPeriodKeys[mac] = GetQuotaPeriodKey(selectedPeriod, DateTime.Now);
-        _quotaState.DeviceQuotaWarningsShown.Remove(mac);
+        if (!sameAllowance) _quotaState.DeviceQuotaWarningsShown.Remove(mac);
         _trafficEngine.SetDeviceQuotaUsedBytes(mac, used);
         _trafficEngine.SetDeviceQuota(device.MacAddress, (long)QuotaToBytes(value, unit), true);
         SyncMonitorClientsAndPolicies();
@@ -3349,45 +3352,31 @@ public partial class MainWindow : Window
 
             EnsureDeviceQuotaPeriodForMac(mac, DateTime.Now);
             var usedBytes = Math.Max(0, _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(mac));
-            var percent = usedBytes >= limitBytes ? 100 : (int)Math.Floor(usedBytes * 100d / limitBytes);
+            if (usedBytes >= limitBytes || usedBytes * 100m < limitBytes * 80m) continue;
             if (!_quotaState.DeviceQuotaWarningsShown.TryGetValue(mac, out var shown) || shown == null)
             {
                 shown = new List<int>();
                 _quotaState.DeviceQuotaWarningsShown[mac] = shown;
             }
 
+            var level = QuotaWarnings.Take(usedBytes, limitBytes, shown);
+            if (level == 0) continue;
             var deviceName = _allDevices.FirstOrDefault(d => d.MacAddress.Equals(mac, StringComparison.OrdinalIgnoreCase))?.DeviceType
                 ?? _devices.FirstOrDefault(d => d.MacAddress.Equals(mac, StringComparison.OrdinalIgnoreCase))?.DeviceType
                 ?? mac;
             var period = GetDeviceQuotaPeriod(mac);
 
-            // If a sample jumps across both warning points between UI ticks, show one useful 90% alert
-            // rather than two overlapping toast windows.
-            if (percent >= 90 && !shown.Contains(90))
+            var percent = (int)(100m * usedBytes / limitBytes);
+            var alertMessage = T(
+                $"{deviceName} has used {FormatUsage(usedBytes)} of {FormatUsage(limitBytes)} ({period}, {percent}%).",
+                $"استهلك {deviceName} ‏{FormatUsage(usedBytes)} من {FormatUsage(limitBytes)} ({percent}%).");
+            ShowNotification(NotificationKind.Quota, level == 90 ? "Quota almost used" : "Quota warning", alertMessage);
+            if (_databaseReady)
             {
-                if (!shown.Contains(80)) shown.Add(80);
-                shown.Add(90);
-                var alertMessage = $"{deviceName} has used {FormatUsage(usedBytes)} of {FormatUsage(limitBytes)} ({period}, {Math.Min(percent, 100)}%).";
-                ShowNotification(NotificationKind.Quota, "Quota almost used", alertMessage);
-                if (_databaseReady)
-                {
-                    _database.RecordQuotaAlert(mac, period, 90, usedBytes, limitBytes, alertMessage);
-                    _database.RecordEvent(mac, "QUOTA_WARNING_90", alertMessage);
-                }
-                SaveQuotaState();
+                _database.RecordQuotaAlert(mac, period, level, usedBytes, limitBytes, alertMessage);
+                _database.RecordEvent(mac, $"QUOTA_WARNING_{level}", alertMessage);
             }
-            else if (percent >= 80 && !shown.Contains(80))
-            {
-                shown.Add(80);
-                var alertMessage = $"{deviceName} has used 80% of its {period.ToLowerInvariant()} quota ({FormatUsage(usedBytes)} of {FormatUsage(limitBytes)}).";
-                ShowNotification(NotificationKind.Quota, "Quota warning", alertMessage);
-                if (_databaseReady)
-                {
-                    _database.RecordQuotaAlert(mac, period, 80, usedBytes, limitBytes, alertMessage);
-                    _database.RecordEvent(mac, "QUOTA_WARNING_80", alertMessage);
-                }
-                SaveQuotaState();
-            }
+            SaveQuotaState();
         }
     }
 
