@@ -7,12 +7,17 @@ namespace HotspotManager.Services;
 // together with the device rows. Before that point the original files win.
 public sealed partial class DatabaseService
 {
-    private static readonly string[] PolicyFiles =
-        ["quota-state.json", "engine-traffic-state.json", "engine-traffic-state.json.access.json"];
+    private static IEnumerable<string> PolicyFiles(bool profile)
+    {
+        yield return "quota-state.json";
+        yield return "engine-traffic-state.json";
+        yield return "engine-traffic-state.json.access.json";
+        if (profile) yield return "engine-settings.json";
+    }
     private string PolicyFolder => Path.GetDirectoryName(Path.GetFullPath(_dbPath))!;
     private string PendingImport => Path.Combine(PolicyFolder, "device-import.pending");
 
-    internal string BeginDeviceImport()
+    internal string BeginDeviceImport(bool profile = false)
     {
         if (Directory.Exists(PendingImport)) throw new IOException("Resolve the interrupted import first.");
         var id = Guid.NewGuid().ToString("N");
@@ -20,7 +25,7 @@ public sealed partial class DatabaseService
         Directory.CreateDirectory(staging);
         try
         {
-            foreach (var name in PolicyFiles)
+            foreach (var name in PolicyFiles(profile))
             {
                 byte[] bytes;
                 try { bytes = File.ReadAllBytes(Path.Combine(PolicyFolder, name)); }
@@ -35,7 +40,7 @@ public sealed partial class DatabaseService
             using var connection = Open();
             using var command = connection.CreateCommand();
             command.CommandText = "INSERT OR REPLACE INTO Settings(Key,Value) VALUES('LastDeviceImport',$pending)";
-            command.Parameters.AddWithValue("$pending", "pending:" + id);
+            command.Parameters.AddWithValue("$pending", (profile ? "profile:" : "pending:") + id);
             command.ExecuteNonQuery();
             Directory.Move(staging, PendingImport);
             return id;
@@ -67,9 +72,10 @@ public sealed partial class DatabaseService
         var status = command.ExecuteScalar() as string;
         if (status != receipt)
         {
-            if (status != "pending:" + receipt)
+            var profile = status == "profile:" + receipt;
+            if (!profile && status != "pending:" + receipt)
                 throw new InvalidDataException("The pending device import does not match the database.");
-            foreach (var name in PolicyFiles)
+            foreach (var name in PolicyFiles(profile))
             {
                 var original = Path.Combine(PendingImport, name);
                 var path = Path.Combine(PolicyFolder, name);
@@ -84,10 +90,7 @@ public sealed partial class DatabaseService
                 WriteDurable(temp, bytes);
                 File.Move(temp, path, true);
             }
-        }
-        // Mark a completed rollback so an old journal cannot later undo new choices.
-        if (status != receipt)
-        {
+            // Mark a completed rollback so an old journal cannot later undo new choices.
             command.CommandText = "UPDATE Settings SET Value=$id WHERE Key='LastDeviceImport'";
             command.Parameters.AddWithValue("$id", receipt);
             command.ExecuteNonQuery();

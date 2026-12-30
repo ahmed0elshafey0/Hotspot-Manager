@@ -106,16 +106,19 @@ internal static class StorageChecks
         var engine = new HotspotManager.Engine.TrafficEngine(traffic);
         engine.SetDeviceInternetEnabled("original", true);
         var initial = File.ReadAllBytes(traffic);
-        for (var stop = 0; stop <= 3; stop++)
+        var settings = file("engine-settings.json");
+        File.WriteAllText(settings, "previous");
+        for (var stop = 0; stop <= 4; stop++)
         {
-            var receipt = db.BeginDeviceImport();
+            var receipt = db.BeginDeviceImport(profile:true);
             try
             {
                 db.MergeDeviceRecords([], () =>
                 {
-                    if (stop >= 1) File.WriteAllText(quota, "{}");
-                    if (stop >= 2) File.WriteAllText(traffic, "{}");
-                    if (stop >= 3) File.WriteAllText(access, """{"Allowed":["new"]}""");
+                    if (stop >= 1) File.WriteAllText(settings, "replacement");
+                    if (stop >= 2) File.WriteAllText(quota, "{}");
+                    if (stop >= 3) File.WriteAllText(traffic, "{}");
+                    if (stop >= 4) File.WriteAllText(access, """{"Allowed":["new"]}""");
                     throw new IOException("Simulated import interruption");
                 }, receipt);
                 throw new Exception("Expected aborted transaction");
@@ -125,10 +128,14 @@ internal static class StorageChecks
             reopened.RecoverDeviceImport();
             reopened.RecoverDeviceImport();
             var restored = new HotspotManager.Engine.TrafficEngine(traffic);
-            if (File.Exists(quota) || !initial.SequenceEqual(File.ReadAllBytes(traffic)) ||
+            if (File.ReadAllText(settings) != "previous" || File.Exists(quota) || !initial.SequenceEqual(File.ReadAllBytes(traffic)) ||
                 !restored.EnsureDevice("original").InternetEnabled || restored.EnsureDevice("new").InternetEnabled)
                 throw new Exception($"Import rollback failed at {stop}");
         }
+        db.BeginDeviceImport();
+        File.WriteAllText(settings, "unrelated");
+        db.RecoverDeviceImport();
+        if (File.ReadAllText(settings) != "unrelated") throw new Exception("Device rollback affected settings");
         var id = db.BeginDeviceImport();
         db.MergeDeviceRecords([], () => File.WriteAllText(access, """{"Allowed":[]}"""), id);
         new DatabaseService(path).RecoverDeviceImport();

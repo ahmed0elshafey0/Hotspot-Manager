@@ -85,10 +85,9 @@ public partial class MainWindow
             _engineSettings=next;
             try
             {
-                WriteSettings();
-                RestoreDeviceBackup(profile.Backup,profile.FullRules,profile.TotalGb,profile.Groups);
+                RestoreDeviceBackup(profile.Backup,profile.FullRules,profile.TotalGb,profile.Groups, includeSettings:true);
             }
-            catch { _engineSettings=old; WriteSettings(); throw; }
+            catch { _engineSettings=old; throw; }
             ThemeSelector.SelectedIndex=next.InterfaceTheme switch { "blue"=>1,"dark"=>2,"redwood"=>3,_=>0 };
             LanguageSelector.SelectedIndex=next.InterfaceLanguage=="ar"?1:0;
             LoadEngineSettings();
