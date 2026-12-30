@@ -1,4 +1,11 @@
-# RoutePilot 1.0.61
+# RoutePilot 1.0.62
+
+- تظهر الأجهزة غير المعروفة في قسم منفصل بعد الأجهزة المسماة. اضغط السهم لإخفائها أو إظهارها. يبدأ القسم مفتوحًا ويُحفظ الاختيار على الكمبيوتر وفي كل متصفح على حدة.
+- يظهر رقم الحصة مباشرة على الشريط ويتغير لون النص عند حدود الجزء الممتلئ.
+- Unknown devices appear below named devices. Use the arrow to collapse or expand the section. It starts expanded and remembers your choice on the desktop and separately in each browser.
+- Quota labels sit directly on the bar with contrasting text on either side of the fill.
+
+## 1.0.61
 
 - شريط الحصة ظاهر في النظرة العامة وجدول الأجهزة على ويندوز والويب. يظهر استهلاك حصة الجهاز أولًا، ثم حصة المجموعة إن وجدت. عند عدم تحديد حد، يعرض الشريط المحايد ∞ واستهلاك الشهر بدون نسبة تقديرية.
 - يبدأ تحديد حصة جديدة باختياري GB وMonthly. لا يُفرض حد تلقائيًا وتبقى الحصص المحفوظة بوحداتها ودوراتها الحالية.
