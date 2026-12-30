@@ -50,6 +50,15 @@ internal static class DeviceTransferChecks
     internal static void Run(MainWindow window, MainWindow.BackupEntry saved)
     {
         var session=Guid.NewGuid();
+        var exported=(MainWindow.Profile)window.TransferDevices(new("exportProfile",session),()=>{});
+        var profile=MainWindow.ReadProfile(JsonSerializer.Serialize(exported));
+        if(profile.Options.WebAccounts.Length!=0 || profile.Options.WebAddress!=null ||
+            profile.Options.ProtectedPassword!=null || profile.Options.WebCredential!=null ||
+            profile.Options.InternetAdapterId!=null || profile.Options.TargetAdapterId!=null ||
+            profile.Options.Ssid!="" || !profile.Backup.Devices.Contains(saved))
+            throw new Exception("Private credentials or device data in profile transfer");
+        try {MainWindow.ReadProfile(JsonSerializer.Serialize(exported with { TotalGb=-1 })); throw new Exception("Invalid profile accepted");}
+        catch(System.IO.InvalidDataException) { }
         Guid Preview(MainWindow.DeviceBackup backup) => JsonSerializer.SerializeToElement(
             window.TransferDevices(new("preview",session,backup),()=>{})).GetProperty("ticket").GetGuid();
         void Reject(DeviceTransfer command)

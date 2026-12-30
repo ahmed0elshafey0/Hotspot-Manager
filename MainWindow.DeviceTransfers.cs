@@ -6,7 +6,7 @@ using HotspotManager.Services;
 namespace HotspotManager;
 
 internal sealed record DeviceTransfer(string Operation, Guid Session, MainWindow.DeviceBackup? Backup = null,
-    Guid Ticket = default, bool RestoreAccess = false, MaintenanceScope? Scope = null);
+    Guid Ticket = default, bool RestoreAccess = false, MaintenanceScope? Scope = null, MainWindow.Profile? Profile = null);
 internal sealed record ImportConfirmation(Guid Ticket, string Current, bool Confirm, bool RestoreAccess);
 internal sealed class SharingBusyException : InvalidOperationException;
 
@@ -14,7 +14,7 @@ public partial class MainWindow
 {
     // One bounded, short-lived preview on the dispatcher. The browser cannot replace its contents on apply.
     private sealed record PendingImport(Guid Ticket, Guid Session, long Expires, DeviceBackup Backup,
-        DeviceBackup Before, string Policies);
+        DeviceBackup Before, string Policies, Profile? Profile);
     private PendingImport? _pendingImport;
     private readonly System.Windows.Threading.DispatcherTimer _importTimer = new() { Interval = TimeSpan.FromMinutes(5) };
 
@@ -29,6 +29,13 @@ public partial class MainWindow
     {
         validate();
         if (!_databaseReady || _exiting || _webBusy) throw new InvalidOperationException();
+        if (request.Operation == "exportProfile")
+        {
+            var safe=ExportProfile();
+            safe.Options.Ssid="";
+            safe.Options.TargetAdapterId=safe.Options.InternetAdapterId=null;
+            return safe with { Groups=JsonSerializer.Deserialize<Engine.GroupPolicies>(JsonSerializer.Serialize(safe.Groups)) };
+        }
         if (request.Operation == "export")
         {
             var snapshot = CreateDeviceBackup();
@@ -41,6 +48,7 @@ public partial class MainWindow
         if (!preview && (request.Operation != "apply" || pending == null || pending.Ticket != request.Ticket ||
             pending.Session != request.Session || pending.Expires <= Environment.TickCount64))
             throw new DashboardConflictException();
+        var profile=preview ? request.Profile : pending!.Profile;
         var backup = preview ? request.Backup! : pending!.Backup;
         ClearImport();
         if (WaitingForSavedRoute || _restoringRoute || _startingRoute || _managedHotspot != null ||
@@ -53,14 +61,24 @@ public partial class MainWindow
         var before = CreateDeviceBackup();
         var existing = before.Devices.ToDictionary(d => d.Mac, StringComparer.OrdinalIgnoreCase);
         var policies = DashboardPolicyEdit.Version(_quotaState.Policies);
+        if (profile!=null)
+        {
+            if (!string.IsNullOrWhiteSpace(PolicyDomain.Text) || !string.IsNullOrWhiteSpace(WebsiteDomainBox.Text) ||
+                !StartOnLogonToggle.IsEnabled) throw new DashboardConflictException();
+            var live=JsonSerializer.SerializeToUtf8Bytes(new { _engineSettings, _quotaState.TotalQuotaGb,
+                rules=_database.GetWebsiteBlockRules().OrderBy(r=>r.Domain).Select(r=>new {r.Domain,r.IsEnabled}) });
+            policies+=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(live))+CurrentRouteToken();
+        }
         validate();
         if (preview)
         {
             var ticket = Guid.NewGuid();
-            _pendingImport = new(ticket, request.Session, Environment.TickCount64 + 300000, backup, before, policies);
+            _pendingImport = new(ticket, request.Session, Environment.TickCount64 + 300000, backup, before, policies, profile);
             _importTimer.Tick += ClearImport;
             _importTimer.Start();
-            return new { ticket, day = backup.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            return new { ticket, profile=profile==null ? null : new { rules=profile.FullRules.Count, schedules=profile.Options.SiteRules.Count,
+                    groups=profile.Groups?.Groups.Count, profile.TotalGb, profile.Options.InterfaceTheme,profile.Options.InterfaceLanguage },
+                day = backup.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                 devices = backup.Devices.Select(d => new { d.Mac, name = string.IsNullOrEmpty(d.Alias) ? d.Name : d.Alias,
                     matched = existing.ContainsKey(d.Mac), current = existing.GetValueOrDefault(d.Mac)?.Allowed ?? false,
                     d.Allowed, d.Quota, d.Unit, d.Period, d.DownloadMbps, d.UploadMbps }).ToArray() };
@@ -73,7 +91,16 @@ public partial class MainWindow
         if (!request.RestoreAccess)
             backup = backup with { Devices = backup.Devices.Select(d => d with
                 { Allowed = existing.GetValueOrDefault(d.Mac)?.Allowed ?? false }).ToArray() };
-        RestoreDeviceBackup(backup, validate: validate);
+        if(profile==null) RestoreDeviceBackup(backup, validate: validate);
+        else
+        {
+            // Bindings and local credentials belong to this installation.
+            profile.Options.InternetAdapterId=_engineSettings.InternetAdapterId;
+            profile.Options.TargetAdapterId=_engineSettings.TargetAdapterId;
+            profile.Options.GatewayAddress=_engineSettings.GatewayAddress;
+            profile.Options.EthernetMode=_engineSettings.EthernetMode;
+            ApplyProfile(profile with { Backup=backup },validate);
+        }
         foreach (var d in backup.Devices) _deviceEdits.Invalidate(d.Mac);
         LoadManagementDeviceRows(new List<DiscoveredClient>());
         UpdateHomeDashboard();

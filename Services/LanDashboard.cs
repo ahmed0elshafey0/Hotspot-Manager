@@ -359,27 +359,30 @@ internal sealed class LanDashboard : IAsyncDisposable
                     try
                     {
                         RequireLiveSession();
-                        if (req.Path == "/devices/export")
+                        if (req.Path == "/devices/export" || req.Path == "/devices/profile-export")
                         {
-                            var data = (MainWindow.DeviceBackup)await transfer(new("export",current.Id), RequireLiveSession);
+                            bool profileExport=req.Path=="/devices/profile-export";
+                            var data = await transfer(new(profileExport ? "exportProfile" : "export",current.Id), RequireLiveSession);
                             var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data);
                             if (bytes.Length > BackupLimit) { res.StatusCode=413; return; }
                             RequireLiveSession();
                             res.ContentType = "application/json";
-                            res.Headers.ContentDisposition = "attachment; filename=RoutePilot-Devices.json";
+                            res.Headers.ContentDisposition = profileExport ? "attachment; filename=RoutePilot-Profile.json" : "attachment; filename=RoutePilot-Devices.json";
                             await res.Body.WriteAsync(bytes,context.RequestAborted);
-                            Log(current.User.Username,"exported devices");
+                            Log(current.User.Username,profileExport ? "exported profile" : "exported devices");
                             return;
                         }
-                        if (req.Path == "/devices/preview")
+                        if (req.Path == "/devices/preview" || req.Path == "/devices/profile-preview")
                         {
                             if (req.ContentLength is not (> 0 and <= BackupLimit)) { res.StatusCode=413; return; }
                             var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                             if (limit == null || limit.IsReadOnly) { res.StatusCode=400; return; }
                             limit.MaxRequestBodySize = BackupLimit;
                             using var input = new StreamReader(req.Body,new System.Text.UTF8Encoding(true,true),false,4096,true);
-                            var backup = MainWindow.ReadDeviceBackup(await input.ReadToEndAsync(context.RequestAborted));
-                            var preview = await transfer(new("preview",current.Id,backup),RequireLiveSession);
+                            var json = await input.ReadToEndAsync(context.RequestAborted);
+                            var profile = req.Path=="/devices/profile-preview" ? MainWindow.ReadProfile(json) : null;
+                            var backup = profile?.Backup ?? MainWindow.ReadDeviceBackup(json);
+                            var preview = await transfer(new("preview",current.Id,backup,Profile:profile),RequireLiveSession);
                             RequireLiveSession();
                             await res.WriteAsJsonAsync(preview);
                             return;

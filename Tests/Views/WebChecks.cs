@@ -258,7 +258,7 @@ internal static class WebChecks
                 if(!xml.Contains("=literal &amp; جهاز")||!xml.Contains("rightToLeft=\"1\"")||xml.Contains("<f>"))
                     throw new Exception("Invalid or unsafe web workbook");
             }
-            foreach (var endpoint in new[]{"maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
+            foreach (var endpoint in new[]{"devices/profile-preview","devices/profile-export","maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
             foreach (var action in new[]{"start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})

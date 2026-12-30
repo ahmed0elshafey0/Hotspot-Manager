@@ -478,7 +478,7 @@ async function post(path,data){
  if(response.status===413&&path==='workbook')throw Error(tr('Over 4 MB. Narrow the results or use CSV.','تجاوز الحجم 4 ميجابايت. قلّل النتائج أو استخدم CSV.'));
  if(response.status===413)throw Error(tr('Backup exceeds the 16 MB limit.','حجم النسخة يتجاوز 16 ميجابايت.'));
  if(response.status===423)throw Error(tr('Stop sharing and monitoring first.','أوقف المشاركة والمراقبة أولًا.'));
- if(response.status===400&&path==='devices/preview')throw Error(tr('Invalid or incomplete backup.','النسخة غير صالحة أو غير مكتملة.'));
+ if(response.status===400&&(path==='devices/preview'||path==='devices/profile-preview'))throw Error(tr('Invalid or incomplete backup.','النسخة غير صالحة أو غير مكتملة.'));
  if(response.status===400&&path==='devices/export')throw Error(tr('No saved devices available for export.','لا توجد أجهزة محفوظة للتصدير.'));
  if(response.status===400&&path==='devices/apply')throw Error(tr('Check your password and device list before previewing again.','راجع كلمة المرور وقائمة الأجهزة قبل معاينة الملف مجددًا.'));
  if(response.status===409)throw Object.assign(Error(tr('Settings changed or are being edited on the desktop. Check the latest values before saving.','تغيّرت الإعدادات أو يجري تعديلها على الكمبيوتر. راجع القيم قبل الحفظ.')),{conflict:true});
@@ -488,7 +488,7 @@ async function post(path,data){
  if(path==='save-session-options'&&response.status===400)throw Error(tr('Check your password, limits and any unsaved desktop edits.','راجع كلمة المرور والحدود وأي تغييرات غير محفوظة على الكمبيوتر.'));
  if(path==='password'&&response.status===400)throw Error(tr('Check your current and new passwords.','راجع كلمة المرور الحالية والجديدة.'));
  if(!response.ok)throw Error(tr("Request failed. Check the values and desktop status.",'لم يكتمل الطلب. راجع القيم وحالة البرنامج على الكمبيوتر.'));
- if(path==='devices/export'||path==='workbook'){
+ if(path==='devices/export'||path==='devices/profile-export'||path==='workbook'){
   const blob=await response.blob();
   if(serial!==sessionSerial)throw Error(tr('Session changed.','تغيّرت الجلسة.'));
   return blob;
@@ -1689,7 +1689,7 @@ function deviceTransferPanel(){
  if(panel.hidden){panel.replaceChildren();panel.open=false;return}
  if(panel.childElementCount&&panel.lang===root.lang)return;
  panel.replaceChildren();panel.lang=root.lang;
- node(panel,'summary',tr('Import and export devices','استيراد وتصدير الأجهزة'));
+ node(panel,'summary',tr('Import and export devices or profile','استيراد وتصدير الأجهزة أو الإعدادات'));
  const box=node(panel,'div','','stack');
  node(box,'p',tr('Private JSON file with identifiers, access, limits and usage. Keep it secure. Stop sharing before importing.','ملف JSON خاص فيه معرّفات الأجهزة وصلاحياتها وحدودها واستهلاكها. احفظه بأمان وأوقف المشاركة قبل الاستيراد.'));
  const controls=node(box,'div','','row');
@@ -1700,20 +1700,24 @@ function deviceTransferPanel(){
   try{await action()}catch(e){status.textContent=e.message}
   finally{panel.inert=false}
  }
+ const mode=node(node(controls,'label',tr('Backup type','نوع النسخة')),'select','');
+ mode.add(new Option(tr('Devices only','الأجهزة فقط'),'devices'));
+ mode.add(new Option(tr('Full profile without credentials','الإعدادات والأجهزة بدون بيانات دخول'),'profile'));
  button(controls,tr('Export JSON','تصدير JSON'),()=>run(async()=>{
-  const file=await post('devices/export',{});
-  const link=document.createElement('a');link.download='RoutePilot-Devices-'+localDate(0)+'.json';
+  const file=await post(mode.value==='profile'?'devices/profile-export':'devices/export',{});
+  const link=document.createElement('a');link.download=(mode.value==='profile'?'RoutePilot-Profile-':'RoutePilot-Devices-')+localDate(0)+'.json';
   link.href=URL.createObjectURL(file);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
  }),'soft');
- const label=node(controls,'label',tr('Device backup · 16 MB max','نسخة الأجهزة · بحد أقصى 16 ميجابايت'));
+ const label=node(controls,'label',tr('JSON · 16 MB max','JSON · بحد أقصى 16 ميجابايت'));
  const upload=node(label,'input','');upload.type='file';upload.accept='.json,application/json';upload.style.maxWidth='100%';
  upload.onchange=()=>review.replaceChildren();
+ mode.onchange=()=>{upload.value='';review.replaceChildren()};
  button(controls,tr('Preview','معاينة'),()=>run(async()=>{
   review.replaceChildren();
   const file=upload.files[0];
   if(!file?.size||file.size>16777216)throw Error(tr('Select a JSON backup up to 16 MB.','اختر نسخة JSON بحد أقصى 16 ميجابايت.'));
   if(drafts.size)throw Error(tr('Finish device edits first.','أكمل تعديل الأجهزة أولاً.'));
-  const data=await post('devices/preview',file);
+  const data=await post(mode.value==='profile'?'devices/profile-preview':'devices/preview',file);
   renderImport(review,data,(password,restoreAccess)=>run(async()=>{
    review.replaceChildren();upload.value='';
    if(drafts.size)throw Error(tr('Finish device edits first.','أكمل تعديل الأجهزة أولاً.'));
@@ -1724,6 +1728,11 @@ function deviceTransferPanel(){
  }));
 }
 function renderImport(review,data,apply){
+ if(data.profile){
+  const p=data.profile;
+  node(review,'strong',tr('Merge full blocks and replace schedules, groups, quotas and preferences. Keep local credentials and adapter bindings.','دمج قواعد الحظر الكامل واستبدال الجداول والمجموعات والحصص والتفضيلات. يتم الاحتفاظ ببيانات الدخول وربط المحوّلات.'));
+  node(review,'bdi',[tr('Rules','القواعد')+' '+p.rules,tr('Site policies','سياسات المواقع')+' '+p.schedules,tr('Groups','المجموعات')+' '+(p.groups??'—'),p.totalGb+' GB',p.interfaceTheme,p.interfaceLanguage].join(' · '));
+ }
  const list=data.devices,matches=list.filter(d=>d.matched).length;
  node(review,'strong',data.day+' · '+tr('New','جديد')+' '+(list.length-matches)+' · '+tr('Replace','استبدال')+' '+matches);
  node(review,'p',tr('Matching devices will lose their current names, limits and counters. Other devices stay unchanged. Preview expires in five minutes.','سيتم استبدال الأسماء والحدود والعدادات للأجهزة المطابقة فقط. تنتهي المعاينة خلال خمس دقائق.'));
