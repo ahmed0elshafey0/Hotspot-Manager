@@ -1,5 +1,11 @@
 # RoutePilot audit
 
+## 1.0.63 findings
+
+- P1. A process stop after saving engine counters could leave quota data behind. MeterCheckpoint stages two snapshots before a directory rename. Startup completes remaining moves under the single-instance lease before loading either store. Unpublished files are ignored and replaced on the next save.
+- P1. Usage reports previously lived in memory for up to ten seconds. The saved quota snapshot now carries the pending rows. One writer has one outstanding batch. SQLite records its ID with its rows in one transaction. Replaying the same saved batch after a restart has no effect. This assumes the matching database and state files. It cannot repair unrelated historical backups.
+- Open. Session rows still update independently. Samples lost before publication, disk failure, power loss and hardware throughput remain outside these test results. Check UI latency on slower disks because both staged files are flushed.
+
 ## 1.0.60 findings
 
 - P0. New and reset hotspot selections included a common prefilled password. MainWindow.xaml.cs now uses an empty password and checks for blank input. The existing DPAPI load path remains intact. Users who kept the old shared value should replace it. The application does not rotate saved credentials automatically.

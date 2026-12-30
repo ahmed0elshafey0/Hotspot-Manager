@@ -1,3 +1,9 @@
+# 1.0.63 meter recovery
+
+- Local .NET 8 TrafficChecks passed, including an exception before publishing quota, a blocked second file move, restart after the first move, repeat recovery after a reset, and group cycle history across February 29 and March 31. Portable build emits existing Windows-only network API warnings. The Windows-targeted Views build completed with zero warnings and errors.
+- [Windows checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52706433616) exercised SQLite under a temporary folder. Two device rows survived database reopen and a serialized replay with totals of 50 and 15 bytes. A trigger aborted the second row of a new batch. The first row stayed at 50. Retrying the new batch twice gave 100. This tests receipt rollback and duplicate suppression.
+- Synthetic checks do not simulate a power cut, a disk controller failure, or a real routing session. No claim of complete desktop and web parity.
+
 # 1.0.62 device grouping and quota text
 
 Local .NET 8 Windows cross-build passed with zero warnings and errors. Local Chromium passed the dashboard harness over loopback at 390 and 1366 px. Direct local file navigation was unavailable. Windows regression coverage includes actual group header clicks, persistence after reload, sorting within groups, filtered web rows, renaming and contrasting quota labels. Inspected the synthetic Windows image of both production templates, including a shared quota at 42% crossing through the text. See [Windows run](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52689987770).

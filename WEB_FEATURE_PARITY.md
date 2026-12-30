@@ -41,7 +41,7 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Reset group usage | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preview and guard current cycle | P1 | Missing |
 | Delete group | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preserve per-device decisions | P2 | Missing |
 | Set upload and download rates | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Conflict refresh tested. Validate throughput and LAN exclusions on hardware | P1 | Partial |
-| Session daily weekly monthly quota | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Compare live period changes across midnight and crash recovery | P1 | Partial |
+| Session daily weekly monthly quota | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Paired counter recovery tested in 1.0.63. Compare both views after live midnight changes | P1 | Partial |
 | Device session reset | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Verify live traffic at reset and active sessions | P1 | Partial |
 | Reset device totals | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Preview and verify scope | P1 | Missing |
 | Reset monthly usage | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Verify reset boundaries | P1 | Missing |
@@ -56,7 +56,7 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Domain icons | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check missing icons and privacy preference | P3 | Partial |
 | Search device and date filters | Reports | Complete | Reports | Partial | Partial | Partial | Compare quick ranges and limits | P2 | Partial |
 | Connection sessions | Reports | Complete | Reports | Partial | Partial | Not Tested | Row limits and duration totals | P2 | Partial |
-| Device usage and trends | Reports | Complete | Reports | Partial | Partial | Not Tested | Compare historical totals | P1 | Partial |
+| Device usage and trends | Reports | Complete | Reports | Partial | Partial | Partial | Shared SQLite batch replay tested in 1.0.63. Compare historical totals across both interfaces | P1 | Partial |
 | Event log | Reports | Complete | Reports | Partial | Partial | Not Tested | Match category filters | P2 | Partial |
 | Site requests and blocked attempts | Reports | Complete | Reports | Partial | Partial | Not Tested | Validate detection and deduplication | P1 | Partial |
 | Site status colors and icons | Reports | Complete | Reports | Partial | Partial | Partial | Compare allowed blocked and unknown states | P3 | Partial |

@@ -1,3 +1,7 @@
+# RoutePilot 1.0.63
+
+1f13dca publishes traffic and quota snapshots as a pair and replays the pending usage report through a SQLite receipt before monthly and group reconciliation. Device removal, import and manual history deletion flush the pending report first. c782bdf updates the patch version. This changes persistence shared by both interfaces. No routing or approval change.
+
 # RoutePilot 1.0.62
 
 0f68077 groups devices using DeviceRow.IsUnknown, remembers visibility across both desktop tables and independently per web browser, and draws two-tone quota captions. 3eb612e prepares the version and notes. Grouping changes presentation only. Access, quotas, reporting and the device picker are unchanged.

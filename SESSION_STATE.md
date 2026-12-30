@@ -1,3 +1,9 @@
+# Meter recovery checkpoint · v1.0.63
+
+Based on 68bbbe1. Implementation 1f13dca and version c782bdf. Verify tag, digest and both main workflows before resuming. The older scheduling notes are historical. Do not create a schedule.
+
+10 of 22 tasks closed. The metering task remains open. Next test the full collector across local midnight, including a manual reset with pending usage and a failure between AddSessionTraffic and checkpoint publication. Check group totals on non-first renewal days. Then test concurrent WAN shaping on isolated fixtures. Keep network changes and local installer builds out of scope.
+
 # Device display checkpoint · v1.0.62
 
 Based on 623ee62. Implementation 0f68077, release metadata 3eb612e. The requested scope was unknown-device grouping and quota text contrast. Verify current main and release before any further work. No change to scheduled work or older audit priorities.
