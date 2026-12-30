@@ -93,6 +93,24 @@ internal static class DeviceSyncChecks
         if(restoredPrefs!=expected)throw new Exception("Preferences not restored");
         try { Request(toggle with { Preference="icons", PreferenceValue=true }); throw new Exception("Missing consent"); }
         catch(ArgumentException) { }
+        foreach (var (name,old) in new[]{("startInTray",expected.StartInTray),("closeToTray",expected.CloseToTray),
+            ("restoreRouting",expected.RestoreRouting),("recoverGateway",expected.RecoverGateway)})
+        {
+            var edit=toggle with {Preference=name,PreferenceValue=!old,Consent=true};
+            var changed=Preferences(Request(edit));
+            if(changed==expected || Preferences(Request(edit with {ExpectedPreferences=changed,PreferenceValue=old}))!=expected)
+                throw new Exception("Host preference failed "+name);
+        }
+        var auto=toggle with {Preference="autoDownload",PreferenceValue=true,Consent=true};
+        var autoPrefs=Preferences(Request(auto));
+        if(!autoPrefs.AutoDownload||!autoPrefs.AutoCheck)throw new Exception("Auto check dependency");
+        var manual=Preferences(Request(auto with {ExpectedPreferences=autoPrefs,Preference="autoCheck",PreferenceValue=false}));
+        if(manual.AutoDownload||manual.AutoCheck)throw new Exception("Auto download remained enabled");
+        var restoredAuto=Preferences(Request(auto with {ExpectedPreferences=manual,Preference="autoCheck",PreferenceValue=expected.AutoCheck}));
+        if(expected.AutoDownload)restoredAuto=Preferences(Request(auto with {ExpectedPreferences=restoredAuto}));
+        if(restoredAuto!=expected)throw new Exception("Update preference roundtrip");
+        try { Request(toggle with { Preference="startOnLogon", PreferenceValue=true }); throw new Exception("Missing startup consent"); }
+        catch(ArgumentException) { }
         Console.WriteLine("Host settings synchronization, icon consent and concurrent preference checks passed");
         Console.WriteLine("Desktop dashboard sync, conflict and monthly usage after session reset passed");
     }

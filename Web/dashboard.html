@@ -473,7 +473,7 @@ async function post(path,data){
  const response=await fetch('/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-RoutePilot-Session':actor.sessionId||''},body:data instanceof File?data:JSON.stringify(data)});
  if(serial!==sessionSerial)throw Error(tr('Session changed.','تغيّرت الجلسة.'));
  if(response.status===413)throw Error(tr('Backup exceeds the 16 MB limit.','حجم النسخة يتجاوز 16 ميجابايت.'));
- if(response.status===423)throw Error(tr('Stop sharing and monitoring before importing.','أوقف المشاركة والمراقبة قبل الاستيراد.'));
+ if(response.status===423)throw Error(tr('Stop sharing and monitoring first.','أوقف المشاركة والمراقبة أولًا.'));
  if(response.status===400&&path==='devices/preview')throw Error(tr('Invalid or incomplete backup.','النسخة غير صالحة أو غير مكتملة.'));
  if(response.status===400&&path==='devices/export')throw Error(tr('No saved devices available for export.','لا توجد أجهزة محفوظة للتصدير.'));
  if(response.status===400&&path==='devices/apply')throw Error(tr('Check your password and device list before previewing again.','راجع كلمة المرور وقائمة الأجهزة قبل معاينة الملف مجددًا.'));
@@ -803,6 +803,13 @@ function renderPreferences(s){
  panel.dataset.key=key;panel.replaceChildren();
  node(panel,'h2',tr('On the Windows PC','على جهاز ويندوز'));
  const fields=[
+  ['startOnLogon','Start RoutePilot with Windows','تشغيل RoutePilot مع ويندوز'],
+  ['startInTray','Start minimized in the system tray','بدء التشغيل مصغّرًا'],
+  ['closeToTray','Keep running when the window closes','الاستمرار في الخلفية عند إغلاق النافذة'],
+  ['restoreRouting','Restore previous routing session','استعادة جلسة التوجيه السابقة'],
+  ['recoverGateway','Restore my gateway if ICS resets it','استعادة البوابة إذا غيّرها ICS'],
+  ['autoCheck','Check for updates at startup','البحث عن تحديثات عند التشغيل'],
+  ['autoDownload','Download verified updates for later installation','تنزيل التحديثات والتحقق منها للتثبيت لاحقًا'],
   ['icons','Fetch site icons over HTTPS','جلب أيقونات المواقع عبر HTTPS'],
   ['notifications','Show desktop notifications','عرض إشعارات سطح المكتب'],
   ['quota','Quota alerts','تنبيهات الحصة'],
@@ -813,10 +820,12 @@ function renderPreferences(s){
  for(const [name,en,ar] of fields){
   check(panel,tr(en,ar),name,prefs[name]);
   const box=panel.lastChild.querySelector('input');
-  box.disabled=!prefs.notifications&&name!=='icons'&&name!=='notifications';
+  box.disabled=!prefs.notifications&&['quota','connections','updates','background'].includes(name);
   box.onchange=async()=>{
-   const value=box.checked,consent=name==='icons'&&value;
-   if(consent&&!confirm(tr('Fetch icons directly from sites? Their servers and your DNS resolver may see these requests.',
+   const value=box.checked,consent=['startOnLogon','restoreRouting','recoverGateway'].includes(name)||(['icons','autoDownload'].includes(name)&&value);
+   if(consent&&name!=='icons'&&!confirm(name==='autoDownload'?tr('Enable update checks and automatic downloads? Installation remains manual.','تفعيل البحث والتنزيل التلقائي؟ يظل التثبيت يدويًا.'):
+    tr('Change this Windows setting? ','تغيير إعداد ويندوز؟ ')+tr(en,ar)+' · '+(value?'ON':'OFF'))){box.checked=prefs[name];return}
+   if(consent&&name==='icons'&&!confirm(tr('Fetch icons directly from sites? Their servers and your DNS resolver may see these requests.',
     'جلب الأيقونات من المواقع مباشرة؟ قد ترى خوادم المواقع ومحلل DNS هذه الطلبات.'))){box.checked=false;return}
    if(!await send({action:'preference',expectedPreferences:prefs,preference:name,preferenceValue:value,consent})){
     box.checked=prefs[name];renderPreferences(state);

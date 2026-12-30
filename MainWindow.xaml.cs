@@ -358,25 +358,30 @@ public partial class MainWindow : Window
         AutoDownloadCheckBox.IsChecked = _autoDownloadUpdates;
     }
 
-    private void SaveUpdatePreferences()
+    private void SetUpdatePreferences(bool check, bool download)
     {
         try
         {
             Directory.CreateDirectory(IOPath.GetDirectoryName(_updatePreferencesPath)!);
             var temp = _updatePreferencesPath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(new { autoCheck = _autoCheckUpdates, autoDownload = _autoDownloadUpdates }));
+            File.WriteAllText(temp, JsonSerializer.Serialize(new { autoCheck = check, autoDownload = download }));
             File.Move(temp, _updatePreferencesPath, true);
+            _autoCheckUpdates = check;
+            _autoDownloadUpdates = download;
         }
-        catch (Exception ex) { Trace.TraceWarning("Could not save update preferences: " + ex.Message); }
+        finally
+        {
+            AutoUpdateCheckBox.IsChecked = _autoCheckUpdates;
+            AutoDownloadCheckBox.IsChecked = _autoDownloadUpdates;
+        }
     }
 
     private void AutoUpdateCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         if (sender==AutoDownloadCheckBox && AutoDownloadCheckBox.IsChecked==true) AutoUpdateCheckBox.IsChecked=true;
         if (AutoUpdateCheckBox.IsChecked!=true) AutoDownloadCheckBox.IsChecked=false;
-        _autoDownloadUpdates=AutoDownloadCheckBox.IsChecked==true;
-        _autoCheckUpdates = AutoUpdateCheckBox.IsChecked == true;
-        SaveUpdatePreferences();
+        try { SetUpdatePreferences(AutoUpdateCheckBox.IsChecked == true,AutoDownloadCheckBox.IsChecked==true); }
+        catch (Exception ex) { Trace.TraceWarning("Could not save update preferences: " + ex.Message); }
     }
 
     private async void MainWindow_UpdateLoaded(object sender, RoutedEventArgs e)

@@ -192,17 +192,13 @@ public partial class MainWindow
         if (sender == StartOnLogonToggle)
         {
             var enabled = StartOnLogonToggle.IsChecked == true;
-            StartOnLogonToggle.IsEnabled = false;
-            try { await Task.Run(() => StartupTask.Configure(enabled)); }
+            try { await ChangeLogonAsync(enabled, value => StartupTask.Configure(value)); }
             catch (Exception ex)
             {
-                StartOnLogonToggle.IsChecked = _engineSettings.StartOnLogon;
                 ThemedMessageDialog.Show(ex.Message, "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
             }
-            finally { StartOnLogonToggle.IsEnabled = true; }
+            return;
         }
-        if (sender == StartOnLogonToggle) _engineSettings.StartOnLogon = StartOnLogonToggle.IsChecked == true;
         _engineSettings.StartInTray = StartInTrayToggle.IsChecked == true;
         _engineSettings.RecoverIcsGateway = RecoverGatewayToggle.IsChecked == true;
         _engineSettings.RestoreRouting = RestoreRoutingToggle.IsChecked == true;

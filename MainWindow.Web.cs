@@ -334,7 +334,7 @@ public partial class MainWindow
         {
             case "state": break;
             case "preference":
-                ChangePreference(c);
+                await ChangePreference(c);
                 break;
             case "icons":
             {
