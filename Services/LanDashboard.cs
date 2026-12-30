@@ -323,7 +323,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                     try
                     {
                         const int limitBytes=4*1024*1024;
-                        if (req.ContentLength is not (>0 and <=limitBytes)) { res.StatusCode=413; return; }
+                        if (req.ContentLength is 0 or >limitBytes) { res.StatusCode=413; return; }
                         var feature=context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                         if (feature==null || feature.IsReadOnly) { res.StatusCode=400; return; }
                         feature.MaxRequestBodySize=limitBytes;
@@ -374,7 +374,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                         }
                         if (req.Path == "/devices/preview" || req.Path == "/devices/profile-preview")
                         {
-                            if (req.ContentLength is not (> 0 and <= BackupLimit)) { res.StatusCode=413; return; }
+                            if (req.ContentLength is 0 or >BackupLimit) { res.StatusCode=413; return; }
                             var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                             if (limit == null || limit.IsReadOnly) { res.StatusCode=400; return; }
                             limit.MaxRequestBodySize = BackupLimit;
@@ -539,6 +539,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                 RequireLiveSession();
                 await res.WriteAsJsonAsync(response);
             }
+            catch (Microsoft.AspNetCore.Http.BadHttpRequestException ex) when (!res.HasStarted && ex.StatusCode==413) { res.StatusCode=413; }
             catch (SharingBusyException) when (!res.HasStarted) { res.StatusCode=423; }
             catch (DashboardConflictException) when (!res.HasStarted) { res.StatusCode=409; }
             catch (SessionEndedException) when (!res.HasStarted) { res.StatusCode=401; }
