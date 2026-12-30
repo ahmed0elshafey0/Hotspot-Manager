@@ -495,7 +495,11 @@ async function send(data={action:'state'}){
  }catch(e){
   failure(e);
   if(e.conflict&&signedIn){
-   try{state=await post('api');refreshDeviceCards(state);snapshotChanged=true}catch(error){failure(error)}
+   // Reload authoritative values once. Never replay a rejected write.
+   try{
+    state=await post('api',{action:'state'});
+    refreshDeviceCards(state);renderRouteStatus(state);snapshotChanged=true;
+   }catch(error){failure(error)}
   }
  }
  finally{busy=false;$('app').inert=false;$('app').removeAttribute('aria-busy')}

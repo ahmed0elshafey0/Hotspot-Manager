@@ -24,6 +24,7 @@ internal static class BrowserChecks
             var file = Path.Combine(folder.FullName, "test.html");
             await File.WriteAllTextAsync(file, page.Replace("</html>", """
                 <script>
+                (async()=>{
                 try {
                   loginView(true);
                   for (const lang of ['en','ar']) for (const theme of ['mint','blue','dark','redwood']) {
@@ -179,8 +180,26 @@ internal static class BrowserChecks
                   $('resultStatus').value='Blocked';$('resultSignal').value='DNS';showRecords();
                   if(filtered.length!==1||filtered[0].outcome!=='Blocked')throw Error('Status filter');
                   }
+                  // Simulate a second operator writing between a dashboard poll and a save.
+                  const retryCard=$('devices').querySelector('article'),input=retryCard.querySelector('input');
+                  const requests=[],originalFetch=window.fetch;
+                  window.fetch=async(url,options)=>{
+                    const payload=JSON.parse(options.body);
+                    requests.push(payload.action);
+                    if(payload.action==='limits')return {status:409,ok:false};
+                    if(payload.action!=='state')throw Error('Expected refresh');
+                    return {ok:true,status:200,json:async()=>({...state,clients:[{...retryCard.client,down:12,deviceToken:'remote'}]})};
+                  };
+                  signedIn=true;
+                  input.value='17';input.dispatchEvent(new Event('input',{bubbles:true}));
+                  await send({action:'limits',mac:retryCard.client.mac,deviceToken:retryCard.client.deviceToken,down:'17',up:'2'});
+                  signedIn=false;window.fetch=originalFetch;
+                  if(requests.join(',')!=='limits,state'||input.value!=='17'||retryCard.client.deviceToken!=='remote'||
+                     retryCard.querySelector('[data-conflict]').hidden||!$('alert').textContent||busy)
+                    throw Error('Conflict did not preserve the draft and refresh exactly once');
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
+                })();
                 </script>
                 </html>
                 """));
