@@ -1,4 +1,16 @@
-# RoutePilot 1.0.59
+# RoutePilot 1.0.60
+
+- يظهر استهلاك الأجهزة والمجموعات في شريط بارتفاع 30 بكسل والنسبة في المنتصف. يتغير اللون من الأخضر إلى البرتقالي عند 50% وإلى الأحمر عند 80%.
+- تتحدث قائمة الأجهزة وتفاصيل الجهاز المفتوح تلقائيًا عند تغيّر الاتصال والاسم والسرعة والحصة والمجموعة. تحتفظ الصفحة بالبحث ومسودات التعديل.
+- يمكنك اختيار MB أو GB من الويب. عند تعارض التعديلات، راجع القيم قبل الحفظ. أغلق محرر المجموعات على الكمبيوتر قبل حفظ مجموعة أو باقة من الويب.
+- أعد تحميل صفحات لوحة التحكم المفتوحة بعد الترقية لتعمل أوامر الأجهزة الجديدة.
+
+- Device and group quota bars are now 30 pixels tall with centered labels, green below 50%, orange from 50% and red from 80%.
+- The dashboard refreshes device cards and open details in place as connectivity, names, rates, quotas and membership change. Search and pending edits stay in place.
+- Choose MB or GB in the quota editor. Conflicting edits require review. Close the desktop group editor before saving a group or profile from the browser.
+- Reload open dashboard tabs after upgrading to use the new device commands.
+
+## 1.0.59
 
 - عند انتظار المسار المحفوظ يظهر مؤشر للمحاولة في التطبيق والويب. يمكنك إلغاء الانتظار دون تعطيل استعادة الجلسات القادمة.
 - يتحقق مؤشر Ethernet من حالة الكارتين بالإضافة إلى تسجيل المشاركة في ويندوز. يظل إيقاف المشاركة متاحًا عند انقطاع الكابل.
