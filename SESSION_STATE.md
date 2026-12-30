@@ -1,3 +1,9 @@
+# RoutePilot 1.0.67 checkpoint
+
+Start by comparing audit/hotspot-67, origin/main, the latest release and the public tag. The branch started from verified v1.0.66 (7c2a047) and prepared 1.0.67 at 5218340. Confirm the actual final SHA and run results on GitHub. Never publish a duplicate. The user requested one follow-up timer in this chat. Do not create another.
+
+Continue P2. Test the full profile preview and apply across device and browser sessions with synthetic fixtures. Check rollback for a blocked file write, an expired session, and a change in hotspot settings. Add sustained Windows process, memory and handle checks with a bounded isolated test. Keep DHCP, firewall and reset operations under local Windows confirmation pending a safe rollback design. Preserve the Ethernet exclusion, the separate individual device quotas and administrator-only secrets. See TASK_BACKLOG.md and TEST_REPORT.md. No live sharing, firewall actions, driver installation or local setup during testing.
+
 # RoutePilot 1.0.66 checkpoint
 
 Base v1.0.65 at b368def. Changes on audit/web-transfer-66 through e885883, including 371e7f6 for maintenance and 7761d16 for SQLite. Inspect the branch tip, main, tag, public digest and workflow conclusions before starting any new work. The release commit also carries these notes.

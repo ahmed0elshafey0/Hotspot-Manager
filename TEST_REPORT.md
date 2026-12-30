@@ -1,3 +1,11 @@
+# 1.0.67 isolated evidence
+
+- Windows run 52836917440 exposed a duplicate variable in the test harness. b4a8cb0 fixed it. Run [52837123888](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52837123888) passed protected settings, HTTPS password and role checks, desktop draft conflicts, zero disable and Ethernet rejection. [52837466590](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52837466590) passed the 10,003-row rank regression. The leading domain appeared only in the three rows outside the visible page.
+- Run 52838246418 passed its WPF step including public-only certificate export and health counters. Check the candidate and final run conclusions before publication. Cross-build of Tests/Views in Release passed without errors or warnings.
+- Chromium passed 320, 360, 390, 768, 1366 and 1920 px. Separate mock form tests submitted 24 credential and quota edits and 36 requests to open local controls across Arabic and English. No host action occurred. BrowserChecks exercises Ctrl+K, the client restriction, stale edits and Ethernet hiding. This is not a physical phone test.
+- TrafficChecks passed locally with Linux platform warnings for Windows networking APIs. A stalled local child was stopped during an idle read and a blocked write. Fifty start and cancellation cycles covered duplicate shutdown and retry cancellation. No live device or driver was required.
+- Needs real testing. Check actual desktop focus, password reload and sharing, low session limits, independent device cutoff, certificate trust, upgrade and rollback from an installed payload, long-running handle and RAM samples, accessible keyboard navigation and assistive technology.
+
 # 1.0.66 evidence
 
 - Windows run [52777317733](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52777317733) passed the initial transfer checks. [52778644250](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52778644250) passed the WPF ordering, counter and history batch.

@@ -10,6 +10,8 @@ In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators
 
 In 1.0.60 the device list, details, quota units and draft conflicts have browser and dispatcher coverage. Threshold jumps have simulated checks. Seven additional rows have partial evidence. A test on the desktop alone does not give the web implementation credit. Across 77 operations the web has 48 partial, 27 missing, 2 local limitations, 0 confirmed broken and 0 fully verified. Test evidence covers 30 partially and 47 remain untested. Full parity is 0% on either denominator.
 
+**1.0.67** has 73 partially implemented operations out of 77 (94.8%). Two operations require a local session. Remote DHCP repair and routing reset remain missing because their new shortcuts only open the corresponding local controls. Neither shortcut can change the network. 62 rows have partial test evidence and 15 are untested. No row is designated broken or fully verified. Strict equivalence is 0 of 75 eligible operations. A partial result does not certify the full workflow.
+
 **1.0.66** covers 69 of 77 operations at least partially, up from 53. Six have no corresponding web control. Two require a native session. No operation is marked broken or fully equivalent. Partial test evidence exists for 56 rows and 21 remain untested. The strict parity measure is 0 of 75 technically eligible operations. Functional coverage including partial implementations is 69 of 77 (89.6%). These measures answer different questions.
 
 Only administrators can transfer backups, review maintenance, edit host preferences or control downloads. Restoring a backup defaults to preserving current access and denying new devices. Reports use the signed-in account's existing report permission for the XLSX formatter. A client-only account cannot use it. The Windows host still owns the installer path and confirmation.
@@ -22,11 +24,11 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | Source selection and refresh | Routing | Complete | Routing | Partial | Partial | Not Tested | Write source and enumerate options | P1 | Partial |
 | Output adapter and mode | Routing | Complete | Routing | Partial | Partial | Not Tested | Write adapter pair safely | P1 | Partial |
 | Custom gateway | Routing | Complete | Routing | Partial | Partial | Not Tested | Validate subnets and save address | P1 | Partial |
-| SSID and hotspot password | Routing | Complete | - | Missing | Missing | Partial | Desktop default and protected reload tested. Web still needs protected editing | P1 | Missing |
+| SSID and hotspot password | Routing | Complete | Settings | Partial | Partial | Partial | Verify protected persistence and actual hotspot startup on Windows | P1 | Partial |
 | Configure DNS | Routing | Complete | Routing | Partial | Partial | Not Tested | Apply and restore original servers | P1 | Partial |
-| Repair DHCP and sharing | Routing | Complete | - | Missing | Missing | Not Tested | Guard active connections and confirm | P1 | Missing |
-| Reset routing | Routing | Complete | - | Missing | Missing | Not Tested | Remote disconnection warning and rollback | P1 | Missing |
-| Session quota for hotspot | Routing | Complete | - | Missing | Missing | Not Tested | Set or disable total allowance | P1 | Missing |
+| Repair DHCP and sharing | Routing | Complete | Settings · PC review | Missing | Partial | Partial | Web opens the local setting only. Remote service restart and recovery are pending | P1 | Missing |
+| Reset routing | Routing | Complete | Settings · PC review | Missing | Partial | Partial | Web opens the local setting only. Remote reset and rollback are pending | P1 | Missing |
+| Session quota for hotspot | Routing | Complete | Settings | Partial | Partial | Partial | Check live Wi-Fi stop, reconfiguration and Ethernet continuity | P1 | Partial |
 | Network topology | Routing | Complete | Routing map | Partial | Partial | Partial | Verify live changes across map and desktop | P2 | Partial |
 | Live network monitor | Routing | Complete | Routing | Partial | Partial | Not Tested | Match live samples and outage history | P2 | Partial |
 | WAN usage and charts | Overview | Complete | Overview | Partial | Partial | Not Tested | Compare WAN and LAN fixture results | P1 | Partial |
@@ -64,7 +66,7 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | Event log | Reports | Complete | Reports | Partial | Partial | Not Tested | Match category filters | P2 | Partial |
 | Site requests and blocked attempts | Reports | Complete | Reports | Partial | Partial | Partial | Database, request-only scope and WPF ordering tested. Check live detection and high traffic. | P1 | Partial |
 | Site status colors and icons | Reports | Complete | Reports | Partial | Partial | Partial | Compare allowed blocked and unknown states | P3 | Partial |
-| Top domains | Reports | Complete | Reports | Partial | Partial | Partial | Blocked ranking scope covered by database tests. Verify full-period counts against capped desktop rows. | P2 | Partial |
+| Top domains | Reports | Complete | Reports | Partial | Partial | Partial | Full date and device ranking. Localized detail search on desktop uses the latest 10,000 requests | P2 | Partial |
 | Quota alerts | Reports | Complete | Reports | Partial | Partial | Partial | Verify persisted report and notification delivery across clock changes | P1 | Partial |
 | Export CSV | Reports | Complete | Reports | Partial | Partial | Partial | Shares the filtered columns with XLSX. Verify physical spreadsheet applications and locales. | P2 | Partial |
 | Export workbook | Reports | Complete | Reports | Partial | Partial | Partial | Literal RTL cells and HTTPS permissions tested. Validate very large exports and spreadsheet clients. | P2 | Partial |
@@ -77,11 +79,11 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | Restore routing and gateway | About and settings | Complete | Settings | Partial | Partial | Partial | Guarded preferences tested. Verify adapter recovery after a cold start. | P1 | Partial |
 | Site icon privacy preference | About and settings | Complete | Settings | Partial | Partial | Partial | Explicit consent and admin checks. Test DNS privacy on an isolated host | P2 | Partial |
 | Notifications | About and settings | Complete | Settings | Partial | Partial | Partial | Per-category control and desktop sync. Verify real toast delivery | P2 | Partial |
-| Diagnostics and health | About and settings | Complete | Routing | Partial | Partial | Not Tested | Sanitized diagnostics and error history | P1 | Partial |
+| Diagnostics and health | About and settings | Complete | Settings | Partial | Partial | Partial | Process counters and sanitized service status. Test live driver failures and sustained use | P1 | Partial |
 | Backup and restore profile | About and settings | Complete | Devices | Partial | Partial | Partial | Redaction and journal recovery tested. Compare a complete mobile round trip with the desktop. | P0 | Partial |
 | Retention and cleanup | About and settings | Complete | Reports | Partial | Partial | Partial | Preview and expiry guard. Test after Windows restart and clock correction. | P2 | Partial |
 | Enable dashboard and choose bind IP | Web settings | Complete | - | Technical Limitation | Missing | Not Tested | Local bootstrap required when listener is off | P0 | Technical Limitation |
-| Firewall and certificate export | Web settings | Complete | - | Missing | Missing | Not Tested | Prevent remote exposure and preserve local trust | P0 | Missing |
+| Firewall and certificate export | Web settings | Complete | Settings | Partial | Partial | Partial | Public DER export. Firewall changes still need local confirmation | P0 | Partial |
 | Password creation and rotation | Web settings | Complete | Settings | Partial | Partial | Partial | Queued expiry guard added. Confirm migration on a real upgrade | P0 | Partial |
 | Idle timeout and maximum session age | Web settings | Complete | Settings | Partial | Partial | Partial | Verify desktop save and browser policy reload across restart | P0 | Partial |
 | Remember me and session renewal | Web settings | Complete | Settings | Partial | Partial | Partial | HTTPS tab and listener restart fixtures added. Verify real mobile browser behavior | P0 | Partial |
@@ -90,6 +92,6 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | Download speed and progress | Updates | Complete | Settings | Partial | Partial | Partial | Speed, size and ETA tested using simulated downloads. Check a physical mobile session. | P2 | Partial |
 | Pause resume cancel and discard | Updates | Complete | Settings | Partial | Partial | Partial | Partial transfer and shifted range checks. Verify simultaneous operators on a live release. | P2 | Partial |
 | Install verified update | Updates | Complete | Settings | Partial | Partial | Partial | Opens the update screen on Windows. Final installation requires local confirmation and any elevation prompt. | P0 | Partial |
-| Search commands and shortcuts | Application | Complete | - | Missing | Missing | Not Tested | Cross-section web lookup | P3 | Missing |
+| Search commands and shortcuts | Application | Complete | Search · Ctrl+K | Partial | Partial | Partial | Pages, reports and devices. Add groups and site matches. Verify browser-reserved shortcuts | P3 | Partial |
 | Exit and stop sharing | Application | Complete | Overview | Partial | Partial | Not Tested | Stopping sharing leaves application running | P1 | Partial |
 | System tray and activation | Application | Complete | - | Technical Limitation | Missing | Not Tested | Native notification area is local to Windows | P4 | Technical Limitation |

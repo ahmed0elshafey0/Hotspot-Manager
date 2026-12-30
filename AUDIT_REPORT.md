@@ -1,3 +1,11 @@
+# 1.0.67 findings
+
+- P1. Hotspot configuration and session-limit edits were missing from the dashboard. Commits 15579f5 and b4a8cb0 share validation, use current-user DPAPI, require an administrator password, and reject stale route tokens and desktop drafts. No saved password is included in dashboard state. Zero disables the Wi-Fi session limit only. Recheck the current limit and monitor when dispatching a queued stop. See MainWindow.HotspotSettings.cs, MainWindow.Session.cs, MainWindow.Web.cs, MainWindow.xaml.cs, Services/LanDashboard.cs and Web/dashboard.html.
+- P2. 467a0a7 unifies domain ranks in Services/DatabaseService.cs. MainWindow.Reports.cs uses the whole reporting period for unfiltered domain counts when the 10,000-row page is full. The export uses the visible ranking. Text filters remain bounded and show this scope. Test 10,003 rows in Tests/Views/StorageChecks.cs.
+- P2. 70dc631 shares health sampling between WPF and the admin dashboard, coalesces quick checks and limits the network diagnostics returned by that command. The certificate endpoint sends only a public X.509 certificate. Compare its SHA-256 fingerprint with the PC through an independent channel. No trust settings change. Network review commands navigate to existing controls after authentication. They cannot confirm the local action or alter sharing. See MainWindow.Maintenance.cs and MainWindow.Web.cs.
+- P3. f227397 fixes the settings tab indices after Notifications moved the Web and Privacy entries. Ctrl+K in Web/dashboard.html supports pages, reports and devices. Client accounts have no global lookup.
+- P2. 3357fa1 bounds classifier input writes as well as reads, cancels stalled pipes, completes the queue and drains a single background worker without blocking the capture thread. Tests/Program.cs uses isolated child processes and a missing-helper fixture. No hardware fault or kernel crash was reproduced.
+
 # 1.0.66 audit findings
 
 - High priority dependency. NuGet reported GHSA-2m69-gcr7-jv3q on SQLitePCLRaw.lib.e_sqlite3 2.1.6. Microsoft.Data.Sqlite 8.0.34 now resolves native 2.1.13. The repeat transitive scan reported no known advisories from the configured feed. Migration tests and native publishing remain release gates.
