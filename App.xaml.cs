@@ -63,7 +63,9 @@ public partial class App : System.Windows.Application
         {
             Engine.MeterCheckpoint.Recover(System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HotspotManager"));
-            new DatabaseService().RecoverDeviceImport();
+            var database = new DatabaseService();
+            database.RecoverDeviceImport();
+            database.CleanupImportStaging();
         }
         catch (Exception ex)
         {

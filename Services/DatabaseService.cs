@@ -201,6 +201,9 @@ public sealed partial class DatabaseService
         if (!columns.Contains("IpAddress")) AddColumn(connection, "ALTER TABLE Devices ADD COLUMN IpAddress TEXT;");
         if (!columns.Contains("DetectedName")) AddColumn(connection, "ALTER TABLE Devices ADD COLUMN DetectedName TEXT NOT NULL DEFAULT ''; ");
         if (!columns.Contains("ConnectionCount")) AddColumn(connection, "ALTER TABLE Devices ADD COLUMN ConnectionCount INTEGER NOT NULL DEFAULT 0;");
+        // Add after legacy columns exist. Seek directly to one device in time order.
+        AddColumn(connection, "CREATE INDEX IF NOT EXISTS IX_SiteVisits_DeviceTime ON SiteVisits(UPPER(DeviceMac),TimestampUtc);");
+        AddColumn(connection, "CREATE INDEX IF NOT EXISTS IX_SiteVisits_BlockedTime ON SiteVisits(TimestampUtc) WHERE Outcome='Blocked';");
         if (schema == 0) AddColumn(connection, "PRAGMA user_version=1;");
     }
 
@@ -891,17 +894,17 @@ public sealed partial class DatabaseService
     public List<SiteVisitReportRow> GetSiteVisitReports(int limit = 2000, DateTime? from = null, DateTime? to = null, string? mac = null, bool blockedOnly = false)
     {
         using var connection = Open(); using var command = connection.CreateCommand();
-        command.CommandText = """
+        var deviceClause=string.IsNullOrWhiteSpace(mac) ? "" : " AND UPPER(v.DeviceMac)=UPPER($device)";
+        var statusClause=blockedOnly ? " AND v.Outcome='Blocked'" : "";
+        command.CommandText = $"""
             SELECT v.Id,v.TimestampUtc,COALESCE(NULLIF(d.DisplayName,''),NULLIF(d.DetectedName,''),v.DeviceMac),v.DeviceMac,v.Domain,v.DetectionMethod,v.Outcome,v.IpAddress
             FROM SiteVisits v LEFT JOIN Devices d ON UPPER(d.MacAddress)=UPPER(v.DeviceMac)
             WHERE v.TimestampUtc >= $start AND v.TimestampUtc < $end
-              AND ($device IS NULL OR UPPER(v.DeviceMac)=UPPER($device))
-              AND ($blocked=0 OR v.Outcome='Blocked')
+              {deviceClause}{statusClause}
             ORDER BY v.TimestampUtc DESC, v.Id DESC LIMIT $limit;
             """;
         BindReportRange(command, from, to, mac);
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 10000));
-        command.Parameters.AddWithValue("$blocked",blockedOnly);
         using var reader=command.ExecuteReader(); var rows=new List<SiteVisitReportRow>();
         while(reader.Read()) rows.Add(new SiteVisitReportRow { Id=reader.GetInt64(0), RequestedUtc=ParseUtc(reader.GetString(1)), Timestamp=FormatTimestamp(reader.GetString(1)), DeviceName=reader.GetString(2), MacAddress=reader.GetString(3), Domain=reader.GetString(4), DetectionMethod=reader.GetString(5), Outcome=reader.GetString(6), IpAddress=reader.GetString(7) });
         return rows;

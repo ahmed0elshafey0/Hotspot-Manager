@@ -25,6 +25,7 @@ public sealed partial class DatabaseService
         Directory.CreateDirectory(staging);
         try
         {
+            WriteDurable(Path.Combine(staging, "receipt"), System.Text.Encoding.ASCII.GetBytes(id));
             foreach (var name in PolicyFiles(profile))
             {
                 byte[] bytes;
@@ -36,7 +37,6 @@ public sealed partial class DatabaseService
                 }
                 WriteDurable(Path.Combine(staging, name), bytes);
             }
-            WriteDurable(Path.Combine(staging, "receipt"), System.Text.Encoding.ASCII.GetBytes(id));
             using var connection = Open();
             using var command = connection.CreateCommand();
             command.CommandText = "INSERT OR REPLACE INTO Settings(Key,Value) VALUES('LastDeviceImport',$pending)";
@@ -56,6 +56,40 @@ public sealed partial class DatabaseService
         using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         stream.Write(bytes);
         stream.Flush(true);
+    }
+
+    // Run once under the engine lease, before any new import. Never infer ownership
+    // from a folder prefix alone, recurse into a junction, or touch a pending journal.
+    internal void CleanupImportStaging()
+    {
+        if (!Directory.Exists(PolicyFolder)) return;
+        try
+        {
+            var known=PolicyFiles(true).SelectMany(name=>new[]{name,name+".absent"}).Append("receipt")
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var dir in new DirectoryInfo(PolicyFolder).EnumerateDirectories("device-import.*"))
+            {
+                var index=dir.Name.StartsWith("device-import.done.",StringComparison.Ordinal) ?
+                    "device-import.done.".Length : "device-import.".Length;
+                var id=dir.Name[index..];
+                if (!Guid.TryParseExact(id,"N",out _) || (dir.Attributes & FileAttributes.ReparsePoint)!=0) continue;
+                try
+                {
+                    var entries=dir.EnumerateFileSystemInfos().Take(known.Count+1).ToArray();
+                    if (entries.Length>known.Count || entries.Any(file=>!known.Contains(file.Name) ||
+                        (file.Attributes & (FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)) continue;
+                    if (entries.FirstOrDefault(f=>f.Name=="receipt") is not FileInfo receipt ||
+                        receipt.Length!=32 || File.ReadAllText(receipt.FullName)!=id) continue;
+                    foreach (var file in entries.Where(f=>f.Name!="receipt")) file.Delete();
+                    receipt.Delete();
+                    dir.Delete(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { System.Diagnostics.Trace.TraceWarning("Import staging cleanup deferred."); }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { System.Diagnostics.Trace.TraceWarning("Import staging folder unavailable."); }
     }
 
     internal void RecoverDeviceImport()

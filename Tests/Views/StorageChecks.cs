@@ -193,9 +193,19 @@ internal static class StorageChecks
         new DatabaseService(path).RecoverDeviceImport();
         if (new HotspotManager.Engine.TrafficEngine(traffic).EnsureDevice("original").InternetEnabled)
             throw new Exception("Committed revocation was undone");
+        var orphanId=Guid.NewGuid().ToString("N");
+        var orphan=Directory.CreateDirectory(file("device-import.done."+orphanId));
+        File.WriteAllText(Path.Combine(orphan.FullName,"receipt"),orphanId);
+        File.WriteAllText(Path.Combine(orphan.FullName,"engine-settings.json"),"old");
+        var unrelated=Directory.CreateDirectory(file("device-import."+Guid.NewGuid().ToString("N")));
+        File.WriteAllText(Path.Combine(unrelated.FullName,"keep.txt"),"unrelated");
+        db.CleanupImportStaging();
+        if(Directory.Exists(orphan.FullName)||!File.Exists(Path.Combine(unrelated.FullName,"keep.txt")))
+            throw new Exception("Import cleanup scope");
         var pending = file("device-import.pending");
         Directory.CreateDirectory(pending);
         File.WriteAllText(Path.Combine(pending, "receipt"), Guid.NewGuid().ToString("N"));
+        db.CleanupImportStaging();
         try { db.RecoverDeviceImport(); throw new Exception("Unrelated import journal accepted"); }
         catch (InvalidDataException) { }
         if (!Directory.Exists(pending) || new HotspotManager.Engine.TrafficEngine(traffic).EnsureDevice("original").InternetEnabled)
