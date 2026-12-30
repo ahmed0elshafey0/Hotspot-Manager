@@ -72,6 +72,7 @@ summary{color:var(--ink)}
 .settings{display:grid;gap:10px;align-items:end;grid-template-columns:1fr 1fr auto;margin-top:12px}
 .quota{position:relative;isolation:isolate;overflow:hidden;background:var(--page);text-align:center;font-weight:700;color:var(--ink);direction:ltr;font-size:14px;margin-block:6px}
 .quota{display:grid;place-items:center;min-height:30px;border-radius:6px}
+.quota.unmetered{background:var(--soft);border:1px solid var(--line);font-size:12px}
 .quota b{background:var(--panel);border-radius:5px;padding:1px 6px;line-height:1.35}
 .quota span{position:absolute;inset:0 auto 0 0;z-index:-1;background:#176648;border-radius:5px}
 .quota .medium{background:#c3782d}.quota .high{background:#ae445a}
@@ -584,7 +585,12 @@ $('reviewAccess').onchange=()=>$('clientSearch').oninput();
 $('ruleSearch').oninput=()=>filter('rules',$('ruleSearch').value,tr("No rules yet.",'لا توجد قواعد مسجلة.'));
 function overviewMeter(parent,device){
  const percent=device.overviewPercent??device.quotaPercent;
- if(percent==null){node(parent,'span',device.monthly).title=tr('Monthly usage','استهلاك الشهر');return}
+ if(percent==null){
+  const bar=node(parent,'div','','quota unmetered');
+  bar.title=tr('Monthly WAN usage · No quota set','استهلاك الإنترنت هذا الشهر · لا توجد حصة محددة');
+  node(bar,'b','∞  '+(device.monthly||'—'));
+  return;
+ }
  if(device.quotaPercent==null)node(parent,'small',tr('Group','مجموعة'));
  meter(parent,percent);
 }
@@ -725,7 +731,7 @@ function render(){
   node($('clientOnly'),'h2',s.name);
   node($('clientOnly'),'bdi',s.mac);
   node($('clientOnly'),'p',tr('Monthly usage · ','الاستهلاك الشهري · ')+s.monthly);
-  node($('clientOnly'),'p',s.quota+' · '+s.speed);if(s.overviewPercent!=null||s.quotaPercent!=null)overviewMeter($('clientOnly'),s);
+  node($('clientOnly'),'p',s.quota+' · '+s.speed);overviewMeter($('clientOnly'),s);
   if(s.group)node($('clientOnly'),'p',s.group+' · '+tr('Renews ','التجديد ')+s.renewal);
   if(s.limits)node($('clientOnly'),'p',(s.limits.allowed?tr('Allowed','مسموح'):tr('Paused','متوقف'))+' · ↓ '+(s.limits.down||'∞')+' ↑ '+(s.limits.up||'∞')+' Mbps');
   return;
@@ -1379,12 +1385,12 @@ function patchHead(head,c,g){
  const rates=head.children[1],quota=head.children[2];
  if(rates.children[1].textContent!==c.monthly)rates.children[1].textContent=c.monthly;
  if(rates.lastChild.textContent!==c.speed)rates.lastChild.textContent=c.speed;
- const key=JSON.stringify([c.quota,c.quotaPercent,root.dir]);
+ const key=JSON.stringify([c.quota,c.quotaPercent,c.overviewPercent,c.quotaPercent==null?c.monthly:null,root.dir]);
  if(quota.dataset.key!==key){
-  quota.replaceChildren();node(quota,'small',c.quota);meter(quota,c.quotaPercent);quota.dataset.key=key;
+  quota.replaceChildren();if(c.quotaPercent!=null)node(quota,'small',c.quota);overviewMeter(quota,c);quota.dataset.key=key;
  }
 }
-function editorValues(c){return [c.down??0,c.up??0,c.amount||'',c.period||'Session',c.unit||'MB'].map(String)}
+function editorValues(c){return [c.down??0,c.up??0,c.amount||'',c.period||'Monthly',c.unit||'GB'].map(String)}
 function refreshEditor(card,c){
  const draft=drafts.get(c.mac),values=editorValues(c);
  const fields=card.querySelectorAll('input,select');

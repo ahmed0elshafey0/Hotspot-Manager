@@ -592,10 +592,11 @@
                     <Setter TargetName="UsageCaption" Property="FontSize" Value="12"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding QuotaPercent}" Value="{x:Null}">
-                    <Setter TargetName="CaptionPlate" Property="Background" Value="Transparent"/>
-                    <Setter TargetName="Meter" Property="Visibility" Value="Collapsed"/>
-                    <Setter TargetName="UsageCaption" Property="Text" Value="{Binding MonthlyUsageText}"/>
-                    <Setter TargetName="UsageCaption" Property="ToolTip" Value="{Binding [RPMonthlyFallback], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                    <Setter TargetName="Meter" Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                    <Setter TargetName="Meter" Property="AutomationProperties.Name" Value="{Binding [RPMonthlyFallback], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
+                    <Setter TargetName="UsageCaption" Property="FontSize" Value="12"/>
+                    <Setter TargetName="UsageCaption" Property="Text" Value="{Binding MonthlyUsageText, StringFormat='∞  {0}'}"/>
+                    <Setter TargetName="CaptionPlate" Property="ToolTip" Value="{Binding [RPMonthlyFallback], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -1249,7 +1250,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                 <TextBox x:Name="DeviceQuotaBox" Text="5"/>
-                <ComboBox x:Name="DeviceQuotaUnitCombo" SelectedIndex="0"><ComboBoxItem Tag="MB" Content="{Binding [MB], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="GB" Content="{Binding [GB], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/></ComboBox>
+                <ComboBox x:Name="DeviceQuotaUnitCombo" SelectedIndex="1"><ComboBoxItem Tag="MB" Content="{Binding [MB], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="GB" Content="{Binding [GB], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/></ComboBox>
             </StackPanel>
         </Grid>
         <Grid x:Name="DevicesContentGrid" Grid.Row="1" Visibility="Collapsed">
@@ -1401,11 +1402,11 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="72"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="108"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{Binding [DeviceQuota], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="ManagementDeviceQuotaBox" Grid.Column="1" Text="50" Margin="0,0,8,0" Style="{StaticResource ThemedTextBoxStyle}"/>
-                        <ComboBox x:Name="ManagementDeviceQuotaUnitCombo" Grid.Column="2" SelectedIndex="0" Height="34" Width="68" Margin="0,0,8,0"
+                        <ComboBox x:Name="ManagementDeviceQuotaUnitCombo" Grid.Column="2" SelectedIndex="1" Height="34" Width="68" Margin="0,0,8,0"
                                   Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
                             <ComboBoxItem Tag="MB" Content="{Binding [MB], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="GB" Content="{Binding [GB], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>
                         </ComboBox>
-                        <ComboBox x:Name="ManagementQuotaPeriodCombo" Grid.Column="3" Grid.ColumnSpan="2" SelectedIndex="0" Height="34" Width="108" Margin="0,0,8,0"
+                        <ComboBox x:Name="ManagementQuotaPeriodCombo" Grid.Column="3" Grid.ColumnSpan="2" SelectedIndex="3" Height="34" Width="108" Margin="0,0,8,0"
                                   ToolTip="{Binding [ChooseTheQuotaCycleCountersReset], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"
                                   Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
                             <ComboBoxItem Tag="Session" Content="{Binding [Session], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="Daily" Content="{Binding [Daily], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="Weekly" Content="{Binding [Weekly], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/><ComboBoxItem Tag="Monthly" Content="{Binding [Monthly], Source={x:Static ui:UiLanguage.Current}, Mode=OneWay}"/>

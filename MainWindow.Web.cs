@@ -291,8 +291,8 @@ public partial class MainWindow
         var group=_quotaState.Policies.For(mac);
         var snapshot=_trafficEngine.GetDevice(mac);
         return new { language=_engineSettings.InterfaceLanguage,name=d.DeviceType,mac=d.MacAddress,
-            monthly=d.MonthlyUsageText,quota=d.QuotaText,d.QuotaPercent,speed=d.SpeedText,
-            overviewPercent=OverviewPercent(d.QuotaPercent,group),
+            monthly=d.MonthlyUsageText,quota=d.QuotaText,quotaPercent=d.UsesGroupQuota ? null : d.QuotaPercent,speed=d.SpeedText,
+            overviewPercent=d.QuotaPercent,
             group=group?.Name, renewal=group?.Renewal(DateTime.Today).ToString("yyyy-MM-dd"),
             limits=snapshot==null?(EffectiveAccess?)null:_quotaState.Policies.Resolve(snapshot) };
     }
@@ -493,17 +493,21 @@ public partial class MainWindow
                 percent=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0,
                 renew=g.Renewal(now).ToString("yyyy-MM-dd"), profile=_quotaState.Policies.Profiles.Find(p=>p.Id==g.ProfileId)?.Name
             }).ToArray(),
-            clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
-                deviceToken = DeviceToken(d), period = GetDeviceQuotaPeriod(d.MacAddress),
-                amount = _quotaState.DeviceQuotas.GetValueOrDefault(d.MacAddress),
-                unit = _quotaState.UnitFor(d.MacAddress),
+            clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress)
+                .Select(d =>
+            {
+                var editor = QuotaEditorValues(d.MacAddress);
+                return new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
+                deviceToken = DeviceToken(d), period = editor.Period, amount = editor.Amount, unit = editor.Unit,
                 effective = _quotaState.Policies.For(d.MacAddress)!=null && _trafficEngine.GetDevice(d.MacAddress) is { } snap ?
                     _quotaState.Policies.Resolve(snap) : (EffectiveAccess?)null,
                 reviewAccess = NeedsAccessReview(d, accessHistory),
-                overviewPercent = OverviewPercent(d.QuotaPercent, _quotaState.Policies.For(d.MacAddress)),
+                overviewPercent = d.QuotaPercent,
                 deviceBlocks = _engineSettings.DeviceBlocksEnabled(d.MacAddress),
                 online = d.IsOnline, access = d.InternetEnabled, spent = d.QuotaExceeded, monthly = d.MonthlyUsageText,
-                quota = d.QuotaText, d.QuotaPercent, down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText }).ToArray(),
+                quota = d.QuotaText, quotaPercent = d.UsesGroupQuota ? null : d.QuotaPercent,
+                down = d.DownloadLimitMbps, up = d.UploadLimitMbps, speed = d.SpeedText };
+            }).ToArray(),
         };
         if (data == null) return new {
             language = _engineSettings.InterfaceLanguage, accessLoadFailed = _trafficEngine.AccessLoadFailed,

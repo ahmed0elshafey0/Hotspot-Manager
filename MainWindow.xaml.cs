@@ -284,7 +284,7 @@ public partial class MainWindow : Window
         Loaded += MainWindow_UpdateLoaded;
         TotalQuotaBox.Text = (_quotaState.TotalQuotaGb * 1024m).ToString("0.##");
         TotalQuotaUnitCombo.SelectedIndex = 0;
-        DeviceQuotaUnitCombo.SelectedIndex = 0;
+        DeviceQuotaUnitCombo.SelectedIndex = 1;
         _trafficEngine.SetTotalQuota((long)QuotaToBytes(_quotaState.TotalQuotaGb, "GB"), true);
         UpdateMonthlyUsageFooter();
         _quotaTimer.Tick += QuotaTimer_Tick;
@@ -2286,7 +2286,7 @@ public partial class MainWindow : Window
             saved.DownloadTotalText = FormatUsage(snapshot.LifetimeReceivedBytes);
             saved.UploadTotalText = FormatUsage(snapshot.LifetimeSentBytes);
             saved.SpeedText = online && meterOn ? FormatSpeed(snapshot.DownloadKbps, snapshot.UploadKbps) : "—";
-            saved.QuotaPercent = snapshot.QuotaPercent;
+            SetOverviewQuota(saved, snapshot.QuotaPercent, _quotaState.Policies.For(saved.MacAddress));
             saved.QuotaText = FormatQuotaForDevice(snapshot, saved.MacAddress);
             saved.QuotaExceeded = snapshot.QuotaExceeded;
             saved.InternetEnabled = _quotaState.Policies.Resolve(snapshot).Allowed;
@@ -2375,20 +2375,23 @@ public partial class MainWindow : Window
         LoadSpeedEditor(snapshot);
     }
 
+    // Defaults are editor suggestions only. Opening either UI must never create
+    // a limit or change the accounting period of a device without one.
+    private (decimal Amount, string Unit, string Period) QuotaEditorValues(string mac)
+    {
+        if (_quotaState.DeviceQuotas.TryGetValue(mac, out var amount) && amount > 0)
+            return (amount, _quotaState.UnitFor(mac), GetDeviceQuotaPeriod(mac));
+        if (_trafficEngine.GetDevice(mac) is { QuotaEnabled: true, QuotaBytes: > 0 } saved)
+            return (saved.QuotaBytes / 1048576m, "MB", GetDeviceQuotaPeriod(mac));
+        return (0m, "GB", "Monthly");
+    }
+
     private void LoadQuotaEditor(DeviceRow device)
     {
-        if (_quotaState.DeviceQuotas.TryGetValue(device.MacAddress, out var quotaValue))
-        {
-            ManagementDeviceQuotaBox.Text = quotaValue.ToString("0.###", System.Globalization.CultureInfo.CurrentCulture);
-            var unit = _quotaState.UnitFor(device.MacAddress);
-            ManagementDeviceQuotaUnitCombo.SelectedIndex = string.Equals(unit, "GB", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-        }
-        else
-        {
-            ManagementDeviceQuotaBox.Text = "50";
-            ManagementDeviceQuotaUnitCombo.SelectedIndex = 0;
-        }
-        var period = GetDeviceQuotaPeriod(device.MacAddress);
+        var (amount, unit, period) = QuotaEditorValues(device.MacAddress);
+        ManagementDeviceQuotaBox.Text = amount > 0 ? amount.ToString("0.############################",
+            System.Globalization.CultureInfo.CurrentCulture) : "50";
+        ManagementDeviceQuotaUnitCombo.SelectedIndex = unit == "GB" ? 1 : 0;
         ManagementQuotaPeriodCombo.SelectedIndex = period switch
         {
             "Daily" => 1,
@@ -2892,7 +2895,7 @@ public partial class MainWindow : Window
         }
         var valueText = managementSelected ? ManagementDeviceQuotaBox.Text : DeviceQuotaBox.Text;
         var unitCombo = managementSelected ? ManagementDeviceQuotaUnitCombo : DeviceQuotaUnitCombo;
-        var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "MB";
+        var unit = (unitCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "GB";
         if (!decimal.TryParse(valueText, System.Globalization.NumberStyles.Number,
                 System.Globalization.CultureInfo.CurrentCulture, out var value) || value <= 0 || value > 100000000 || QuotaToBytes(value, unit) < 1)
         {
@@ -2901,7 +2904,7 @@ public partial class MainWindow : Window
             ManagementStatusText.Message = message;
             return;
         }
-        var selectedPeriod = managementSelected ? GetSelectedManagementQuotaPeriod() : GetDeviceQuotaPeriod(device.MacAddress);
+        var selectedPeriod = managementSelected ? GetSelectedManagementQuotaPeriod() : QuotaEditorValues(device.MacAddress).Period;
         ApplyQuota(device,value,unit,selectedPeriod);
         if (managementSelected) _savedQuotaInputs = QuotaInputs;
         if (managementSelected) LoadManagementDeviceRows(_lastDiscoveredClients.Select(c => new DiscoveredClient(c.MacAddress, c.IpAddresses, string.Empty)).ToList());
@@ -2990,7 +2993,7 @@ public partial class MainWindow : Window
     }
 
     private string GetSelectedManagementQuotaPeriod() =>
-        (ManagementQuotaPeriodCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Session";
+        (ManagementQuotaPeriodCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Monthly";
 
     private string GetDeviceQuotaPeriod(string mac)
     {
@@ -3253,6 +3256,8 @@ public partial class MainWindow : Window
             var start=DeviceCalendarUsage.MonthStart(DateTime.Today);
             ReconcileMonthlyUsage(explicitRecovery: true);
             OfferMissingLimits();
+            if (AllDevicesGrid.SelectedItem is DeviceRow selected && !HasDesktopDraft(selected.MacAddress, "quota"))
+                LoadQuotaEditor(selected);
             var groups=_quotaState.Policies.Groups;
             for(int i=0;i<groups.Count;i++)
                 if(groups[i].Cycle==start) groups[i]=groups[i] with { Contributions=null };
@@ -3703,8 +3708,7 @@ public partial class MainWindow : Window
                 while (row.SpeedHistory.Count > 30) row.SpeedHistory.RemoveAt(0);
             }
             var overview = _devices.Contains(row);
-            if (overview) SetOverviewQuota(row, snapshot.QuotaPercent, _quotaState.Policies.For(row.MacAddress));
-            else row.QuotaPercent = snapshot.QuotaPercent;
+            SetOverviewQuota(row, snapshot.QuotaPercent, _quotaState.Policies.For(row.MacAddress));
             row.QuotaText = overview ? FormatQuota(snapshot) : FormatQuotaForDevice(snapshot, row.MacAddress);
             row.DownloadLimitMbps = snapshot.DownloadLimitMbps;
             row.UploadLimitMbps = snapshot.UploadLimitMbps;
