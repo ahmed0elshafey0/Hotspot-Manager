@@ -1,0 +1,55 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Windows.Threading;
+using HotspotManager;
+using HotspotManager.Services;
+
+internal static class DeviceSyncChecks
+{
+    // Exercise the production dispatcher and temporary SQLite fixture, without starting a listener or sharing.
+    internal static void Run(MainWindow window, MainWindow.BackupEntry saved)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var action = typeof(MainWindow).GetMethod("DashboardAction", flags);
+        var discovery = typeof(MainWindow).GetNestedType("DiscoveredClient", BindingFlags.NonPublic);
+        typeof(MainWindow).GetMethod("LoadManagementDeviceRows",flags).Invoke(window,[Array.CreateInstance(discovery,0)]);
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        JsonElement Request(WebCommand command)
+        {
+            var task = window.Dispatcher.InvokeAsync(() => (Task<object>)action.Invoke(window,[command])).Task.Unwrap();
+            var frame = new DispatcherFrame();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var registration = timeout.Token.Register(() => frame.Continue=false);
+            task.GetAwaiter().OnCompleted(() => frame.Continue=false);
+            Dispatcher.PushFrame(frame);
+            if (!task.IsCompleted) throw new TimeoutException("Device sync dispatch");
+            return JsonSerializer.SerializeToElement(task.GetAwaiter().GetResult(),options);
+        }
+        JsonElement Client(JsonElement message) => message.GetProperty("clients").EnumerateArray()
+            .Single(c => c.GetProperty("mac").GetString()==saved.Mac);
+        var packet=Request(new("state",DevicesOnly:true));
+        if (packet.TryGetProperty("visits",out _) || packet.TryGetProperty("usage",out _) ||
+            packet.TryGetProperty("global",out _)) throw new Exception("Reports in fast device state");
+        var token=Client(packet).GetProperty("deviceToken").GetGuid();
+        var limit=Client(Request(new("limits",saved.Mac,Down:"12",Up:"4",DeviceToken:token)));
+        if(limit.GetProperty("down").GetDouble()!=12 || limit.GetProperty("up").GetDouble()!=4)
+            throw new Exception("Live speed edit");
+        try
+        {
+            Request(new("quota",saved.Mac,Period:"Daily",Value:1,Unit:"MB",DeviceToken:token));
+            throw new Exception("Stale dashboard write accepted");
+        }
+        catch (DashboardConflictException) { }
+        var quota=Client(Request(new("quota",saved.Mac,Period:"Monthly",Value:2,Unit:"GB",
+            DeviceToken:limit.GetProperty("deviceToken").GetGuid())));
+        if (quota.GetProperty("amount").GetDecimal()!=2 || quota.GetProperty("unit").GetString()!="GB" ||
+            quota.GetProperty("period").GetString()!="Monthly") throw new Exception("Live quota edit");
+        var renamed=Client(Request(new("rename",saved.Mac,Alias:"Updated",DeviceToken:quota.GetProperty("deviceToken").GetGuid())));
+        Request(new("resetSession",saved.Mac,DeviceToken:renamed.GetProperty("deviceToken").GetGuid()));
+        var restored=window.CreateDeviceBackup().Devices.Single(d=>d.Mac==saved.Mac);
+        if (restored.Alias!="Updated" || restored.DownloadMbps!=12 || restored.UploadMbps!=4 ||
+            restored.Quota!=2 || restored.Unit!="GB" || restored.Monthly!=saved.Monthly || restored.Used!=saved.Used ||
+            restored.Allowed!=saved.Allowed) throw new Exception("Dashboard mutations lost saved device state");
+        Console.WriteLine("Desktop dashboard sync, conflict and monthly usage after session reset passed");
+    }
+}

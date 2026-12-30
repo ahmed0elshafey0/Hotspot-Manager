@@ -13,14 +13,15 @@ internal sealed class DashboardConflictException : InvalidOperationException
 internal sealed class DeviceEdits
 {
     private sealed record Policy(DeviceTrafficSnapshot Device, string Alias, bool Allowed, bool Spent,
-        double Down, double Up, long Limit, bool Limited, string Period, bool Rules, Guid? Group);
+        double Down, double Up, long Limit, bool Limited, string Period, bool Rules, Guid? Group, string Unit, string? Cycle);
     private readonly Dictionary<string,(Policy State,Guid Token)> _versions = new(StringComparer.OrdinalIgnoreCase);
 
-    internal Guid Version(DeviceTrafficSnapshot device, string alias, string period, bool rules, Guid? group)
+    internal Guid Version(DeviceTrafficSnapshot device, string alias, string period, bool rules, Guid? group,
+        string unit = "MB", string? cycle = null)
     {
         var state = new Policy(device, alias, device.InternetEnabled, device.QuotaExceeded,
             device.DownloadLimitMbps, device.UploadLimitMbps, device.QuotaBytes, device.QuotaEnabled,
-            period, rules, group);
+            period, rules, group, unit, cycle);
         if (!_versions.TryGetValue(device.DeviceKey, out var entry) || entry.State != state)
             _versions[device.DeviceKey] = entry = (state, Guid.NewGuid());
         return entry.Token;

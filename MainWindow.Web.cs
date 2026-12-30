@@ -300,7 +300,9 @@ public partial class MainWindow
     private readonly DeviceEdits _deviceEdits = new();
     private Guid DeviceToken(DeviceRow row) => _trafficEngine.GetDevice(row.MacAddress) is { } device
         ? _deviceEdits.Version(device, row.UserAlias, GetDeviceQuotaPeriod(row.MacAddress),
-            _engineSettings.DeviceBlocksEnabled(row.MacAddress), _quotaState.Policies.For(row.MacAddress)?.Id)
+            _engineSettings.DeviceBlocksEnabled(row.MacAddress), _quotaState.Policies.For(row.MacAddress)?.Id,
+            _quotaState.DeviceQuotaUnits.GetValueOrDefault(row.MacAddress, "MB"),
+            _quotaState.DeviceQuotaPeriodKeys.GetValueOrDefault(row.MacAddress))
         : Guid.Empty;
 
     private async Task<object> DashboardAction(WebCommand c)
@@ -480,17 +482,6 @@ public partial class MainWindow
             Visits = _database.GetSiteVisitReports(60), Usage = _database.GetUsageByDevice(30)
         });
 
-        var adapter = AdapterSelector.SelectedItem as AdapterRow;
-        var mapSource=FindAdapterById(_ethernetSharingActive?_icsSourceAdapterId:_selectedAdapter?.Id);
-        var mapOutput=_ethernetSharingActive?FindAdapterById(_icsTargetAdapterId)?.TargetLabel:
-            _managedHotspot!=null?"Wi-Fi":null;
-        bool? internet=null;
-        try
-        {
-            internet = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel()
-                == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess;
-        }
-        catch { /* Windows can return no connectivity information during transitions. */ }
         var now = DateTime.Now;
         _deviceEdits.Retain(_allDevices.Select(d => d.MacAddress));
         var devices = new {
@@ -520,6 +511,17 @@ public partial class MainWindow
             active = _ethernetSharingActive || _managedHotspot != null,
             devices.policyRevision, devices.profiles, devices.groups, devices.clients
         };
+        var adapter = AdapterSelector.SelectedItem as AdapterRow;
+        var mapSource=FindAdapterById(_ethernetSharingActive?_icsSourceAdapterId:_selectedAdapter?.Id);
+        var mapOutput=_ethernetSharingActive?FindAdapterById(_icsTargetAdapterId)?.TargetLabel:
+            _managedHotspot!=null?"Wi-Fi":null;
+        bool? internet=null;
+        try
+        {
+            internet = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel()
+                == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess;
+        }
+        catch { /* Windows can return no connectivity information during transitions. */ }
         var full = data.Rules;
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
