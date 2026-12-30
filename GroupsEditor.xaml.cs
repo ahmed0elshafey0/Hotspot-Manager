@@ -244,14 +244,15 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     private void Reset_Click(object sender,RoutedEventArgs e)
     {
         if (Confirm("Reset shared usage only?","تصفير استهلاك المجموعة فقط؟") && Commit(p=>{
-            int i=p.Groups.FindIndex(g=>g.Id==_id);
-            p.Groups[i]=p.Groups[i] with { Used=0,Contributions=p.Groups[i].Members.ToDictionary(m=>m.ToUpperInvariant(),_=>0L) };
+            if (p.Groups.Find(g=>g.Id==_id)?.Cycle!=_loadedCycle)
+                throw new InvalidOperationException(L("Cycle changed. Reopen the group.","بدأت دورة جديدة. أعد فتح المجموعة."));
+            p.ResetGroup(_id);
         })) RefreshUsage();
     }
     private void Delete_Click(object sender,RoutedEventArgs e)
     {
         if (Confirm("Delete this group and its limits? Devices will keep their own settings.","حذف المجموعة وحدودها مع الاحتفاظ بإعدادات الأجهزة الفردية؟") &&
-            Commit(p=>p.Groups.RemoveAll(g=>g.Id==_id))) Reload(null);
+            Commit(p=>p.DeleteGroup(_id))) Reload(null);
     }
     private Guid? EditingProfile => (ProfileList.SelectedItem as ProfileChoice)?.Id;
 
@@ -309,7 +310,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     {
         var selection=SelectedProfileId;
         if (EditingProfile is Guid id && Confirm("Delete this profile?","حذف الباقة؟") &&
-            Commit(p=>p.Profiles.RemoveAll(x=>x.Id==id && !p.Groups.Any(g=>g.ProfileId==id))))
+            Commit(p=>p.DeleteUnusedProfile(id)))
         {
             ReloadProfileList(null);
             LoadProfiles(selection);

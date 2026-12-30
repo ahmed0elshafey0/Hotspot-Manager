@@ -73,6 +73,20 @@ internal static class WebChecks
         if(policies.Groups[0].Used!=0 || policies.Groups[0].Members.Length!=0 ||
             policies.For(fixtureMac) is not { Name:"Group B",Used:4321,Allowance:1572864,ShareSpeed:true,AfterDown:0.4,AfterUp:0.2 })
             throw new Exception("Expected WAN usage to follow the member");
+        var selected=policies.For(fixtureMac);
+        var profileId=selected.ProfileId.Value;
+        var action=new DashboardPolicyEdit(DashboardPolicyEdit.Version(policies),selected.Name,selected.Id);
+        try { (action with {Id=profileId}).Manage(policies,"deleteProfile"); throw new Exception("Deleted linked profile"); }
+        catch(InvalidOperationException) { }
+        action.Manage(policies,"resetGroup");
+        policies.Reconcile(_=>new Dictionary<string,long>{{fixtureMac,4321}});
+        if(policies.For(fixtureMac).Used!=0) throw new Exception("Reset recharged old group bytes");
+        try { action.Manage(policies,"resetGroup"); throw new Exception("Replayed group reset"); }
+        catch(DashboardConflictException) { }
+        foreach(var item in policies.Groups.ToArray())
+            (action with {Id=item.Id,Revision=DashboardPolicyEdit.Version(policies)}).Manage(policies,"deleteGroup");
+        (action with {Id=profileId,Revision=DashboardPolicyEdit.Version(policies)}).Manage(policies,"deleteProfile");
+        if(policies.Groups.Count!=0 || policies.Profiles.Count!=0) throw new Exception("Group or profile remained");
         Console.WriteLine("Web profiles, concurrent changes and group movement passed");
         bool expireWhileQueued=false;
         string storedAccounts="[]";
@@ -229,7 +243,7 @@ internal static class WebChecks
             foreach (var endpoint in new[]{"users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
-            foreach (var action in new[]{"start","stop","cancelRestore","master","global"})
+            foreach (var action in new[]{"start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile"})
                 if ((await client.PostAsJsonAsync("/api",new {action})).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted command "+action);
             foreach (var action in new[]{"access","saveGroup","saveProfile"})

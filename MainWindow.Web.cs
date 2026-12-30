@@ -339,12 +339,19 @@ public partial class MainWindow
                 return icons.Where(pair=>pair.Value.IsCompletedSuccessfully && pair.Value.Result!=null)
                     .ToDictionary(pair=>pair.Key,pair=>Convert.ToBase64String(pair.Value.Result!));
             }
+            case "deleteProfile":
+            case "deleteGroup":
+            case "resetGroup":
             case "saveProfile":
             case "saveGroup":
                 if (c.Policy==null) throw new ArgumentException();
                 if (GroupHost.Content is GroupsEditor || c.Policy.Revision != DashboardPolicyEdit.Version(_quotaState.Policies))
                     throw new DashboardConflictException();
-                CommitGroupPolicy(p=>c.Policy.Apply(p,c.Action=="saveProfile"));
+                CommitGroupPolicy(p =>
+                {
+                    if (c.Action is "saveProfile" or "saveGroup") c.Policy.Apply(p,c.Action=="saveProfile");
+                    else c.Policy.Manage(p,c.Action);
+                });
                 break;
             case "resetSession":
                 ResetClientSession(Client(), selectDevice: false);
@@ -490,7 +497,7 @@ public partial class MainWindow
             policyRevision = DashboardPolicyEdit.Version(_quotaState.Policies),
             profiles = _quotaState.Policies.Profiles.ToArray(),
             groups = _quotaState.Policies.Groups.Select(g=>new {
-                g.Id,g.ProfileId,g.ShareSpeed,g.AfterDown,g.AfterUp,g.CarryOver,g.RenewalDay,allowanceMb=g.Allowance/1048576m,
+                g.Id,g.ProfileId,g.ShareSpeed,g.AfterDown,g.AfterUp,g.CarryOver,g.RenewalDay,allowanceMb=g.Allowance/1048576m,extraMb=g.Extra/1048576m,
                 g.Name, members=g.Members, g.Shared, g.Spent, used=FormatUsage(g.Used), limit=FormatUsage(g.AvailableBytes),
                 percent=g.AvailableBytes>0 ? Math.Min(100,100d*g.Used/g.AvailableBytes) : 0,
                 renew=g.Renewal(now).ToString("yyyy-MM-dd"), profile=_quotaState.Policies.Profiles.Find(p=>p.Id==g.ProfileId)?.Name

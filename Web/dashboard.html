@@ -700,6 +700,7 @@ function editPolicy(profile,existing=null){
   const afterUp=field('After quota ↑ Mbps','بعد الكوتة ↑ Mbps','number',existing?.afterUp??0.5);
   afterDown.min=afterUp.min=0.01;afterDown.max=afterUp.max=10000;
   const mb=field('Monthly quota (MB)','الحصة الشهرية (MB)','number',existing?.allowanceMb??0);
+  const extra=field('Extra this cycle (MB)','إضافي لهذه الدورة (MB)','number',existing?.extraMb??0);
   const day=field('Renewal day','يوم التجديد','number',existing?.renewalDay??1);
   day.min=day.step=1;day.max=31;
   check(form,tr('Carry unused quota forward','ترحيل المتبقي'),'carry',!!existing?.carryOver);
@@ -740,12 +741,32 @@ function editPolicy(profile,existing=null){
   picker.onchange=()=>{if(picker.value){selected.add(picker.value);refreshMembers()}};
   refreshMembers();
   values=()=>({profileId:select.value||null,shared:form.querySelector('[value=shared]').checked,
-   allowanceMb:+mb.value,renewalDay:+day.value,carryOver:form.querySelector('[value=carry]').checked,
+   allowanceMb:+mb.value,extraMb:+extra.value,renewalDay:+day.value,carryOver:form.querySelector('[value=carry]').checked,
    shareSpeed:form.querySelector('[value=shareSpeed]').checked,afterDown:+afterDown.value,afterUp:+afterUp.value,members:[...selected]});
  }
  const row=node(form,'div','','row');
  node(row,'button',tr('Save','حفظ')).type='submit';
  button(row,tr('Cancel','إلغاء'),()=>form.hidden=true,'soft');
+ if(existing?.id&&actor.role==='Administrator'){
+  function manage(action,label,message,cls){
+   const control=button(row,label,async()=>{
+    if(revision!==state.policyRevision){notice.hidden=false;return}
+    const current=(profile?state.profiles:state.groups).find(x=>x.id===existing.id);
+    if(!current){notice.hidden=false;return}
+    if(!confirm(current.name+' · '+message(current)))return;
+    if(await send({action,policy:{revision,id:current.id,name:current.name}}))form.hidden=true;
+   },cls);
+   control.dataset.manage=action;
+  }
+  if(profile){
+   if(state.groups.some(g=>g.profileId===existing.id))
+    node(form,'small',tr('Unlink this profile from its groups before deleting it.','افصل الباقة عن المجموعات قبل حذفها.'));
+   else manage('deleteProfile',tr('Delete profile','حذف الباقة'),()=>tr('Delete this unused profile?','حذف هذه الباقة غير المستخدمة؟'),'red');
+  }else{
+   manage('resetGroup',tr('Reset usage','تصفير الاستهلاك'),g=>g.used+' · '+tr('Reset group usage only? Device quotas and reports will stay unchanged.','تصفير استهلاك المجموعة فقط؟ لن تتغير حصص الأجهزة أو التقارير.'),'soft');
+   manage('deleteGroup',tr('Delete group','حذف المجموعة'),g=>g.members.length+tr(' devices. Remove group limits and keep individual settings?',' أجهزة. حذف حدود المجموعة مع الاحتفاظ بالإعدادات الفردية؟'),'red');
+  }
+ }
  form.onsubmit=async e=>{
   e.preventDefault();
   if(revision!==state.policyRevision){notice.hidden=false;return}
@@ -1344,7 +1365,7 @@ function renderGroups(s,viewer){
  if(!form.hidden){
   const stale=form.dataset.revision!==(s.policyRevision||'');
   form.firstChild.hidden=!stale;
-  form.querySelector('[type=submit]').disabled=stale;
+  form.querySelectorAll('[type=submit],[data-manage]').forEach(b=>b.disabled=stale);
   const members=JSON.stringify(s.clients.map(c=>[c.mac,c.name,c.ip,c.monthly]));
   if(!stale&&form.dataset.members!==members){form.syncMembers?.();form.dataset.members=members}
  }

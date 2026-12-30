@@ -35,11 +35,11 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Remove selected and clear devices | Devices | Complete | - | Missing | Missing | Partial | Delete without restoring stale access | P1 | Missing |
 | Device export and import | Devices | Complete | - | Missing | Missing | Partial | Desktop rollback tested. Web needs protected upload and merge | P2 | Missing |
 | Create and edit speed profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Concurrent edit and equivalent validation | P1 | Partial |
-| Remove unused profiles | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Guard assigned profiles | P2 | Missing |
+| Remove unused profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Administrator only. Verify live profile list after deletion | P2 | Partial |
 | Group members and shared limits | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Day-15 buffered and committed totals in collector fixture. Verify live member changes | P1 | Partial |
 | Group speed pooling and fallback | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Simulated three-device duplex and fallback. Verify physical WAN throughput | P1 | Partial |
-| Reset group usage | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preview and guard current cycle | P1 | Missing |
-| Delete group | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preserve per-device decisions | P2 | Missing |
+| Reset group usage | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Administrator only. Verify live reset during sustained transfers | P1 | Partial |
+| Delete group | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Administrator only. Verify existing limits on active devices | P2 | Partial |
 | Set upload and download rates | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Conflict refresh tested. Validate throughput and LAN exclusions on hardware | P1 | Partial |
 | Session daily weekly monthly quota | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Midnight and reset collector fixture added. Compare live device usage | P1 | Partial |
 | Device session reset | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Verify live traffic at reset and active sessions | P1 | Partial |

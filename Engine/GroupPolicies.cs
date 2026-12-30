@@ -6,7 +6,7 @@ public sealed record DeviceGroup(Guid Id, string Name, string[] Members, Guid? P
     bool Shared, long Allowance, int RenewalDay, long Used = 0, DateTime Cycle = default,
     long Extra = 0, bool CarryOver = false, long Carried = 0,
     bool ShareSpeed = false, double AfterDown = 1, double AfterUp = 0.5,
-    Dictionary<string,long>? Contributions = null)
+    Dictionary<string,long>? Contributions = null, Guid ResetId = default)
 {
     public long AvailableBytes => Add(Add(Allowance, Extra), Carried);
     public bool Spent => Shared && Used >= AvailableBytes;
@@ -77,6 +77,31 @@ public sealed class GroupPolicies
     public List<BandwidthProfile> Profiles { get; set; } = [];
 
     public DeviceGroup? For(string mac) => Groups.Find(g => g.Members.Contains(mac,StringComparer.OrdinalIgnoreCase));
+
+    internal void DeleteUnusedProfile(Guid id)
+    {
+        if (Groups.Any(g => g.ProfileId == id) || Profiles.RemoveAll(p => p.Id == id) != 1)
+            throw new InvalidOperationException("Select an unused speed profile.");
+    }
+
+    internal void DeleteGroup(Guid id)
+    {
+        if (Groups.RemoveAll(g => g.Id == id) != 1) throw new InvalidOperationException("Unknown group.");
+        foreach (var key in History.Keys.Where(k => k.StartsWith($"{id:N}/", StringComparison.Ordinal)).ToArray())
+            History.Remove(key);
+    }
+
+    internal void ResetGroup(Guid id)
+    {
+        int index = Groups.FindIndex(g => g.Id == id);
+        if (index < 0) throw new InvalidOperationException("Unknown group.");
+        var group = Groups[index];
+        Groups[index] = group with
+        {
+            Used = 0, ResetId = Guid.NewGuid(),
+            Contributions = group.Members.ToDictionary(m => m.ToUpperInvariant(), _ => 0L)
+        };
+    }
 
     public void SaveProfile(BandwidthProfile profile)
     {

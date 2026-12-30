@@ -223,6 +223,32 @@ internal static class BrowserChecks
                   if(requests.join(',')!=='limits,state'||input.value!=='17'||retryCard.client.deviceToken!=='remote'||
                      retryCard.querySelector('[data-conflict]').hidden||!$('alert').textContent||busy)
                     throw Error('Conflict did not preserve the draft and refresh exactly once');
+                  const existing={...state.groups[0],id:'fixture',extraMb:25.5,profileId:'linked'};
+                  state.groups=[existing];
+                  actor.role='Administrator';
+                  editPolicy(false,existing);
+                  if(![...policyEditor.querySelectorAll('input')].some(i=>i.value==='25.5')||
+                    !policyEditor.querySelector('[data-manage=resetGroup]')||!policyEditor.querySelector('[data-manage=deleteGroup]'))
+                    throw Error('Administrator group controls');
+                  editPolicy(true,{id:'linked',name:'Linked'});
+                  if(policyEditor.querySelector('[data-manage]'))throw Error('Assigned profile deletion');
+                  editPolicy(true,{id:'unused',name:'Unused'});
+                  if(!policyEditor.querySelector('[data-manage=deleteProfile]'))throw Error('Missing profile deletion');
+                  actor.role='Operator';
+                  editPolicy(false,existing);
+                  if(policyEditor.querySelector('[data-manage]'))throw Error('Operator can delete groups');
+                  actor.role='Administrator';
+                  const realFetch=window.fetch;
+                  let resumes=0;
+                  signedIn=true;actor.sessionId='same';
+                  window.fetch=async url=>{
+                    if(url!=='/resume')throw Error('Reopen counted as activity');
+                    resumes++;
+                    return {ok:true,json:async()=>({sessionId:'same'})};
+                  };
+                  await resume();
+                  if(resumes!==1||!signedIn)throw Error('Session resume');
+                  signedIn=false;window.fetch=realFetch;
                   const account={username:'fixture',role:'Viewer',enabled:true,revision:'first'};
                   setupAccount(account);
                   const originalConfirm=window.confirm;

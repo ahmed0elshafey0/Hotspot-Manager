@@ -62,6 +62,24 @@ internal static class DeviceSyncChecks
         if (restored.Alias!="Updated" || restored.DownloadMbps!=12 || restored.UploadMbps!=4 ||
             restored.Quota!=2 || restored.Unit!="GB" || restored.Monthly!=saved.Monthly || restored.Used!=saved.Used ||
             restored.Allowed!=saved.Allowed) throw new Exception("Dashboard mutations lost saved device state");
+        var snapshot=Request(new("state",DevicesOnly:true));
+        string PolicyRevision()=>snapshot.GetProperty("policyRevision").GetString();
+        var group=new DashboardPolicyEdit(PolicyRevision(),"Web group",Members:[saved.Mac],Shared:true,
+            AllowanceMb:100,ExtraMb:25.5m,RenewalDay:1,CarryOver:false);
+        snapshot=Request(new("saveGroup",Policy:group));
+        JsonElement CurrentGroup()=>snapshot.GetProperty("groups").EnumerateArray()
+            .Single(g=>g.GetProperty("name").GetString()=="Web group");
+        if(CurrentGroup().GetProperty("extraMb").GetDecimal()!=25.5m)throw new Exception("Extra allowance lost");
+        var reset=group with {Id=CurrentGroup().GetProperty("id").GetGuid(),Revision=PolicyRevision()};
+        snapshot=Request(new("resetGroup",Policy:reset));
+        if(CurrentGroup().GetProperty("percent").GetDouble()!=0)throw new Exception("Group usage reset failed");
+        try { Request(new("resetGroup",Policy:reset));throw new Exception("Repeated reset allowed"); }
+        catch(DashboardConflictException) { }
+        snapshot=Request(new("deleteGroup",Policy:reset with {Revision=PolicyRevision()}));
+        if(snapshot.GetProperty("groups").EnumerateArray().Any(g=>g.GetProperty("id").GetGuid()==reset.Id) ||
+           window.CreateDeviceBackup().Devices.Single(d=>d.Mac==saved.Mac)!=restored)
+            throw new Exception("Group deletion changed individual state");
+        Console.WriteLine("Extra allowance, group reset, stale reset rejection and deletion passed");
         Console.WriteLine("Desktop dashboard sync, conflict and monthly usage after session reset passed");
     }
 }
