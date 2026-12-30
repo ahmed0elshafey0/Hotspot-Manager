@@ -13,7 +13,13 @@ internal static class ReportWorkbook
 
     public static void Write(string filename, IReadOnlyList<string[]> rows, bool rtl)
     {
-        using var zip = ZipFile.Open(filename,ZipArchiveMode.Create);
+        using var file = new FileStream(filename,FileMode.CreateNew,FileAccess.Write);
+        Write(file,rows,rtl);
+    }
+
+    internal static void Write(Stream output, IReadOnlyList<string[]> rows, bool rtl)
+    {
+        using var zip = new ZipArchive(output,ZipArchiveMode.Create,leaveOpen:true);
         void Part(string path,string content)
         {
             using var writer = new StreamWriter(zip.CreateEntry(path).Open());

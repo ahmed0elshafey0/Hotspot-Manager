@@ -278,7 +278,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                     if(auth.StartsWith("Cookie ",StringComparison.Ordinal) && req.Path!="/resume" &&
                         req.Headers["X-RoutePilot-Session"].ToString()!=found.Id.ToString())
                     {res.StatusCode=401;return;}
-                    if(found.User.Role!="Administrator" && req.Path!="/api" && req.Path!="/resume" && req.Path!="/activity" && req.Path!="/logout")
+                    if(found.User.Role!="Administrator" && !(req.Path=="/workbook" && found.User.CanExecute("reports")) && req.Path!="/api" && req.Path!="/resume" && req.Path!="/activity" && req.Path!="/logout")
                     { res.StatusCode=403;return; }
                     current=found;
                     if (req.Path=="/logout")
@@ -314,6 +314,44 @@ internal sealed class LanDashboard : IAsyncDisposable
                 {
                     await res.WriteAsJsonAsync(new { current.Weak,sessionId=current.Id,current.User.Username,current.User.Role,current.User.ManageRules, remainingMs=current.Until-now });
                     return;
+                }
+                if (req.Path=="/workbook")
+                {
+                    // The browser sends the exact filtered rows it has already received.
+                    // This endpoint has no database, file path or formula inputs.
+                    if (!_transferGate.Wait(0)) { res.StatusCode=409; return; }
+                    try
+                    {
+                        const int limitBytes=4*1024*1024;
+                        if (req.ContentLength is not (>0 and <=limitBytes)) { res.StatusCode=413; return; }
+                        var feature=context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                        if (feature==null || feature.IsReadOnly) { res.StatusCode=400; return; }
+                        feature.MaxRequestBodySize=limitBytes;
+                        using var doc=await System.Text.Json.JsonDocument.ParseAsync(req.Body,cancellationToken:context.RequestAborted);
+                        var sheet=doc.RootElement.GetProperty("rows");
+                        var rtl=doc.RootElement.GetProperty("rtl").GetBoolean();
+                        if(sheet.GetArrayLength() is <2 or >10001 || sheet[0].GetArrayLength() is <1 or >20)
+                        {res.StatusCode=400;return;}
+                        var columns=sheet[0].GetArrayLength();
+                        var table=new List<string[]>(sheet.GetArrayLength());
+                        foreach(var row in sheet.EnumerateArray())
+                        {
+                            if(row.GetArrayLength()!=columns) {res.StatusCode=400;return;}
+                            var values=row.EnumerateArray().Select(v=>v.GetString()??"").ToArray();
+                            if(values.Any(v=>v.Length>32767)) {res.StatusCode=400;return;}
+                            table.Add(values);
+                        }
+                        RequireLiveSession();
+                        using var buffer=new MemoryStream();
+                        ReportWorkbook.Write(buffer,table,rtl);
+                        RequireLiveSession();
+                        buffer.Position=0;
+                        res.ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                        res.Headers.ContentDisposition="attachment; filename=RoutePilot.xlsx";
+                        await buffer.CopyToAsync(res.Body,context.RequestAborted);
+                        return;
+                    }
+                    finally { _transferGate.Release(); }
                 }
                 if ((req.Path.StartsWithSegments("/devices") || req.Path.StartsWithSegments("/maintenance")) && transfer != null)
                 {

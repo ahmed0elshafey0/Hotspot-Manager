@@ -244,6 +244,20 @@ internal static class WebChecks
                 .Single(u=>u.GetProperty("username").GetString()==username).GetProperty("revision").GetGuid();
             var userToken=await SignIn(username,"test-pass");
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
+            var workbook=await client.PostAsJsonAsync("/workbook",new {rtl=true, rows=new[]{new[]{"Name"},new[]{"=literal & جهاز"}}});
+            if(role=="Client")
+            {
+                if(workbook.StatusCode!=HttpStatusCode.Forbidden) throw new Exception("Client workbook access");
+            }
+            else
+            {
+                workbook.EnsureSuccessStatusCode();
+                using var archive=new System.IO.Compression.ZipArchive(new System.IO.MemoryStream(await workbook.Content.ReadAsByteArrayAsync()));
+                using var sheet=new System.IO.StreamReader(archive.GetEntry("xl/worksheets/report.xml").Open());
+                var xml=sheet.ReadToEnd();
+                if(!xml.Contains("=literal &amp; جهاز")||!xml.Contains("rightToLeft=\"1\"")||xml.Contains("<f>"))
+                    throw new Exception("Invalid or unsafe web workbook");
+            }
             foreach (var endpoint in new[]{"maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);

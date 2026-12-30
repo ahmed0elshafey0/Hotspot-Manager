@@ -112,6 +112,12 @@ internal static class DeviceSyncChecks
         try { Request(toggle with { Preference="startOnLogon", PreferenceValue=true }); throw new Exception("Missing startup consent"); }
         catch(ArgumentException) { }
         Console.WriteLine("Host settings synchronization, icon consent and concurrent preference checks passed");
+        var period=new WebCommand("reports",saved.Mac,Period:"requests",From:DateTime.Today,To:DateTime.Today);
+        var requests=Request(period);
+        if(!requests.TryGetProperty("requests",out _) || requests.TryGetProperty("events",out _))
+            throw new Exception("Unrelated report rows returned");
+        if(Request(period with {Period="hourly"}).GetProperty("hourly").GetArrayLength()!=24)
+            throw new Exception("Incomplete hourly scope");
         var session=Guid.NewGuid();
         foreach(var kind in new[]{"totals","month"})
         {

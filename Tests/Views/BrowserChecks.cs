@@ -288,6 +288,11 @@ internal static class BrowserChecks
                   previewArea.querySelector('input[type=checkbox]').click();
                   if(!previewArea.textContent.includes('mac-20')||!previewArea.textContent.includes('OFF → ON')||
                      previewArea.querySelector('form').checkValidity())throw Error('Device preview pagination or confirmation');
+                  rows=[{domain:'first.example',outcome:'Blocked'},{domain:'second.example',outcome:'Observed'}];
+                  $('findRecord').value='second.example';$('resultStatus').value='';$('resultSignal').value='';showRecords();
+                  if(reportCells().length!==2||reportCells()[1][0]!=='second.example'||$('xlsx').disabled)throw Error('Filtered workbook');
+                  $('category').dispatchEvent(new Event('change'));
+                  if(!$('xlsx').disabled||!$('csv').disabled||rows.length)throw Error('Stale report export');
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
                 })();

@@ -393,10 +393,28 @@ public partial class MainWindow
                     c.From.Value.Year < 2000 || c.To.Value.Year > 2200) throw new ArgumentException();
                 var from = DateTime.SpecifyKind(c.From.Value.Date,DateTimeKind.Unspecified);
                 var to = DateTime.SpecifyKind(c.To.Value.Date,DateTimeKind.Unspecified);
+                if (c.Mac!=null && !IsValidUnicastMac(c.Mac)) throw new ArgumentException();
+                // Only read and return the selected report. Older clients omit Period for a bundle.
+                if (c.Period == "detail") return await Task.Run<object>(() => new {
+                    sessions=_database.GetSessionReports(30,from,to,c.Mac),
+                    requests=_database.GetSiteVisitReports(60,from,to,c.Mac) });
+                if (c.Period == "requests") return await Task.Run<object>(() => new { requests=_database.GetSiteVisitReports(1000,from,to,c.Mac) });
+                if (c.Period == "hourly") return await Task.Run<object>(() => new {
+                    hourly=_database.GetHourlyUsage(24,c.Mac,from,to).OrderByDescending(h=>h.HourLocal)
+                        .Select(h=>new { timestamp=h.HourLocal.ToString("yyyy-MM-dd HH:mm"),download=FormatUsage(h.DownloadBytes),
+                            upload=FormatUsage(h.UploadBytes),total=FormatUsage(h.TotalBytes),h.TotalBytes }).ToArray() });
+                if (c.Period == "events") return await Task.Run<object>(() => new { events=_database.GetEventReports(500,from,to,c.Mac) });
+                if (c.Period == "alerts") return await Task.Run<object>(() => new { alerts=_database.GetQuotaAlertReports(500,from,to,c.Mac) });
+                if (c.Period == "sessions") return await Task.Run<object>(() => new {
+                    sessions=_database.GetSessionReports(500,from,to,c.Mac), connectedSeconds=_database.ConnectedSeconds(from,to,c.Mac) });
                 if (c.Period == "blocked") return await Task.Run<object>(() => new { blocked=_database.GetSiteVisitReports(1000,from,to,c.Mac,true) });
                 if (c.Period is "domains" or "deniedDomains")
                     return await Task.Run<object>(() => new { ranks=_database.RequestedDomains(from,to,c.Mac,c.Period=="deniedDomains") });
                 var prior = from.AddDays(-(to-from).Days-1);
+                if (c.Period == "usage") return await Task.Run<object>(() => new {
+                    usage = _database.GetUsageByDevice(30,c.Mac,from,to),
+                    previous = _database.GetUsageByDevice(30,c.Mac,prior,from.AddDays(-1)).Sum(r=>r.TotalBytes) });
+                if (c.Period!=null) throw new ArgumentException();
                 return await Task.Run<object>(() => new {
                     usage = _database.GetUsageByDevice(30,c.Mac,from,to),
                     previous = _database.GetUsageByDevice(30,c.Mac,prior,from.AddDays(-1)).Sum(r=>r.TotalBytes),

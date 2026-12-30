@@ -264,8 +264,8 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <section id="reports" class="stack" hidden>
 <details id="historyTools" hidden></details>
 <form id="query" class="stack"><div class="row"><label>من<input type="date" id="from" required></label><label>إلى<input type="date" id="to" required></label>
-<select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="domains">النطاقات الأكثر طلبًا</option><option value="deniedDomains">أكثر النطاقات حظرًا</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
-<button>عرض</button><button type="button" class="soft" id="csv" disabled>CSV</button></div>
+<select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="hourly">الاستهلاك بالساعة</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="domains">النطاقات الأكثر طلبًا</option><option value="deniedDomains">أكثر النطاقات حظرًا</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
+<button>عرض</button><button type="button" class="soft" id="csv" disabled>CSV</button><button type="button" class="soft" id="xlsx" disabled>XLSX</button></div>
 <small>طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب و٥٠٠ سجل لكل فئة أخرى ضمن الفترة.</small>
 <div id="comparison"></div><input type="search" id="findRecord" placeholder="بحث في السجلات"><div class="row"><select id="resultStatus" aria-label="Status / الحالة" hidden></select><select id="resultSignal" aria-label="Signal / طريقة الرصد" hidden></select></div>
 <small>تطابق القاعدة لا يؤكد الحظر. تطبيق الفلتر يعني أن ويندوز قبل قاعدة الحظر.</small>
@@ -300,6 +300,7 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "الاستهلاك بالساعة":"Hourly usage",
  "إعدادات الجلسة":"Session settings","مهلة الخمول بالدقائق":"Idle timeout in minutes","الحد الأقصى بالساعات":"Maximum lifetime in hours",
  "السماح بتذكر تسجيل الدخول":"Allow Remember me","تجديد الجلسة عند التفاعل":"Renew on interaction",
  "تسجيل الخروج عند الخمول":"Sign out idle sessions","حفظ الإعدادات وإنهاء كل الجلسات":"Save settings and end all sessions",
@@ -467,13 +468,14 @@ function loginView(on){
  }
  (on?$('langSlot'):$('login')).append(language);
  $('accountForm').reset();delete $('accountForm').dataset.revision;$('ownDevice').replaceChildren();$('accountName').readOnly=false;$('userList').replaceChildren();$('clientOnly').replaceChildren();
- $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('csv').disabled=true;
+ $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('xlsx').disabled=$('csv').disabled=true;
 $('login').hidden=on;$('app').hidden=!on;if(!on){for(const id of ['counterTools','historyTools']){$(id).replaceChildren();$(id).open=false}$('deviceTransfer').replaceChildren();$('deviceTransfer').open=false;$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
  $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];signedIn=false;sessionSerial++;state=null;actor={};$('pass').value=''}}
 async function post(path,data){
  const serial=sessionSerial;
  const response=await fetch('/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-RoutePilot-Session':actor.sessionId||''},body:data instanceof File?data:JSON.stringify(data)});
  if(serial!==sessionSerial)throw Error(tr('Session changed.','تغيّرت الجلسة.'));
+ if(response.status===413&&path==='workbook')throw Error(tr('Over 4 MB. Narrow the results or use CSV.','تجاوز الحجم 4 ميجابايت. قلّل النتائج أو استخدم CSV.'));
  if(response.status===413)throw Error(tr('Backup exceeds the 16 MB limit.','حجم النسخة يتجاوز 16 ميجابايت.'));
  if(response.status===423)throw Error(tr('Stop sharing and monitoring first.','أوقف المشاركة والمراقبة أولًا.'));
  if(response.status===400&&path==='devices/preview')throw Error(tr('Invalid or incomplete backup.','النسخة غير صالحة أو غير مكتملة.'));
@@ -486,7 +488,7 @@ async function post(path,data){
  if(path==='save-session-options'&&response.status===400)throw Error(tr('Check your password, limits and any unsaved desktop edits.','راجع كلمة المرور والحدود وأي تغييرات غير محفوظة على الكمبيوتر.'));
  if(path==='password'&&response.status===400)throw Error(tr('Check your current and new passwords.','راجع كلمة المرور الحالية والجديدة.'));
  if(!response.ok)throw Error(tr("Request failed. Check the values and desktop status.",'لم يكتمل الطلب. راجع القيم وحالة البرنامج على الكمبيوتر.'));
- if(path==='devices/export'){
+ if(path==='devices/export'||path==='workbook'){
   const blob=await response.blob();
   if(serial!==sessionSerial)throw Error(tr('Session changed.','تغيّرت الجلسة.'));
   return blob;
@@ -1008,7 +1010,7 @@ async function showDetail(c){
  patchDetail(c,state.groups?.find(g=>g.members.some(m=>m.toLowerCase()===c.mac.toLowerCase())));
  const history=node(d,'article',tr('Loading…','جارٍ التحميل…'),'stack');
  try{
-  const info=await post('api',{action:'reports',mac:c.mac,from:localDate(29),to:localDate(0)});
+  const info=await post('api',{action:'reports',period:'detail',mac:c.mac,from:localDate(29),to:localDate(0)});
   if(!history.isConnected||detailMac!==c.mac)return;
   history.replaceChildren();
   node(history,'h2',tr('Connections · 30 days','الاتصالات خلال ٣٠ يومًا'));
@@ -1276,7 +1278,7 @@ function localDate(days){
  const d=new Date();d.setDate(d.getDate()-days);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)
 }
 $('from').value=localDate(29);$('to').value=localDate(0);
-let rows=[],filtered=[],pageIndex=0;
+let rows=[],filtered=[],pageIndex=0,reportSerial=0;
 const headings={
  requests:['Requests','الطلبات'],devices:['Devices','الأجهزة'],
  deviceName:['Device','الجهاز'],macAddress:['MAC','MAC'],ipAddress:['IP','IP'],started:['Started','البداية'],ended:['Ended','النهاية'],
@@ -1371,7 +1373,7 @@ function showRecords(index=0){
  const query=$('findRecord').value.toLowerCase().trim();
  const status=$('resultStatus').value,signal=$('resultSignal').value;
  filtered=rows.filter(r=>(!status||r.outcome===status)&&(!signal||r.detectionMethod===signal)&&Object.entries(r).some(([k,v])=>String(displayValue(k,v)).toLowerCase().includes(query)));
- $('csv').disabled=!filtered.length;
+ $('xlsx').disabled=$('csv').disabled=!filtered.length;
  const out=$('results'),actions=$('reportActions');
  out.replaceChildren();actions.replaceChildren();out.scrollTop=0;
  if(!filtered.length){out.textContent=tr('No records','لا توجد سجلات');return}
@@ -1392,24 +1394,42 @@ function showRecords(index=0){
 $('findRecord').oninput=()=>showRecords();
 $('query').onsubmit=async e=>{
  e.preventDefault();
- const cat=$('category').value;
- $('csv').disabled=true;
+ const cat=$('category').value,serial=++reportSerial;
+ $('xlsx').disabled=$('csv').disabled=true;
  rows=[];filtered=[];refreshSelectors();$('reportActions').replaceChildren();
  $('results').textContent=tr('Loading…','جارٍ التحميل…');
  $('comparison').textContent='';
  try{
   const data=await post('api',{action:'reports',period:cat,mac:$('device').value||null,from:$('from').value,to:$('to').value});
+  if(serial!==reportSerial)return;
   rows=data.ranks||data[cat];
   $('results').replaceChildren();
   if(cat==='sessions')$('comparison').textContent=tr('Total device connection time · ','إجمالي وقت اتصال الأجهزة · ')+Math.floor(data.connectedSeconds/3600)+'h '+Math.floor(data.connectedSeconds%3600/60)+'m';
   if(cat==='usage')$('comparison').textContent=mb(data.usage.reduce((a,v)=>a+v.totalBytes,0))+tr(' · Previous period ',' · الفترة السابقة ')+mb(data.previous);
   $('findRecord').value='';showRecords();
- }catch(err){$('results').textContent='';failure(err)}
+ }catch(err){if(serial===reportSerial){$('results').textContent='';failure(err)}}
+};
+function clearReport(){
+ reportSerial++;rows=[];filtered=[];refreshSelectors();$('results').replaceChildren();$('reportActions').replaceChildren();
+ $('comparison').textContent='';$('xlsx').disabled=$('csv').disabled=true;
+}
+for(const id of ['from','to','device','category'])$(id).addEventListener('change',clearReport);
+function reportCells(){
+ const keys=Object.keys(filtered[0]);
+ return [keys.map(k=>headings[k]?tr(...headings[k]):k),...filtered.map(row=>keys.map(k=>String(row[k]??'')))];
+}
+$('xlsx').onclick=async()=>{
+ if(!filtered.length)return;
+ $('xlsx').disabled=true;
+ try{
+  const file=await post('workbook',{rows:reportCells(),rtl:root.dir==='rtl'});
+  const a=document.createElement('a');a.download='RoutePilot.xlsx';a.href=URL.createObjectURL(file);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+ }catch(err){failure(err)}finally{$('xlsx').disabled=!filtered.length}
 };
 $('csv').onclick=()=>{
  if(!filtered.length)return;
  const field=v=>'"'+String(v??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
- const csv=[Object.keys(filtered[0]).map(k=>headings[k]?tr(...headings[k]):k),...filtered.map(Object.values)].map(r=>r.map(field).join(',')).join('\r\n');
+ const csv=reportCells().map(r=>r.map(field).join(',')).join('\r\n');
  const a=document.createElement('a');a.download='RoutePilot.csv';a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
 function renderGroups(s,viewer){
@@ -1639,8 +1659,7 @@ function maintenancePanel(id,s){
      try{
       await post('maintenance/apply',{ticket:data.ticket,current:password.value,confirm:true});
       if(history){
-       rows=[];filtered=[];$('results').replaceChildren();$('reportActions').replaceChildren();$('comparison').textContent='';
-       $('csv').disabled=true;
+       clearReport();
        if(kind==='retention')days.defaultValue=days.value=String(scope.days);
       }
       status.textContent=tr('Saved','تم الحفظ');
