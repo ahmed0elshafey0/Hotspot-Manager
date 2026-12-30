@@ -1,3 +1,7 @@
+# RoutePilot 1.0.64
+
+Windows tables use measured viewport proportions, adaptive text and single-line device status and quota values. Legacy pixel sizes are converted to weights. Refreshes preserve the current sort and arrows. Leaving the view resets user sorting. Device discovery reads IPv4 rows for the selected interface directly. Reports and connection totals use a single SQLite transaction keyed to the session active at sampling time.
+
 # RoutePilot 1.0.63
 
 1f13dca publishes traffic and quota snapshots as a pair and replays the pending usage report through a SQLite receipt before monthly and group reconciliation. Device removal, import and manual history deletion flush the pending report first. c782bdf updates the patch version. This changes persistence shared by both interfaces. No routing or approval change.

@@ -1,3 +1,9 @@
+# RoutePilot 1.0.64
+
+Base 2b59e1a. Changes start at f6fc20b and 9502ae0. Verify main, release digest and Windows checks before resuming. Keep scheduled work unchanged.
+
+10 of 22 audit tasks closed. Session traffic now shares the report receipt. Next check midnight with a manual reset while data is buffered, and group reconciliation on non-first renewal dates. Verify the native neighbor table on an isolated Windows fixture. Follow with concurrent WAN shaping checks. Do not change the user's network or build the installer locally.
+
 # Meter recovery checkpoint · v1.0.63
 
 Based on 68bbbe1. Implementation 1f13dca and version c782bdf. Verify tag, digest and both main workflows before resuming. The older scheduling notes are historical. Do not create a schedule.

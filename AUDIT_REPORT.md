@@ -1,5 +1,11 @@
 # RoutePilot audit
 
+## 1.0.64 findings
+
+- P1. Windows could reject the local address supplied to arp.exe. AdapterNeighbors reads the IP Helper IPv4 table using the interface index and checks all configured IPv4 networks. Neighbor cache entries may outlast connectivity. Filtering does not change access permissions.
+- P1. Session bytes used to commit before the saved report checkpoint. PendingReports now includes optional session deltas keyed by session ID and MAC. A legacy batch has already charged the session. Failed session lookups still report an error and can leave a session short. Samples lost before the checkpoint remain outside crash recovery.
+- P3. Pixel widths could survive a resize and grouped grids could leave unused space after a tab switch. The regression check compares the occupied width with the viewport. Long free-form cell text can use ellipsis and a tooltip. Replacement collections now carry forward WPF sorting until the view is hidden.
+
 ## 1.0.63 findings
 
 - P1. A process stop after saving engine counters could leave quota data behind. MeterCheckpoint stages two snapshots before a directory rename. Startup completes remaining moves under the single-instance lease before loading either store. Unpublished files are ignored and replaced on the next save.

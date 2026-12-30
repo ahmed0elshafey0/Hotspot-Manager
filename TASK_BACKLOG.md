@@ -11,7 +11,7 @@ Count only completed items with evidence. Split tasks as evidence emerges. Each 
 - [x] P1 Match device permission review and shared quota indicators on both surfaces.
 - [x] P1 Refresh the browser access switch when device data changes.
 - [x] P1 Synchronize remaining device policy and connection changes without overwriting edits.
-- [ ] P1 Verify metering, calendar boundaries, shared quotas, alerts and crash recovery. Threshold and jump tests added in 1.0.60. 1.0.63 covers interrupted file promotion, report replay, rollback and leap-year renewal. Next verify session rows and the live collector across midnight and manual resets.
+- [ ] P1 Verify metering, calendar boundaries, shared quotas, alerts and crash recovery. Threshold and jump tests added in 1.0.60. 1.0.63 covers interrupted file promotion, report replay, rollback and leap-year renewal. 1.0.64 covers reconnects and SQLite rollback of usage batches with session deltas. Next verify the collector across midnight and manual resets.
 - [ ] P1 Validate WAN shaping, concurrent clients, upload and download accuracy.
 - [ ] P1 Review DNS, TLS, QUIC, IPv6, application matching and timed rules, including false positives.
 - [x] P1 Share session policy editing and invalidate sessions on save.

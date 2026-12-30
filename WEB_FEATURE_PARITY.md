@@ -26,7 +26,7 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Network topology | Routing | Complete | Routing map | Partial | Partial | Partial | Verify live changes across map and desktop | P2 | Partial |
 | Live network monitor | Routing | Complete | Routing | Partial | Partial | Not Tested | Match live samples and outage history | P2 | Partial |
 | WAN usage and charts | Overview | Complete | Overview | Partial | Partial | Not Tested | Compare WAN and LAN fixture results | P1 | Partial |
-| Connected device list | Overview | Complete | Overview | Partial | Partial | Partial | Unknown rows collapse on both surfaces. Verify real discovery and reordering | P1 | Partial |
+| Connected device list | Overview | Complete | Overview | Partial | Partial | Partial | Shared interface filtering tested using synthetic IPv4 rows. Verify real discovery and web reordering | P1 | Partial |
 | Quota percentage and group fallback | Overview and Devices | Complete | Overview and Devices | Partial | Partial | Partial | 1.0.62 split text, shared and unmetered cases covered. Verify live usage on physical clients | P1 | Partial |
 | Per-device Internet switch | Overview | Complete | Devices | Partial | Partial | Partial | Verify live enforcement and concurrent edits after startup warnings | P1 | Partial |
 | Search and status filters | Devices | Complete | Devices | Partial | Partial | Partial | Unknown visibility persists locally. Match remaining desktop filters | P2 | Partial |
@@ -55,7 +55,7 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | nDPI option | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check native and fallback paths | P1 | Partial |
 | Domain icons | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check missing icons and privacy preference | P3 | Partial |
 | Search device and date filters | Reports | Complete | Reports | Partial | Partial | Partial | Compare quick ranges and limits | P2 | Partial |
-| Connection sessions | Reports | Complete | Reports | Partial | Partial | Not Tested | Row limits and duration totals | P2 | Partial |
+| Connection sessions | Reports | Complete | Reports | Partial | Partial | Partial | Session batch and reconnect attribution checked. Compare row limits and duration totals | P2 | Partial |
 | Device usage and trends | Reports | Complete | Reports | Partial | Partial | Partial | Shared SQLite batch replay tested in 1.0.63. Compare historical totals across both interfaces | P1 | Partial |
 | Event log | Reports | Complete | Reports | Partial | Partial | Not Tested | Match category filters | P2 | Partial |
 | Site requests and blocked attempts | Reports | Complete | Reports | Partial | Partial | Not Tested | Validate detection and deduplication | P1 | Partial |

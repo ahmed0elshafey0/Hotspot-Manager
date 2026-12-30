@@ -1,3 +1,11 @@
+# 1.0.64 Windows tables, discovery and session accounting
+
+[Windows run 52720951551](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52720951551) passed. Local TrafficChecks and the Windows cross-build also passed.
+
+- Initial run 52720347750 found a grouped Overview table underfilling a 731-unit viewport. After the layout change, 96 WPF view checks passed across four themes, English and Arabic, at 1000 and 1366 window widths. The suite validates alignment for 83 columns across 12 main tables and checks occupied width on visible grids. At 1000, NOT CONNECTED and 50 GB / Monthly each rendered on one line at approximately 11.19 and 11.78 device-independent units. The separate Members grid uses the same sizing code. Manual divider dragging and every possible DPI are not covered.
+- A replacement dataset retained ascending and descending arrows and ordering for three refreshes in each direction. The IPv4 fixture included multiple local addresses, a second interface, a local address and an invalid neighbor. A real adapter was not probed.
+- A synthetic reconnect followed by database replay and a failed transaction produced two sessions of 50 bytes each and 100 bytes of usage for the client.
+
 # 1.0.63 meter recovery
 
 - Local .NET 8 TrafficChecks passed, including an exception before publishing quota, a blocked second file move, restart after the first move, repeat recovery after a reset, and group cycle history across February 29 and March 31. Portable build emits existing Windows-only network API warnings. The Windows-targeted Views build completed with zero warnings and errors.
