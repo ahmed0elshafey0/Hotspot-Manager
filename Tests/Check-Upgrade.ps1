@@ -16,6 +16,7 @@ $script = Get-Content Installer/HotspotManager.iss -Raw
 # Strip the external prerequisite and run hooks in temporary copies only.
 $script = $script.Substring(0,$script.IndexOf('[Run]')).Replace('Compression=lzma2','Compression=none')
 $script = $script.Replace('..\Assets\',"$PWD\Assets\").Replace('..\publish\',"$PWD\publish\")
+$script = $script.Replace('RoutePilot.Logon', "RoutePilot.Test.$([guid]::NewGuid())")
 $testSource = Join-Path $work 'test.iss'
 $script | Set-Content -Path $testSource -Encoding utf8BOM
 function Install-TestBuild([string]$Number) {
@@ -24,7 +25,7 @@ function Install-TestBuild([string]$Number) {
     $p = Start-Process -FilePath "$work\Setup_$Number.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "Install failed $Number ($($p.ExitCode))" }
 }
-Install-TestBuild '1.0.64'
+Install-TestBuild '1.0.65'
 '{"InterfaceTheme":"mint","GatewayAddress":"192.168.1.160"}' | Set-Content $fixture
 $before = (Get-FileHash $fixture).Hash
 $settings = @(Get-ChildItem $profileDir -Filter '*.json' -File | Get-FileHash)
@@ -37,3 +38,13 @@ if ((Get-FileHash "$target\HotspotManager.exe").Hash -ne (Get-FileHash 'publish\
     throw 'Unexpected installed executable'
 }
 Write-Host "Upgrade fixture preserved $($settings.Count) user files. Driver check and launch excluded."
+
+# Only the temporary install is removed. No production profile or driver hooks.
+$uninstaller = @(Get-ChildItem -LiteralPath $target -Filter 'unins*.exe' -File)
+if ($uninstaller.Count -ne 1) { throw 'Missing or ambiguous test uninstaller' }
+$remove = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+if ($remove.ExitCode -ne 0 -or (Test-Path "$target\HotspotManager.exe")) { throw 'Uninstall fixture failed' }
+foreach ($file in $settings) {
+    if ((Get-FileHash $file.Path).Hash -ne $file.Hash) { throw "Uninstall changed user file $($file.Path)" }
+}
+Write-Host "Uninstall fixture removed application and preserved $($settings.Count) user files."

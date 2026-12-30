@@ -36,6 +36,25 @@ internal sealed class TransferChecks(bool range) : HttpMessageHandler
         }
     }
 
+    private sealed class RangeFault(bool retry) : HttpMessageHandler
+    {
+        public int Calls {get;private set;}
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+        {
+            Calls++;
+            if(Calls==1 && request.Headers.Range?.ToString()!="bytes=2-")throw new Exception("Resume offset");
+            if(retry && Calls==1)return Task.FromResult(new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable));
+            if(retry)
+            {
+                if(Calls!=2 || request.Headers.Range!=null) throw new Exception("Unbounded range retry");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new ByteArrayContent([1,2,3,4])});
+            }
+            var response=new HttpResponseMessage(HttpStatusCode.PartialContent){Content=new ByteArrayContent([2,3,4])};
+            response.Content.Headers.ContentRange=new ContentRangeHeaderValue(1,3,4);
+            return Task.FromResult(response);
+        }
+    }
+
     internal static async Task Run()
     {
         var uri = new Uri("https://example.invalid/test");
@@ -76,6 +95,23 @@ internal sealed class TransferChecks(bool range) : HttpMessageHandler
             if (GitHubUpdateService.IsTrusted(release) ||
                 !GitHubUpdateService.IsTrusted(release with { AssetUri = new Uri("https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/download/v1.0.37/Setup_1.0.37.exe") }))
                 throw new Exception("Release origin");
+            foreach(var retry416 in new[]{true,false})
+            {
+                File.WriteAllBytes(path,[1,2]);
+                using var handler=new RangeFault(retry416);
+                using var client=new HttpClient(handler);
+                try
+                {
+                    await GitHubUpdateService.ReceiveAsync(client,release,path,new Progress<GitHubUpdateService.Transfer>(),default);
+                    if(!retry416||handler.Calls!=2||!File.ReadAllBytes(path).SequenceEqual(new byte[]{1,2,3,4}))
+                        throw new Exception("Range fallback failed");
+                }
+                catch(InvalidDataException) when (!retry416)
+                {
+                    if(!File.ReadAllBytes(path).SequenceEqual(new byte[]{1,2}))throw new Exception("Invalid range damaged partial");
+                }
+            }
+            Console.WriteLine("Updater rejected shifted ranges and handled 416 in one retry");
             foreach (var pause in new[]{true,false})
             {
                 File.WriteAllBytes(path,[]);
