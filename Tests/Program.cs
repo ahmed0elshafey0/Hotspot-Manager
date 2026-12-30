@@ -1,5 +1,6 @@
 using System.Net.NetworkInformation;
 using System.Net;
+using System.Net.Sockets;
 using HotspotManager.Services;
 using HotspotManager.Engine;
 
@@ -648,11 +649,33 @@ var queryBytes = DnsPacket(false)[28..];
 Check(LocalDnsFilter.Question(queryBytes) == "api.tiktokv.com", "Parse a DNS query");
 for (int i = 0; i < queryBytes.Length; i++)
     Check(LocalDnsFilter.Question(queryBytes[..i]) == null, "Ignore incomplete question");
+// Windows can reserve a TCP range independently of UDP. Ask TCP for an
+// ephemeral loopback port first. Another user of either protocol can still
+// win the race before LocalDnsFilter binds both sockets, so retry only binds.
+static LocalDnsFilter OpenTestDns(IPEndPoint upstream, IPEndPoint family)
+{
+    for (int attempt = 1; ; attempt++)
+    {
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        try
+        {
+            return new LocalDnsFilter(IPAddress.Loopback, upstream, IPAddress.IsLoopback,
+                ["tiktok.com"], port, familyResolvers: [family]);
+        }
+        catch (SocketException error) when (attempt < 8 &&
+            error.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
+        {
+            Console.WriteLine($"Loopback DNS bind conflict on attempt {attempt}, requesting a new test port.");
+        }
+    }
+}
 using (var dnsDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(6)))
 using (var fakeDns = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0)))
 using (var familyDns = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.3"), 0)))
-using (var local = new LocalDnsFilter(IPAddress.Loopback, (IPEndPoint)fakeDns.Client.LocalEndPoint!,
-    IPAddress.IsLoopback, ["tiktok.com"], 0, familyResolvers: [(IPEndPoint)familyDns.Client.LocalEndPoint!]))
+using (var local = OpenTestDns((IPEndPoint)fakeDns.Client.LocalEndPoint!, (IPEndPoint)familyDns.Client.LocalEndPoint!))
 using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork))
 {
     var ct = dnsDeadline.Token;

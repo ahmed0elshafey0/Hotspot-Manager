@@ -1,6 +1,8 @@
 # RoutePilot 1.0.65 checkpoint
 
-Base v1.0.64 at 297038a included session receipts. The last application and fixture revision is 4b66388 on audit/meter-speed-65. Check the current main, tags, assets, SHA-256 and both main workflows before resuming. Skip work already active elsewhere. Keep the existing schedule unchanged.
+The first publication attempt stopped on a loopback test bind. Only the test harness and notes changed after 8fcb43f. See TEST_REPORT.md and verify the current tag before retrying.
+
+Base v1.0.64 at 297038a included session receipts. The last application revision is 4b66388 on audit/meter-speed-65. Check the current main, tags, assets, SHA-256 and both main workflows before resuming. Skip work already active elsewhere. Keep the existing schedule unchanged.
 
 14 of 22 audit tasks closed (63.6%). Eight remain open, including the broader P2 parity task. The matrix has 77 desktop operations, 53 partial web implementations, 22 missing, 2 native limitations, 0 confirmed broken and 0 fully verified. Test evidence is partial for 40 rows and missing for 37.
 
