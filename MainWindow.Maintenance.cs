@@ -141,24 +141,49 @@ public partial class MainWindow
         catch (Exception ex) { HealthResult.Text=ex.Message; }
     }
 
+    private sealed record SystemSample(double Cpu, double MemoryMiB, int Handles, string Storage,
+        bool Https, bool Ics, bool Capture, bool Filtering, bool Classifier, bool Dns, bool LanRule, string? Fingerprint);
+    private Task<SystemSample>? _healthSample;
+    private long _healthSampleTime;
+    private Task<SystemSample> ReadHealthAsync()
+    {
+        // Coalesce simultaneous callers so a refresh cannot queue repeated SQLite checks.
+        if (_healthSample is { IsCompleted:false } ||
+            (_healthSample is { IsCompletedSuccessfully:true } && Environment.TickCount64-_healthSampleTime<3000 &&
+             _healthSample.Result.Fingerprint==_web?.Fingerprint && _healthSample.Result.LanRule==_allowLan))
+            return _healthSample;
+        _healthSampleTime=Environment.TickCount64;
+        return _healthSample=MeasureHealthAsync();
+    }
+
+    private async Task<SystemSample> MeasureHealthAsync()
+    {
+        using var process=Process.GetCurrentProcess();
+        var start=process.TotalProcessorTime;
+        var elapsed=Stopwatch.StartNew();
+        var storage=Task.Run(_database.CheckStorage);
+        await Task.Delay(500);
+        var result=await storage;
+        process.Refresh();
+        var cpu=(process.TotalProcessorTime-start).TotalMilliseconds/elapsed.Elapsed.TotalMilliseconds/Environment.ProcessorCount;
+        // Do not return raw database errors, driver messages, usernames or paths over HTTPS.
+        return new(cpu,process.WorkingSet64/1048576d,process.HandleCount,
+            result.StartsWith("ok · ",StringComparison.OrdinalIgnoreCase)?result:"Check failed",
+            _web!=null,_ethernetSharingActive,_trafficMonitor?.IsRunning==true,_trafficMonitor?.WfpLoaded==true,
+            _engineSettings.UseNdpi,_engineSettings.LocalDnsEnabled,_allowLan,_web?.Fingerprint);
+    }
+
     private async void Health_Click(object sender, RoutedEventArgs e)
     {
         HealthButton.IsEnabled=false;
         try
         {
-            using var process=Process.GetCurrentProcess();
-            var start=process.TotalProcessorTime;
-            var elapsed=Stopwatch.StartNew();
-            var storage=Task.Run(_database.CheckStorage);
-            await Task.Delay(500);
-            var result=await storage;
-            process.Refresh();
-            var cpu=(process.TotalProcessorTime-start).TotalMilliseconds/elapsed.Elapsed.TotalMilliseconds/Environment.ProcessorCount;
+            var sample=await ReadHealthAsync();
             var inactive=T("Inactive","غير نشط");
             var active=T("Active","نشط");
             HealthResult.Text=string.Join("\n",new[]{
-                $"CPU {cpu:P1}   ·   RAM {process.WorkingSet64/1048576d:F1} MiB",
-                $"SQLite {result}   ·   HTTPS {(_web==null?inactive:active)}",
+                $"CPU {sample.Cpu:P1}   ·   RAM {sample.MemoryMiB:F1} MiB   ·   Handles {sample.Handles}",
+                $"SQLite {sample.Storage}   ·   HTTPS {(_web==null?inactive:active)}",
                 $"ICS {(_ethernetSharingActive?active:inactive)}   ·   Npcap {(_trafficMonitor?.IsRunning==true?active:inactive)}   ·   WFP {(_trafficMonitor?.WfpLoaded==true?active:inactive)}",
                 $"nDPI {_trafficMonitor?.ClassifierState??inactive}   ·   DNS {_trafficMonitor?.DnsState??inactive}",
                 _trafficMonitor?.EnforcementError ?? _trafficMonitor?.FailureMessage ?? ""});

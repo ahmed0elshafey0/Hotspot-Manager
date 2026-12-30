@@ -29,6 +29,15 @@ internal static class WebChecks
             LanDashboard.ValidPassword("12") || LanDashboard.ValidPassword("   ") ||
             LanDashboard.ValidPassword(new string('a',129)))
             throw new Exception("Web password limits");
+        var reviewToken=Guid.NewGuid();
+        var review=new WebCommand("reviewNetwork",RouteToken:reviewToken,Preference:"repairDhcp",Consent:true);
+        HotspotManager.MainWindow.CheckNetworkReview(review,reviewToken,true,false);
+        try { HotspotManager.MainWindow.CheckNetworkReview(review,reviewToken,true,true);throw new Exception("Busy repair"); }
+        catch(HotspotManager.SharingBusyException) { }
+        try { HotspotManager.MainWindow.CheckNetworkReview(review,reviewToken,false,false);throw new Exception("Wired repair"); }
+        catch(DashboardConflictException) { }
+        try { HotspotManager.MainWindow.CheckNetworkReview(review with {Preference="resetRouting"},Guid.NewGuid(),true,false);throw new Exception("Stale reset"); }
+        catch(DashboardConflictException) { }
         var password = "123";
         var versions = new DeviceEdits();
         var snapshot = new HotspotManager.Engine.DeviceTrafficSnapshot { DeviceKey = "fixture" };
@@ -228,6 +237,9 @@ internal static class WebChecks
         }
         var admin=await SignIn("admin","new-password");
         client.DefaultRequestHeaders.Authorization=new("Bearer",admin);
+        using(var publicCertificate=new X509Certificate2(await (await client.PostAsJsonAsync("/certificate",query)).Content.ReadAsByteArrayAsync()))
+            if(publicCertificate.HasPrivateKey || publicCertificate.GetCertHashString(HashAlgorithmName.SHA256)!=dash.Fingerprint)
+                throw new Exception("Certificate export did not match the public listener certificate");
         await DeviceTransferChecks.Loopback(client);
         Interlocked.Add(ref tick,61000);
         foreach (var action in new[]{"wifiCredentials","wifiLimit"})
@@ -271,10 +283,10 @@ internal static class WebChecks
                 if(!xml.Contains("=literal &amp; جهاز")||!xml.Contains("rightToLeft=\"1\"")||xml.Contains("<f>"))
                     throw new Exception("Invalid or unsafe web workbook");
             }
-            foreach (var endpoint in new[]{"devices/profile-preview","devices/profile-export","maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
+            foreach (var endpoint in new[]{"certificate","devices/profile-preview","devices/profile-export","maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
-            foreach (var action in new[]{"wifiCredentials","wifiLimit","updateStatus","updateControl","start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})
+            foreach (var action in new[]{"reviewNetwork","health","wifiCredentials","wifiLimit","updateStatus","updateControl","start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})
                 if ((await client.PostAsJsonAsync("/api",new {action})).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted command "+action);
             foreach (var action in new[]{"access","saveGroup","saveProfile"})

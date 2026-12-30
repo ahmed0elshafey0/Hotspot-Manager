@@ -31,6 +31,10 @@ internal static class DeviceSyncChecks
         }
         JsonElement Client(JsonElement message) => message.GetProperty("clients").EnumerateArray()
             .Single(c => c.GetProperty("mac").GetString()==saved.Mac);
+        var checkHealth=Request(new("health"));
+        if(checkHealth.GetProperty("handles").GetInt32()<1 || checkHealth.GetProperty("memoryMiB").GetDouble()<=0 ||
+           !checkHealth.GetProperty("storage").GetString().StartsWith("ok") || checkHealth.TryGetProperty("error",out _))
+            throw new Exception("Sanitized process health sample");
         var output = (System.Windows.Controls.ComboBox)window.FindName("OutputModeCombo");
         var previousMode=output.SelectedIndex;
         output.SelectedIndex=0;

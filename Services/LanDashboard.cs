@@ -77,6 +77,7 @@ internal sealed class LanDashboard : IAsyncDisposable
         Rfc2898DeriveBytes.Pbkdf2(password,salt,600000,HashAlgorithmName.SHA256,32);
 
     public bool UsesTrustedCertificate { get; }
+    public string Fingerprint => _certificate.GetCertHashString(HashAlgorithmName.SHA256);
     public byte[] ExportPublicCertificate() => _certificate.Export(X509ContentType.Cert);
 
     internal static bool MatchesServer(X509Certificate2 candidate, IPAddress ip)
@@ -181,7 +182,7 @@ internal sealed class LanDashboard : IAsyncDisposable
         var trusted = TrustedCertificate(ip);
         UsesTrustedCertificate = trusted != null;
         _certificate = trusted ?? Certificate(ip);
-        Info = $"{origin}    ·    admin\nSHA-256   {_certificate.GetCertHashString(HashAlgorithmName.SHA256)}";
+        Info = $"{origin}    ·    admin\nSHA-256   {Fingerprint}";
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
         builder.Configuration.Sources.Clear();
         builder.Logging.ClearProviders();
@@ -317,6 +318,16 @@ internal sealed class LanDashboard : IAsyncDisposable
                 if(req.Path=="/resume" || req.Path=="/activity")
                 {
                     await res.WriteAsJsonAsync(new { current.Weak,sessionId=current.Id,current.User.Username,current.User.Role,current.User.ManageRules, remainingMs=current.Until-now });
+                    return;
+                }
+                if (req.Path=="/certificate")
+                {
+                    RequireLiveSession();
+                    var certificate=ExportPublicCertificate();
+                    res.ContentType="application/pkix-cert";
+                    res.Headers.ContentDisposition="attachment; filename=RoutePilot.cer";
+                    RequireLiveSession();
+                    await res.Body.WriteAsync(certificate,context.RequestAborted);
                     return;
                 }
                 if (req.Path=="/workbook")
@@ -538,7 +549,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                     await res.WriteAsJsonAsync(await clientSummary(current.User.Device,RequireLiveSession));
                     return;
                 }
-                if (command.Action is "wifiCredentials" or "wifiLimit")
+                if (command.Action is "wifiCredentials" or "wifiLimit" or "reviewNetwork")
                 {
                     if (current.User.Role!="Administrator" || !command.Consent || !ValidPassword(command.Current))
                     { res.StatusCode=400; return; }
@@ -560,7 +571,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                     finally { _credentialGate.Release(); }
                 }
                 var response = await execute(command,RequireLiveSession);
-                if(command.Action is not ("state" or "reports" or "icons" or "updateStatus")) Log(current.User.Username,command.Action);
+                if(command.Action is not ("state" or "reports" or "icons" or "updateStatus" or "health")) Log(current.User.Username,command.Action);
                 RequireLiveSession();
                 await res.WriteAsJsonAsync(response);
             }

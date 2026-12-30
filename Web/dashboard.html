@@ -161,6 +161,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 #devicePopup::backdrop{background:#0005}
 #devicePopup .stack{gap:5px;margin-top:10px;max-height:52vh;overflow:auto}
 #devicePopup .stack button{text-align:start;overflow-wrap:anywhere}
+#healthTools code{overflow-wrap:anywhere;white-space:normal;display:block;direction:ltr}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="0 0 32 32"><path d="M6.3 23.6a13.5 13.5 0 1 1 19.4 0M10 20a8.4 8.4 0 1 1 12 0M16 15v13m-5 0h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3.5" fill="currentColor"/></symbol>
@@ -209,6 +210,8 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <article class="stack"><bdi id="version"></bdi><div id="langSlot"></div>
 <select id="theme" aria-label="Theme"><option value="redwood">RedWood</option><option value="blue">Blue</option><option value="mint">Mint</option><option value="dark">Dark</option></select></article>
 <article id="webUpdates" class="stack" hidden></article>
+<details id="networkReview" class="stack" hidden></details>
+<article id="healthTools" class="stack" hidden></article>
 <article id="hotspotSettings" class="stack" hidden></article>
 <article id="hostPreferences" class="stack" hidden></article>
 <article id="accounts" class="stack">
@@ -462,7 +465,7 @@ function filterChoices(){
 }
 $('deviceSearch').oninput=filterChoices;
 function loginView(on){
- if(!on)renderHotspot(null,true);
+ if(!on){renderHotspot(null,true);networkReview(null)}
  $('devicePopup')?.remove();
  if(!on&&signedIn&&location.protocol==='https:'){
   signedIn=false;sessionSerial++;state=null;actor={};rows=[];filtered=[];drafts.clear();
@@ -491,7 +494,7 @@ async function post(path,data){
  if(path==='save-session-options'&&response.status===400)throw Error(tr('Check your password, limits and any unsaved desktop edits.','راجع كلمة المرور والحدود وأي تغييرات غير محفوظة على الكمبيوتر.'));
  if(path==='password'&&response.status===400)throw Error(tr('Check your current and new passwords.','راجع كلمة المرور الحالية والجديدة.'));
  if(!response.ok)throw Error(tr("Request failed. Check the values and desktop status.",'لم يكتمل الطلب. راجع القيم وحالة البرنامج على الكمبيوتر.'));
- if(path==='devices/export'||path==='devices/profile-export'||path==='workbook'){
+ if(path==='certificate'||path==='devices/export'||path==='devices/profile-export'||path==='workbook'){
   const blob=await response.blob();
   if(serial!==sessionSerial)throw Error(tr('Session changed.','تغيّرت الجلسة.'));
   return blob;
@@ -922,7 +925,78 @@ function renderHotspot(s,reset=false){
   if(signedIn)renderHotspot(state,!!saved);
  };
 }
+function networkReview(s){
+ const box=$('networkReview');
+ box.hidden=actor.role!=='Administrator'||!s?.hotspot;
+ if(box.hidden){box.replaceChildren();delete box.dataset.key;return}
+ const key=JSON.stringify([s.routeToken,s.hotspot.busy,s.hotspot.wifi,root.lang]);
+ if(box.dataset.key===key)return;
+ box.dataset.key=key;box.replaceChildren();
+ node(box,'summary',tr('Network tools on the PC','أدوات الشبكة على الكمبيوتر'));
+ node(box,'p',tr('Open the matching setting on the PC. Review and confirm there. No network change is made from this page.',
+    'افتح الإعداد على الكمبيوتر وراجعه وأكّده هناك. فتح الصفحة لا يغيّر الشبكة.'));
+ const label=node(box,'label',tr('Dashboard password','كلمة مرور لوحة التحكم'),'stack');
+ const pass=node(label,'input','');pass.type='password';pass.autocomplete='current-password';pass.maxLength=128;
+ const bar=node(box,'div','','row');
+ const hint=node(box,'small',s.hotspot.busy?tr('Stop sharing before reviewing repair or reset.','أوقف المشاركة قبل مراجعة الإصلاح أو إعادة الضبط.'):'');
+ hint.setAttribute('role','status');
+ for(const [preference,title] of [
+  ['repairDhcp',tr('Review Wi-Fi DHCP repair','مراجعة إصلاح DHCP للواي فاي')],
+  ['resetRouting',tr('Review routing reset','مراجعة إعادة ضبط التوجيه')],
+  ['firewall',tr('Review firewall rule','مراجعة قاعدة جدار الحماية')]
+ ]){
+  if(preference==='repairDhcp'&&!s.hotspot.wifi)continue;
+  const trigger=button(bar,title,async()=>{
+   if(!pass.value){pass.focus();return}
+   const current=pass.value;pass.value='';bar.inert=true;
+   try{
+    const r=await post('api',{action:'reviewNetwork',preference,current,consent:true,routeToken:s.routeToken});
+    if(r.opened)hint.textContent=tr('Opened on the PC. No change has been applied.','تم الفتح على الكمبيوتر. لم يتم تطبيق أي تغيير.');
+   }catch(e){failure(e)}finally{bar.inert=false}
+  },'soft');
+  trigger.disabled=preference!=='firewall'&&s.hotspot.busy;
+ }
+ box.ontoggle=()=>{if(!box.open)pass.value=''};
+}
+function renderHealth(){
+ const box=$('healthTools');
+ box.hidden=actor.role!=='Administrator';
+ if(box.hidden){box.replaceChildren();delete box.dataset.lang;return}
+ if(box.dataset.lang===root.lang)return;
+ box.dataset.lang=root.lang;box.replaceChildren();
+ node(box,'h2',tr('System health','صحة النظام'));
+ const bar=node(box,'div','','row'),output=node(box,'div','','stack');
+ output.setAttribute('aria-live','polite');
+ const check=button(bar,tr('Check now','افحص الآن'),async()=>{
+  check.disabled=true;output.textContent=tr('Checking…','جارٍ الفحص…');
+  const serial=sessionSerial;
+  try{
+   const a=await post('api',{action:'health'});
+   if(serial!==sessionSerial||!output.isConnected)return;
+   output.replaceChildren();
+   const flag=v=>v?tr('Active','نشط'):tr('Inactive','غير نشط');
+   node(output,'bdi','CPU '+(a.cpu*100).toFixed(1)+'% · RAM '+a.memoryMiB.toFixed(1)+' MiB · '+tr('Handles ','المقابض ')+a.handles);
+   node(output,'bdi','SQLite '+a.storage+' · HTTPS '+flag(a.https));
+   node(output,'bdi','ICS '+flag(a.ics)+' · Npcap '+flag(a.capture)+' · WFP '+flag(a.filtering));
+   node(output,'small',tr('Configured features','إعدادات البرنامج')+' · nDPI '+flag(a.classifier)+' · DNS '+flag(a.dns));
+   node(output,'small',tr('RoutePilot LAN firewall rule','قاعدة جدار الحماية للشبكة المحلية')+' · '+flag(a.lanRule));
+   if(a.fingerprint){
+    node(output,'p',tr('Compare this SHA-256 fingerprint with the one on your PC before trusting a certificate.','طابق بصمة SHA-256 مع البصمة على الكمبيوتر قبل الوثوق بالشهادة.'));
+    node(output,'code',a.fingerprint).dir='ltr';
+    button(output,tr('Download public certificate','تنزيل الشهادة العامة'),async()=>{
+     try{
+      const file=await post('certificate',{});
+      if(serial!==sessionSerial||!output.isConnected)return;
+      const link=document.createElement('a');link.download='RoutePilot.cer';
+      link.href=URL.createObjectURL(file);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+     }catch(e){failure(e)}
+    },'soft');
+   }
+  }catch(e){output.textContent='';failure(e)}finally{check.disabled=false}
+ });
+}
 function renderPreferences(s){
+ networkReview(s);renderHealth();
  renderHotspot(s);
  const panel=$('hostPreferences'),prefs=s?.preferences;
  panel.hidden=actor.role!=='Administrator'||!prefs;

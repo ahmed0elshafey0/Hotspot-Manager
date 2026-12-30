@@ -14,6 +14,30 @@ public partial class MainWindow
     private long _retryWeb;
     private bool _allowLan;
 
+    // Never invoke these actions over HTTP. Local confirmation must use the current
+    // Windows state and cannot be submitted by a dashboard client.
+    internal static void CheckNetworkReview(WebCommand c, Guid token, bool wifi, bool busy)
+    {
+        if (!c.Consent || c.RouteToken==Guid.Empty || c.RouteToken!=token) throw new DashboardConflictException();
+        if (c.Preference is not ("repairDhcp" or "resetRouting" or "firewall")) throw new ArgumentException();
+        if (c.Preference=="repairDhcp" && !wifi) throw new DashboardConflictException();
+        if (c.Preference!="firewall" && busy) throw new SharingBusyException();
+    }
+
+    private void OpenLocalNetworkReview(WebCommand c)
+    {
+        CheckNetworkReview(c,CurrentRouteToken(),OutputModeCombo.SelectedIndex==0,HotspotBusy);
+        if (_web==null || _webBusy || _exiting) throw new DashboardConflictException();
+        var control=c.Preference switch { "repairDhcp"=>RepairDhcpButton, "resetRouting"=>ResetRoutingButton, _=>WebAllow };
+        if (!control.IsEnabled) throw new DashboardConflictException();
+        ShowFromTray();
+        if (control==WebAllow) { MainTabControl.SelectedIndex=5; AboutTabs.SelectedIndex=2; }
+        else MainTabControl.SelectedIndex=1;
+        // Scrolling is intentional. Focusing a destructive button could turn a
+        // stray Enter key on the host into an unrelated operation.
+        Dispatcher.InvokeAsync(()=>control.BringIntoView(),System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     private void SavePublicCertificate(object sender, RoutedEventArgs e)
     {
         if (_webBusy || _web is not { } dashboard) return;
@@ -342,6 +366,10 @@ public partial class MainWindow
             case "wifiLimit":
                 ChangeHotspot(c);
                 break;
+            case "health": return await ReadHealthAsync();
+            case "reviewNetwork":
+                OpenLocalNetworkReview(c);
+                return new { opened=true };
             case "updateStatus": return DashboardUpdate(c);
             case "updateControl":
                 var updated=DashboardUpdate(c);
