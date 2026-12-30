@@ -125,7 +125,7 @@ internal sealed class SitePolicy
             if (!_budgets.TryGetValue(key, out var meter)) _budgets[key] = meter = new();
             meter.Down.Configure((long)(rule.Down * 125000), now);
             meter.Up.Configure((long)(rule.Up * 125000), now);
-            foreach (var server in servers.Concat(learned).Distinct())
+            foreach (var server in servers.Concat(learned).Where(AppDnsTracker.PublicDestination).Distinct())
             {
                 if (rule.Limited)
                 {

@@ -301,7 +301,7 @@ public partial class MainWindow : Window
                 var results = await Task.WhenAll(NetworkPolicy.Hosts(domain)
                     .Select(host => ResolveWebsiteHostAsync(host, token)));
                 token.ThrowIfCancellationRequested();
-                var fresh = results.SelectMany(x => x ?? Array.Empty<IPAddress>()).Where(NetworkPolicy.Usable).ToHashSet();
+                var fresh = results.SelectMany(x => x ?? Array.Empty<IPAddress>()).Where(AppDnsTracker.PublicDestination).ToHashSet();
                 if (results.Any(x => x == null) || fresh.Count == 0) partial.Add(domain);
                 var cache = _websiteCaches[domain];
                 cache.Remember(fresh, DateTime.UtcNow);
@@ -329,7 +329,7 @@ public partial class MainWindow : Window
     {
         var result = new HashSet<IPAddress>();
         foreach (var part in (value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            if (IPAddress.TryParse(part, out var ip) && NetworkPolicy.Usable(ip)) result.Add(ip);
+            if (IPAddress.TryParse(part, out var ip) && AppDnsTracker.PublicDestination(ip)) result.Add(ip);
         return result;
     }
 }

@@ -225,7 +225,7 @@ internal sealed class WebsiteAddressCache
 
     public void Remember(IEnumerable<IPAddress> addresses, DateTime now)
     {
-        foreach (var ip in addresses.Where(NetworkPolicy.Usable))
+        foreach (var ip in addresses.Where(AppDnsTracker.PublicDestination))
             _expires[ip] = now.AddMinutes(10);
         if (_expires.Count > 512)
             foreach (var ip in _expires.OrderBy(x => x.Value).Take(_expires.Count - 512).Select(x => x.Key).ToArray())

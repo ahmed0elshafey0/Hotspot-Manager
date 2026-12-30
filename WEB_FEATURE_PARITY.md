@@ -46,12 +46,12 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Reset device totals | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Preview and verify scope | P1 | Missing |
 | Reset monthly usage | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Verify reset boundaries | P1 | Missing |
 | Recover recorded monthly limits | Quota and bandwidth | Complete | - | Missing | Missing | Not Tested | Preview before applying | P1 | Missing |
-| Global block list and edit | Website rules | Complete | Sites | Partial | Partial | Not Tested | DNS and application tests | P1 | Partial |
+| Global block list and edit | Website rules | Complete | Sites | Partial | Partial | Partial | WAN address filtering and application matching in engine tests. Verify live edits | P1 | Partial |
 | Pause and resume all filters | Website rules | Complete | Sites | Partial | Partial | Not Tested | Confirm state after route restart | P1 | Partial |
-| Timed days and hours | Website rules | Complete | Sites | Partial | Partial | Partial | Midnight crossing and time changes | P1 | Partial |
+| Timed days and hours | Website rules | Complete | Sites | Partial | Partial | Partial | Weekend crossover checked. Verify live clock changes | P1 | Partial |
 | Per-device blocks | Website rules | Complete | Sites | Partial | Partial | Partial | Compare device scope and conflicts | P1 | Partial |
 | Local DNS and adult filtering | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check dependencies and false positives | P1 | Partial |
-| QUIC and secure DNS controls | Website rules | Complete | Sites | Partial | Partial | Not Tested | Measure real traffic impact | P1 | Partial |
+| QUIC and secure DNS controls | Website rules | Complete | Sites | Partial | Partial | Partial | QUIC v1 and v2 framing fixtures. Verify encrypted DNS and real traffic | P1 | Partial |
 | nDPI option | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check native and fallback paths | P1 | Partial |
 | Domain icons | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check missing icons and privacy preference | P3 | Partial |
 | Search device and date filters | Reports | Complete | Reports | Partial | Partial | Partial | Compare quick ranges and limits | P2 | Partial |

@@ -247,7 +247,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     public void SetBlockedWebsiteAddresses(IEnumerable<IPAddress> addresses)
     {
         var normalized = addresses
-            .Where(NetworkPolicy.Usable)
+            .Where(AppDnsTracker.PublicDestination)
             .Distinct()
             .ToArray();
         lock (_websiteAddressesGate)
@@ -577,7 +577,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         bool v6 = ip[0] >> 4 == 6;
         int offset = v6 ? 40 : (ip[0] & 15) * 4;
         if (v6 ? ip[6] != 17 : (ip[0] >> 4 != 4 || ip[9] != 17 || offset < 20 ||
-            (ip[6] & 31) != 0 || ip[7] != 0)) return false;
+            (ip[6] & 63) != 0 || ip[7] != 0)) return false;
         return ip.Length >= offset + 8 && ip[offset + 2] == 1 && ip[offset + 3] == 187;
     }
 
@@ -1310,7 +1310,7 @@ internal sealed class WfpMacBlockManager : IDisposable
     /// <summary>Blocks IP destinations only for packets forwarded from the hotspot adapter. The rules are temporary WFP filters.</summary>
     public void SetBlockedWebsiteAddresses(IEnumerable<IPAddress> addresses)
     {
-        var desired = addresses.Where(NetworkPolicy.Usable)
+        var desired = addresses.Where(AppDnsTracker.PublicDestination)
             .Select(address => address.ToString())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

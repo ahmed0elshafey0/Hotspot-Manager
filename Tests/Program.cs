@@ -30,6 +30,7 @@ if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TrafficChecks"
 }
 GroupChecks.Run();
 DuplexChecks.Run();
+RuleChecks.Run();
 {
     var visits = new VisitWindow();
     Check(visits.Accept("A", 0) && !visits.Accept("a", 29999) && visits.Accept("a", 30000), "Visit expiry");
