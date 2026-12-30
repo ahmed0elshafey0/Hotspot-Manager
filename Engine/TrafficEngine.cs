@@ -248,7 +248,7 @@ public sealed class TrafficEngine
     /// </summary>
     public void ProcessSample(TrafficSample sample) => ProcessBatch(new[] { sample }, null);
 
-    internal void ProcessBatch(IReadOnlyList<TrafficSample> samples, IReadOnlyDictionary<string, long>? quotaUsage)
+    internal void ProcessBatch(IReadOnlyList<TrafficSample> samples, IReadOnlyDictionary<string, long>? quotaUsage, bool persist = true)
     {
         // A baseline represents usage before this batch, once per device, even
         // when several flows or a mixture of IPv4 and IPv6 report the same MAC.
@@ -263,7 +263,7 @@ public sealed class TrafficEngine
             ApplySample(sample, baseline);
             changed |= sample.BytesReceived > 0 || sample.BytesSent > 0;
         }
-        if (changed)
+        if (changed && persist)
         {
             lock (_gate) SavePersistentState();
         }
@@ -431,12 +431,11 @@ public sealed class TrafficEngine
         }
     }
 
-    private void SavePersistentState(bool strict = false)
+    internal void WriteMeterSnapshot(string path)
     {
-        try
+        lock (_gate)
         {
             _file.RequireWritable();
-            Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
             var state = new PersistentState
             {
                 IndependentAccess = _independentAccess,
@@ -456,8 +455,19 @@ public sealed class TrafficEngine
                     },
                     StringComparer.OrdinalIgnoreCase)
             };
+            MeterCheckpoint.Write(path, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    private void SavePersistentState(bool strict = false)
+    {
+        try
+        {
+            _file.RequireWritable();
+            Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
+            MeterCheckpoint.Recover(Path.GetDirectoryName(_statePath)!);
             var tempPath = _statePath + ".tmp";
-            File.WriteAllText(tempPath, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            WriteMeterSnapshot(tempPath);
             File.Move(tempPath, _statePath, true);
         }
         catch (Exception ex)

@@ -168,7 +168,7 @@ public partial class MainWindow
         if (ThemedMessageDialog.Show($"{scope} · {from:d} – {to:d}\n"+T("Delete history across all report types? Other search filters are ignored. A local snapshot will be kept.",
             "حذف السجلات لجميع أنواع التقارير؟ سيُتجاهل نص البحث وستُحفظ نسخة محلية."),
             "RoutePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        try { await Task.Run(()=>_database.PurgeHistory(from,to.AddDays(1),mac,true)); RefreshReportsData(); }
+        try { FlushReportUsageBuffer(); await Task.Run(()=>_database.PurgeHistory(from,to.AddDays(1),mac,true)); RefreshReportsData(); }
         catch(Exception ex){ThemedMessageDialog.Show(ex.Message,"RoutePilot",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
 }

@@ -131,6 +131,8 @@ public partial class MainWindow
                 QuotaUsedBytes = used, QuotaUsageInitialized = true });
         }
         q.MonthlyUsedBytes = SaturatingAdd(unattributed, MonthlySum(q.Calendar));
+        FlushReportUsageBuffer();
+        MeterCheckpoint.Recover(MeterFolder);
         var importId = _database.BeginDeviceImport(includeSettings);
         try
         {

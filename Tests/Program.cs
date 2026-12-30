@@ -79,6 +79,45 @@ static void Check(bool ok, string message)
 static TrafficSample Sample(string key, long down, long up) =>
     new(key, "", key, down, up, DateTimeOffset.UtcNow);
 
+{
+    var root = Directory.CreateTempSubdirectory("rp-meter-");
+    try
+    {
+        var traffic = Path.Combine(root.FullName, MeterCheckpoint.Traffic);
+        var quota = Path.Combine(root.FullName, MeterCheckpoint.Quota);
+        var meter = new TrafficEngine(traffic);
+        meter.ProcessSample(Sample("A", 30, 20));
+        File.WriteAllText(quota, "50");
+        meter.ProcessBatch([Sample("A", 20, 10)], null, persist: false);
+        try
+        {
+            MeterCheckpoint.Save(root.FullName, meter.WriteMeterSnapshot, _ => throw new IOException("interrupted"));
+            throw new Exception("Failed quota write accepted");
+        }
+        catch (IOException) { }
+        MeterCheckpoint.Recover(root.FullName);
+        Check(new TrafficEngine(traffic).LifetimeTotalBytes == 50 && File.ReadAllText(quota) == "50",
+            "Unpublished counters must stay invisible");
+        File.Delete(quota);
+        Directory.CreateDirectory(quota); // Force the second move to fail after publication.
+        try
+        {
+            MeterCheckpoint.Save(root.FullName, meter.WriteMeterSnapshot, path => MeterCheckpoint.Write(path,"80"));
+            throw new Exception("Blocked move accepted");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        Directory.Delete(quota);
+        MeterCheckpoint.Recover(root.FullName);
+        Check(new TrafficEngine(traffic).LifetimeTotalBytes == 80 && File.ReadAllText(quota) == "80",
+            "Published pair must recover after interruption");
+        File.WriteAllText(quota, "0");
+        MeterCheckpoint.Recover(root.FullName);
+        Check(File.ReadAllText(quota) == "0", "Recovery must not undo a later reset");
+        Console.WriteLine("Interrupted meter snapshot and repeated recovery passed");
+    }
+    finally { root.Delete(true); }
+}
+
 // SharpPcap exposes the exception type but keeps its constructors internal.
 static SharpPcap.PcapException CaptureError(string message) =>
     (SharpPcap.PcapException)Activator.CreateInstance(typeof(SharpPcap.PcapException),

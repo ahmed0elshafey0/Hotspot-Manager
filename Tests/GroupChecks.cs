@@ -75,6 +75,16 @@ internal static class GroupChecks
         Check(policies.For("b")!.Renewal(now)==new DateTime(2028,2,29));
         policies.Accrue(now.AddMonths(1),[Sample("b",10)]);
         Check(policies.For("b") is { Used:10, Carried:100, AvailableBytes:400 });
+        var restored = JsonSerializer.Deserialize<GroupPolicies>(JsonSerializer.Serialize(policies))!;
+        restored.Accrue(new DateTime(2028,3,30),[Sample("b",15)]);
+        Check(restored.For("b") is { Used:25, Carried:100 });
+        restored.Accrue(new DateTime(2028,3,31),[Sample("b",5)]);
+        Check(restored.For("b") is { Used:5, Carried:275 });
+        restored.Accrue(now,[]);
+        Check(restored.For("b")!.Used==200);
+        restored=JsonSerializer.Deserialize<GroupPolicies>(JsonSerializer.Serialize(restored))!;
+        restored.Accrue(new DateTime(2028,3,31),[]);
+        Check(restored.For("b") is { Used:5, Carried:275 });
         policies.Accrue(now.AddMonths(4),[]);
         Check(policies.For("b") is { Used:0, Carried:0 });
         policies.Accrue(now.AddMonths(4),[Sample("b",long.MaxValue),Sample("b",42)]);

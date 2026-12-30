@@ -5,6 +5,9 @@ using HotspotManager.Models;
 
 namespace HotspotManager.Services;
 
+internal sealed record UsageDelta(string Mac, DateTime Hour, long Download, long Upload);
+internal sealed record PendingReports(Guid Id, DateTime RecordedUtc, UsageDelta[] Rows);
+
 /// <summary>Persistent registry for every hotspot client ever discovered by this app.</summary>
 public sealed partial class DatabaseService
 {
@@ -472,12 +475,27 @@ public sealed partial class DatabaseService
         }, timestampUtc);
     }
 
-    internal void RecordUsageBatch(Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> batch, DateTime now)
+    internal void CommitReports(PendingReports pending) =>
+        RecordUsageBatch(pending.Rows.ToDictionary(r => (r.Mac, r.Hour), r => (r.Download, r.Upload)),
+            pending.RecordedUtc, pending.Id);
+
+    internal void RecordUsageBatch(Dictionary<(string Mac, DateTime Hour), (long Download, long Upload)> batch, DateTime now, Guid? receipt = null)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
+        // The single writer keeps only one unacknowledged batch in quota-state.
+        // Commit its receipt in the same transaction as its rows.
+        if (receipt is Guid id)
+        {
+            command.CommandText = """
+                INSERT INTO Settings(Key,Value) VALUES('LastUsageBatch',$id)
+                ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value WHERE Value<>excluded.Value
+                """;
+            command.Parameters.AddWithValue("$id", id.ToString("N"));
+            if (command.ExecuteNonQuery() == 0) return;
+        }
         command.CommandText = "INSERT INTO UsageRecords(DeviceId,PeriodStartUtc,BytesReceived,BytesSent,RecordedAtUtc) VALUES($mac,$period,$down,$up,$now);";
         foreach (var ((mac, hour), (down, up)) in batch)
         {

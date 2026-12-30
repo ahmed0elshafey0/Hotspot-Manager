@@ -112,8 +112,11 @@ public partial class MainWindow : Window
         public string ToggleLabel => IsEnabled ? "Disable" : "Enable";
     }
 
+    private bool _meterSavePending;
+
     private sealed class QuotaState
     {
+        public PendingReports? PendingReports { get; set; }
         public GroupPolicies Policies { get; set; } = new();
         public decimal TotalQuotaGb { get; set; } = 20m;
         [System.Text.Json.Serialization.JsonIgnore]
@@ -209,6 +212,11 @@ public partial class MainWindow : Window
         try
         {
             _database.Initialize();
+            if (_quotaState.PendingReports is { } pending)
+            {
+                _database.CommitReports(pending);
+                _quotaState.PendingReports = null;
+            }
             _databaseReady = true;
             _database.RecoverOpenSessionsAtStartup();
             MigrateCalendarUsage();
@@ -2470,6 +2478,7 @@ public partial class MainWindow : Window
 
         try
         {
+            FlushReportUsageBuffer();
             // Revoke approval before deleting the saved record.
             if (_trafficMonitor?.IsRunning == true)
                 _trafficMonitor.SetDevicePolicy(device.MacAddress, internetEnabled: false, quotaBytes: 0, quotaEnabled: false);
@@ -2529,6 +2538,7 @@ public partial class MainWindow : Window
 
         try
         {
+            FlushReportUsageBuffer();
             // Revoke approvals before discarding local policy records.
             if (_trafficMonitor?.IsRunning == true)
             {
@@ -3255,9 +3265,9 @@ public partial class MainWindow : Window
             _quotaState.HotspotSessionKey = Guid.NewGuid().ToString("N");
     }
 
-    private void EnsureCurrentMonthUsage(bool saveWhenChanged = false)
+    private void EnsureCurrentMonthUsage(bool saveWhenChanged = false, DateTime? localTime = null)
     {
-        var currentMonth = DateTime.Now.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var currentMonth = (localTime ?? DateTime.Now).ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
         var changed = false;
         if (string.IsNullOrWhiteSpace(_quotaState.UsageMonthKey))
         {
@@ -3375,14 +3385,34 @@ public partial class MainWindow : Window
         LifetimeUsageFooter.Message = $"Monthly usage · {FormatUsage(_quotaState.MonthlyUsedBytes)}";
     }
 
+    private string MeterFolder => IOPath.GetDirectoryName(_quotaStatePath)!;
+
+    private void WriteQuotaSnapshot(string path)
+    {
+        _quotaFile.RequireWritable();
+        // Startup migration can save before SQLite is open. Preserve any receipt until replay.
+        if (_databaseReady)
+            _quotaState.PendingReports = _reportUsageBuffer.Count == 0 ? null :
+                new PendingReports(_quotaState.PendingReports?.Id ?? Guid.NewGuid(), DateTime.UtcNow,
+                    _reportUsageBuffer.Select(pair => new UsageDelta(pair.Key.Mac, pair.Key.Hour,
+                        pair.Value.Download, pair.Value.Upload)).ToArray());
+        MeterCheckpoint.Write(path, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
     private void SaveQuotaState(bool strict = false)
     {
         try
         {
-            _quotaFile.RequireWritable();
-            Directory.CreateDirectory(IOPath.GetDirectoryName(_quotaStatePath)!);
+            if (_meterSavePending)
+            {
+                MeterCheckpoint.Save(MeterFolder, _trafficEngine.WriteMeterSnapshot, WriteQuotaSnapshot);
+                _meterSavePending = false;
+                return;
+            }
+            MeterCheckpoint.Recover(MeterFolder);
+            Directory.CreateDirectory(MeterFolder);
             var temp = _quotaStatePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(_quotaState, new JsonSerializerOptions { WriteIndented = true }));
+            WriteQuotaSnapshot(temp);
             File.Move(temp, _quotaStatePath, overwrite: true);
         }
         catch (Exception ex) { if (strict) throw; QuotaStatusText.Message = $"Could not save quota settings: {ex.Message}"; }
@@ -3693,13 +3723,13 @@ public partial class MainWindow : Window
         var elapsed = Math.Max(0.1, Stopwatch.GetElapsedTime(_lastMeterTick, tick).TotalSeconds);
         _lastMeterTick = tick;
         long receivedAndSent = 0;
-        var sampleNow = DateTime.Now;
+        var sampleNow = now.ToLocalTime();
         if(_quotaState.Calendar.Day!=sampleNow.Date) EnsureDeviceQuotaPeriods(saveWhenChanged:true);
         var samples = monitor.DrainSamples(elapsed);
         foreach (var sample in samples)
             EnsureDeviceQuotaPeriodForMac(sample.DeviceKey, sampleNow);
         var groupChanged = _quotaState.Policies.Accrue(sampleNow,samples);
-        _trafficEngine.ProcessBatch(samples, _quotaState.DeviceQuotaPeriodUsedBytes);
+        _trafficEngine.ProcessBatch(samples, _quotaState.DeviceQuotaPeriodUsedBytes, persist: false);
         foreach (var sample in samples)
         {
             var downDelta = Math.Max(0, sample.BytesReceived);
@@ -3712,18 +3742,18 @@ public partial class MainWindow : Window
                 var prior = _reportUsageBuffer.GetValueOrDefault(key);
                 _reportUsageBuffer[key] = (SaturatingAdd(prior.Download, downDelta), SaturatingAdd(prior.Upload, upDelta));
             }
-            var deviceDelta = SaturatingAdd(Math.Max(0, sample.BytesReceived), Math.Max(0, sample.BytesSent));
+            var deviceDelta = SaturatingAdd(downDelta, upDelta);
             _quotaState.Calendar.Add(sample.DeviceKey, deviceDelta);
             var newCycleUsed = SaturatingAdd(_quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(sample.DeviceKey), deviceDelta);
             _quotaState.DeviceQuotaPeriodUsedBytes[sample.DeviceKey] = newCycleUsed;
 
-            receivedAndSent = SaturatingAdd(receivedAndSent, sample.BytesReceived);
-            receivedAndSent = SaturatingAdd(receivedAndSent, sample.BytesSent);
+            receivedAndSent = SaturatingAdd(receivedAndSent, deviceDelta);
         }
         _quotaState.TotalUsedBytes = _trafficEngine.SessionTotalBytes;
-        EnsureCurrentMonthUsage();
+        EnsureCurrentMonthUsage(localTime: sampleNow);
         _quotaState.MonthlyUsedBytes = SaturatingAdd(_quotaState.MonthlyUsedBytes, receivedAndSent);
-        if (receivedAndSent > 0 || groupChanged) SaveQuotaState();
+        _meterSavePending |= receivedAndSent > 0;
+        if (_meterSavePending || groupChanged) SaveQuotaState();
         if (DateTime.UtcNow - _lastReportUsageFlushUtc >= TimeSpan.FromSeconds(10)) FlushReportUsageBuffer();
         UpdateMonthlyUsageFooter();
     }
@@ -3784,7 +3814,9 @@ public partial class MainWindow : Window
     {
         if (!_databaseReady || _reportUsageBuffer.Count == 0) { _lastReportUsageFlushUtc = DateTime.UtcNow; return; }
         var now = DateTime.UtcNow;
-        _database.RecordUsageBatch(_reportUsageBuffer, now);
+        if (_meterSavePending) SaveQuotaState(strict: true);
+        _database.CommitReports(_quotaState.PendingReports ?? throw new InvalidOperationException("Missing usage checkpoint."));
+        _quotaState.PendingReports = null;
         _reportUsageBuffer.Clear();
         _lastReportUsageFlushUtc = now;
     }

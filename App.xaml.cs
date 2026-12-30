@@ -59,10 +59,15 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        try { new DatabaseService().RecoverDeviceImport(); }
+        try
+        {
+            Engine.MeterCheckpoint.Recover(System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HotspotManager"));
+            new DatabaseService().RecoverDeviceImport();
+        }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show("Cannot recover the interrupted device import. Check storage and restart RoutePilot.\n" +
+            System.Windows.MessageBox.Show("Cannot recover interrupted meter or device data. Check storage and restart RoutePilot.\n" +
                 "تعذر استعادة بيانات الأجهزة. راجع التخزين وأعد تشغيل البرنامج.\n" + ex.Message,
                 "RoutePilot", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);

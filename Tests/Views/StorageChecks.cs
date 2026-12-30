@@ -10,6 +10,37 @@ internal static class StorageChecks
         var path = Path.Combine(folder.FullName, "legacy.db");
         try
         {
+            var usagePath = Path.Combine(folder.FullName, "meter.db");
+            var meter = new DatabaseService(usagePath);
+            meter.Initialize();
+            var hour = new DateTime(2028, 2, 29, 23, 0, 0, DateTimeKind.Utc);
+            var pending = new PendingReports(Guid.NewGuid(), hour.AddMinutes(58),
+                [new("PHONE", hour, 30, 20), new("PC", hour, 10, 5)]);
+            meter.CommitReports(pending);
+            var reopenedMeter = new DatabaseService(usagePath);
+            reopenedMeter.Initialize();
+            reopenedMeter.CommitReports(System.Text.Json.JsonSerializer.Deserialize<PendingReports>(
+                System.Text.Json.JsonSerializer.Serialize(pending))!);
+            var first = reopenedMeter.GetDeviceTotalsSince(hour);
+            if (first["PHONE"] != 50 || first["PC"] != 15) throw new Exception("Duplicate report replay");
+            var next = pending with { Id = Guid.NewGuid() };
+            using (var probe = new SqliteConnection($"Data Source={usagePath};Pooling=False"))
+            {
+                probe.Open();
+                using var fault = probe.CreateCommand();
+                fault.CommandText = "CREATE TRIGGER reject_second BEFORE INSERT ON UsageRecords WHEN NEW.DeviceId='PC' BEGIN SELECT RAISE(ABORT,'interrupted'); END;";
+                fault.ExecuteNonQuery();
+                try { reopenedMeter.CommitReports(next); throw new Exception("Missing simulated failure"); }
+                catch (SqliteException ex) when (ex.SqliteErrorCode == 19) { }
+                if (reopenedMeter.GetDeviceTotalsSince(hour)["PHONE"] != 50) throw new Exception("Partial report committed");
+                fault.CommandText = "DROP TRIGGER reject_second";
+                fault.ExecuteNonQuery();
+            }
+            reopenedMeter.CommitReports(next);
+            reopenedMeter.CommitReports(next);
+            if (reopenedMeter.GetDeviceTotalsSince(hour)["PHONE"] != 100) throw new Exception("New receipt ignored");
+            Console.WriteLine("SQLite usage receipt and restart replay passed");
+
             var book = Path.Combine(folder.FullName,"report.xlsx");
             ReportWorkbook.Write(book,[["Device","MAC"],["=literal","جهاز & < >"]],true);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(book))
