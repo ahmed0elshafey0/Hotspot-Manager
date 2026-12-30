@@ -27,6 +27,12 @@ internal static class DeviceSyncChecks
         }
         JsonElement Client(JsonElement message) => message.GetProperty("clients").EnumerateArray()
             .Single(c => c.GetProperty("mac").GetString()==saved.Mac);
+        var stored = typeof(MainWindow).GetField("_quotaState",flags).GetValue(window);
+        var units = (Dictionary<string,string>)stored.GetType().GetProperty("DeviceQuotaUnits").GetValue(stored);
+        units.Remove(saved.Mac);
+        var legacy=Client(Request(new("state",DevicesOnly:true)));
+        if (legacy.GetProperty("unit").GetString()!="GB") throw new Exception("Unitless legacy quota changed magnitude");
+        units[saved.Mac]=saved.Unit;
         var packet=Request(new("state",DevicesOnly:true));
         if (packet.TryGetProperty("visits",out _) || packet.TryGetProperty("usage",out _) ||
             packet.TryGetProperty("global",out _)) throw new Exception("Reports in fast device state");

@@ -124,6 +124,10 @@ public partial class MainWindow : Window
         public string UsageMonthKey { get; set; } = "";
         public Dictionary<string, decimal> DeviceQuotas { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> DeviceQuotaUnits { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        // Unitless legacy limits were enforced as GB. New devices start in MB.
+        internal string UnitFor(string mac) => DeviceQuotaUnits.TryGetValue(mac, out var unit)
+            ? (string.Equals(unit,"MB",StringComparison.OrdinalIgnoreCase) ? "MB" : "GB")
+            : DeviceQuotas.ContainsKey(mac) ? "GB" : "MB";
         public Dictionary<string, string> DeviceQuotaPeriods { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, long> DeviceQuotaPeriodUsedBytes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> DeviceQuotaPeriodKeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -2376,7 +2380,7 @@ public partial class MainWindow : Window
         if (_quotaState.DeviceQuotas.TryGetValue(device.MacAddress, out var quotaValue))
         {
             ManagementDeviceQuotaBox.Text = quotaValue.ToString("0.###", System.Globalization.CultureInfo.CurrentCulture);
-            var unit = _quotaState.DeviceQuotaUnits.TryGetValue(device.MacAddress, out var savedUnit) ? savedUnit : "MB";
+            var unit = _quotaState.UnitFor(device.MacAddress);
             ManagementDeviceQuotaUnitCombo.SelectedIndex = string.Equals(unit, "GB", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         }
         else
@@ -2714,7 +2718,7 @@ public partial class MainWindow : Window
 
         if (_quotaState.DeviceQuotas.TryGetValue(mac, out var legacyValue))
         {
-            var unit = _quotaState.DeviceQuotaUnits.TryGetValue(mac, out var savedUnit) ? savedUnit : "GB";
+            var unit = _quotaState.UnitFor(mac);
             var bytes = (long)QuotaToBytes(legacyValue, unit);
             if (snapshot.QuotaBytes != bytes || !snapshot.QuotaEnabled)
                 snapshot = _trafficEngine.SetDeviceQuota(mac, bytes, true);
@@ -2915,7 +2919,7 @@ public partial class MainWindow : Window
 
         var sameAllowance = selectedPeriod == GetDeviceQuotaPeriod(mac) &&
             _quotaState.DeviceQuotas.TryGetValue(mac, out var prior) &&
-            QuotaToBytes(prior, _quotaState.DeviceQuotaUnits.GetValueOrDefault(mac, "MB")) == QuotaToBytes(value, unit);
+            QuotaToBytes(prior, _quotaState.UnitFor(mac)) == QuotaToBytes(value, unit);
         _quotaState.DeviceQuotas[mac] = value;
         _quotaState.DeviceQuotaUnits[mac] = unit;
         _quotaState.DeviceQuotaPeriods[mac] = selectedPeriod;
@@ -3346,7 +3350,7 @@ public partial class MainWindow : Window
         {
             var mac = pair.Key;
             var quotaValue = pair.Value;
-            var unit = _quotaState.DeviceQuotaUnits.TryGetValue(mac, out var savedUnit) ? savedUnit : "MB";
+            var unit = _quotaState.UnitFor(mac);
             var limitBytes = (long)QuotaToBytes(quotaValue, unit);
             if (limitBytes <= 0) continue;
 
@@ -3756,7 +3760,7 @@ public partial class MainWindow : Window
             if (_databaseReady)
             {
                 var used = _quotaState.DeviceQuotaPeriodUsedBytes.GetValueOrDefault(e.MacAddress);
-                var limit = _quotaState.DeviceQuotas.TryGetValue(e.MacAddress, out var q) ? (long)QuotaToBytes(q, _quotaState.DeviceQuotaUnits.GetValueOrDefault(e.MacAddress, "MB")) : 0;
+                var limit = _quotaState.DeviceQuotas.TryGetValue(e.MacAddress, out var q) ? (long)QuotaToBytes(q, _quotaState.UnitFor(e.MacAddress)) : 0;
                 var period = GetDeviceQuotaPeriod(e.MacAddress);
                 _database.RecordQuotaAlert(e.MacAddress, period, 100, used, limit, QuotaStatusText.Message);
                 _database.RecordEvent(e.MacAddress, "QUOTA_EXCEEDED", QuotaStatusText.Message);

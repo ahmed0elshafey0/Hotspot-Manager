@@ -301,7 +301,7 @@ public partial class MainWindow
     private Guid DeviceToken(DeviceRow row) => _trafficEngine.GetDevice(row.MacAddress) is { } device
         ? _deviceEdits.Version(device, row.UserAlias, GetDeviceQuotaPeriod(row.MacAddress),
             _engineSettings.DeviceBlocksEnabled(row.MacAddress), _quotaState.Policies.For(row.MacAddress)?.Id,
-            _quotaState.DeviceQuotaUnits.GetValueOrDefault(row.MacAddress, "MB"),
+            _quotaState.UnitFor(row.MacAddress),
             _quotaState.DeviceQuotaPeriodKeys.GetValueOrDefault(row.MacAddress))
         : Guid.Empty;
 
@@ -496,7 +496,7 @@ public partial class MainWindow
             clients = _allDevices.OrderBy(d => d.IsUnknown).ThenBy(d => d.DeviceType).ThenBy(d => d.MacAddress).Select(d => new { mac = d.MacAddress, name = d.DeviceType, ip = d.IpAddress,
                 deviceToken = DeviceToken(d), period = GetDeviceQuotaPeriod(d.MacAddress),
                 amount = _quotaState.DeviceQuotas.GetValueOrDefault(d.MacAddress),
-                unit = _quotaState.DeviceQuotaUnits.GetValueOrDefault(d.MacAddress,"MB"),
+                unit = _quotaState.UnitFor(d.MacAddress),
                 effective = _quotaState.Policies.For(d.MacAddress)!=null && _trafficEngine.GetDevice(d.MacAddress) is { } snap ?
                     _quotaState.Policies.Resolve(snap) : (EffectiveAccess?)null,
                 reviewAccess = NeedsAccessReview(d, accessHistory),
