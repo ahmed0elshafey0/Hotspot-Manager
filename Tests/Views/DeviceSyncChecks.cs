@@ -55,7 +55,7 @@ internal static class DeviceSyncChecks
             var original=System.IO.File.ReadAllBytes(path);
             using var held=System.IO.File.Open(path,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.Read);
             try { Request(command);throw new Exception("Blocked settings replacement accepted"); }
-            catch(System.IO.IOException) { }
+            catch(Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
             if (!System.IO.File.ReadAllBytes(path).SequenceEqual(original)) throw new Exception("Blocked write altered file");
         }
         DenyWrite("_quotaStatePath",editLimit);
