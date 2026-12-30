@@ -80,7 +80,7 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | Site icon privacy preference | About and settings | Complete | Settings | Partial | Partial | Partial | Explicit consent and admin checks. Test DNS privacy on an isolated host | P2 | Partial |
 | Notifications | About and settings | Complete | Settings | Partial | Partial | Partial | Per-category control and desktop sync. Verify real toast delivery | P2 | Partial |
 | Diagnostics and health | About and settings | Complete | Settings | Partial | Partial | Partial | Process counters and sanitized service status. Test live driver failures and sustained use | P1 | Partial |
-| Backup and restore profile | About and settings | Complete | Devices | Partial | Partial | Partial | Redaction and journal recovery tested. Compare a complete mobile round trip with the desktop. | P0 | Partial |
+| Backup and restore profile | About and settings | Complete | Devices | Partial | Partial | Partial | Full WPF profile apply and mock mobile upload passed separately. Verify a physical mobile browser with the installed host. | P0 | Partial |
 | Retention and cleanup | About and settings | Complete | Reports | Partial | Partial | Partial | Preview and expiry guard. Test after Windows restart and clock correction. | P2 | Partial |
 | Enable dashboard and choose bind IP | Web settings | Complete | - | Technical Limitation | Missing | Not Tested | Local bootstrap required when listener is off | P0 | Technical Limitation |
 | Firewall and certificate export | Web settings | Complete | Settings | Partial | Partial | Partial | Public DER export. Firewall changes still need local confirmation | P0 | Partial |

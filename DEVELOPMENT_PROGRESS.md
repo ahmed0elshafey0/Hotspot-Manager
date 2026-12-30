@@ -1,3 +1,9 @@
+# P2 resource and rollback checks
+
+Stable v1.0.67 and main matched 24ca101b2d50b1afb70b55464e1b67e7ad34d85c. Branch 52839012509, Windows 52840340287 and publish 52840340009 succeeded. Independently downloaded Setup_1.0.67.exe (64,077,768 bytes) matched the SHA256SUMS file and GitHub digest 92439433f6ddb43d8f121120135bd4ffbd27c15ed703a22a54b11f4c4c479230.
+
+Next branch audit/resources-68. ff04df9 added Windows rollback and refresh checks. e3cf76f fixed the expected sharing error on Windows. Hosted run 52841008451 passed. Full profile round trip and permission preservation passed on the desktop dispatcher. Mock mobile browser checks preserved raw bytes and required consent again after approval changes. No live network changes or new distribution in this follow-up. Backlog 17/22 complete. See TEST_REPORT.md for sample data, SESSION_STATE.md for next steps.
+
 # RoutePilot 1.0.67 work
 
 Verified v1.0.66 at 7c2a047. Main build 52836138723 and publication 52836138686 succeeded. Public Setup_1.0.66.exe had 64,095,108 bytes. Its SHA-256 289ee15330596ab26d739e03a3a50e63e4db2526d5c3843e84ec53fde5732eec matched the asset digest and manifest. Site requests opened newest first in the same-second WPF regression.

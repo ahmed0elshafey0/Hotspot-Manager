@@ -1,3 +1,9 @@
+# P2 follow-up on audit/resources-68
+
+- P2 rollback. Tests/Views/DeviceSyncChecks.cs denied replacement of the fixture settings and quota files. Both successful retries and failed saves preserved expected runtime state and disk contents. The first failure was in the fixture's exception filter.
+- P2 resources. Tests/Views/ResourceChecks.cs sampled process handles, GDI and USER counts and memory on a disposable Windows runner. No monotonic increase was observed over two minutes. This cannot establish multi-hour service stability or detect a driver fault. No network adapter, service or firewall was changed. See TEST_REPORT.md for exact data.
+- P2 profile. Browser transfer uses the original file and a server preview ticket so large counters survive JSON import. Cross-session preview rejection and re-confirmation after access changes were checked separately. Continue actual mobile and native-device verification in an isolated environment.
+
 # 1.0.67 findings
 
 - P1. Hotspot configuration and session-limit edits were missing from the dashboard. Commits 15579f5 and b4a8cb0 share validation, use current-user DPAPI, require an administrator password, and reject stale route tokens and desktop drafts. No saved password is included in dashboard state. Zero disables the Wi-Fi session limit only. Recheck the current limit and monitor when dispatching a queued stop. See MainWindow.HotspotSettings.cs, MainWindow.Session.cs, MainWindow.Web.cs, MainWindow.xaml.cs, Services/LanDashboard.cs and Web/dashboard.html.

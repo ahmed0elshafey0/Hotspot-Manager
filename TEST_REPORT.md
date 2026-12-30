@@ -1,3 +1,19 @@
+# P2 after 1.0.67
+
+[Windows checks 52841008451](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52841008451) passed on e3cf76f. The prior lock test 52840547814 had expected IOException only. File.Move reported UnauthorizedAccessException on a deliberately locked destination. The revised test catches those two failure types around the attempted write only. It still verifies unchanged bytes, the UI value, route identity and later successful writes. 96 WPF checks passed, as did simulated traffic, role guards, profile round trip and upgrade and uninstall preservation of seven fixture files.
+
+Manual Windows validation ran Tests/Views/ResourceChecks.cs on the desktop dispatcher with synthetic SQLite data. Forty warm-up requests and 1,503 further reads, every twentieth request a full snapshot. The sampling routine requested garbage collection at each checkpoint.
+
+| Elapsed ms | Reads | Handles | GDI | USER | Managed bytes | Private bytes | Working set bytes |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 80 | 40 | 1120 | 81 | 41 | 17806024 | 142823424 | 307490816 |
+| 30167 | 416 | 1104 | 81 | 39 | 16781224 | 120344576 | 288903168 |
+| 60284 | 794 | 1098 | 81 | 39 | 16700856 | 123408384 | 291188736 |
+| 90330 | 1168 | 1078 | 81 | 39 | 16679520 | 117260288 | 285134848 |
+| 120402 | 1543 | 1071 | 81 | 37 | 16680024 | 115372032 | 245350400 |
+
+A separate Playwright Chromium mock at 320, 360 and 390 px in both languages used touch input to export and preview a synthetic 42-device profile, access the third page, change approval handling, confirm consent again and apply. All six trials preserved file bytes, including 9007199254740993, and cleared password fields. Full WPF apply and HTTPS authorization are tested separately. A physical mobile browser connected to an installed application remains unverified.
+
 # 1.0.67 isolated evidence
 
 - DeviceTransferChecks now exercises a full profile round trip, different-session rejection, replay, preserved local secrets and a desktop limit drafted after preview. Verify this additional check on the release SHA.

@@ -1,3 +1,11 @@
+# P2 follow-up after 1.0.67
+
+Stable v1.0.67 and main matched 24ca101b2d50b1afb70b55464e1b67e7ad34d85c. Branch 52839012509, Windows 52840340287 and publish 52840340009 succeeded. Independently downloaded Setup_1.0.67.exe (64,077,768 bytes) matched the SHA256SUMS file and GitHub digest 92439433f6ddb43d8f121120135bd4ffbd27c15ed703a22a54b11f4c4c479230.
+
+Continue from audit/resources-68 at or after e3cf76f, checking git, the latest branch head, main, tags, Actions and active work first. This branch contains additional tests and evidence only. Keep application version 1.0.67 until there is another stable feature or fix batch. Do not publish a tests-only release. The requested one-shot continuation already exists.
+
+Next P2 work includes verifying report search and CSV/XLSX scope with non-ASCII fields and large integers, and auditing native lifecycle under repeated start and stop. Review changes to device group and routing editors during profile preview. Keep actual network operations, firewall actions, driver work and long hardware runs out of the synthetic harness. Remote DHCP repair and reset have only a local handoff. Require rollback and stale-route protection before expanding them. Then continue accessibility and final regression.
+
 # RoutePilot 1.0.67 checkpoint
 
 Start by comparing audit/hotspot-67, origin/main, the latest release and the public tag. The branch started from verified v1.0.66 (7c2a047) and prepared 1.0.67 at 5218340. Confirm the actual final SHA and run results on GitHub. Never publish a duplicate. The user requested one follow-up timer in this chat. Do not create another.
