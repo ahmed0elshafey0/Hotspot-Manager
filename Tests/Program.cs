@@ -29,6 +29,7 @@ if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TrafficChecks"
     Console.WriteLine("Process pipe pressure and timeout checks passed");
 }
 GroupChecks.Run();
+DuplexChecks.Run();
 {
     var visits = new VisitWindow();
     Check(visits.Accept("A", 0) && !visits.Accept("a", 29999) && visits.Accept("a", 30000), "Visit expiry");

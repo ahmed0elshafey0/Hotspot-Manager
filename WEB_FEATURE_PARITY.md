@@ -37,7 +37,7 @@ In 1.0.60 the device list, details, quota units and draft conflicts have browser
 | Create and edit speed profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Concurrent edit and equivalent validation | P1 | Partial |
 | Remove unused profiles | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Guard assigned profiles | P2 | Missing |
 | Group members and shared limits | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Day-15 buffered and committed totals in collector fixture. Verify live member changes | P1 | Partial |
-| Group speed pooling and fallback | Profiles and groups | Complete | Devices | Partial | Partial | Not Tested | Validate concurrent transfers | P1 | Partial |
+| Group speed pooling and fallback | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Simulated three-device duplex and fallback. Verify physical WAN throughput | P1 | Partial |
 | Reset group usage | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preview and guard current cycle | P1 | Missing |
 | Delete group | Profiles and groups | Complete | - | Missing | Missing | Not Tested | Preserve per-device decisions | P2 | Missing |
 | Set upload and download rates | Quota and bandwidth | Complete | Devices | Partial | Partial | Partial | Conflict refresh tested. Validate throughput and LAN exclusions on hardware | P1 | Partial |

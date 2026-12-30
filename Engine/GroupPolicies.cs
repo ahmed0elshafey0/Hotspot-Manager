@@ -12,6 +12,18 @@ public sealed record DeviceGroup(Guid Id, string Name, string[] Members, Guid? P
     public bool Spent => Shared && Used >= AvailableBytes;
     private static long Add(long a,long b) => Math.Min(long.MaxValue - b, a) + b;
 
+    internal static double LowerLimit(double a, double b) =>
+        a == 0 || b == 0 ? Math.Max(a, b) : Math.Min(a, b);
+
+    // The UI, individual policer and shared WAN bucket must agree even when
+    // a profile is unlimited in just one direction.
+    internal (double Down, double Up) Limits(BandwidthProfile? profile)
+    {
+        var down = profile?.Down ?? 0;
+        var up = profile?.Up ?? 0;
+        return Spent ? (LowerLimit(down, AfterDown), LowerLimit(up, AfterUp)) : (down, up);
+    }
+
     internal DateTime CycleStart(DateTime now)
     {
         static DateTime At(DateTime month,int day) =>
@@ -186,15 +198,8 @@ public sealed class GroupPolicies
         var profile=group?.ProfileId is Guid id ? Profiles.Find(p=>p.Id==id) : null;
         var reason = !device.InternetEnabled ? "manual" : device.QuotaExceeded ? "individual" :
             group?.Spent==true ? "shared" : "allowed";
-        static double Min(double a,double b) => a==0 || b==0 ? Math.Max(a,b) : Math.Min(a,b);
-        var down=profile?.Down??0;
-        var up=profile?.Up??0;
-        if(group?.Spent==true)
-        {
-            down=Min(down,group.AfterDown);
-            up=Min(up,group.AfterUp);
-        }
-        return new(reason is "allowed" or "shared",Min(device.DownloadLimitMbps,down),
-            Min(device.UploadLimitMbps,up),reason);
+        var (down, up) = group?.Limits(profile) ?? (0d, 0d);
+        return new(reason is "allowed" or "shared", DeviceGroup.LowerLimit(device.DownloadLimitMbps,down),
+            DeviceGroup.LowerLimit(device.UploadLimitMbps,up),reason);
     }
 }

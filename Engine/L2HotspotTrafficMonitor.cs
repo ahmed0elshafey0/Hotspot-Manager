@@ -428,9 +428,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 if (!group.ShareSpeed) continue;
                 var profile=profiles.FirstOrDefault(p=>p.Id==group.ProfileId);
                 var pool=_rates.GetValueOrDefault(group.Id)??new GroupRate();
-                long Rate(double normal,double after)=>RateToBytesPerSecond(
-                    group.Spent && (normal==0 || after<normal) ? after : normal);
-                pool.Configure(Rate(profile?.Down??0,group.AfterDown),Rate(profile?.Up??0,group.AfterUp),Environment.TickCount64);
+                var (down, up) = group.Limits(profile);
+                pool.Configure(RateToBytesPerSecond(down), RateToBytesPerSecond(up), Environment.TickCount64);
                 rates[group.Id]=pool;
                 foreach (var mac in group.Members)
                     if (TryNormalizeMac(mac,out var normalized)) next[normalized]=pool;
@@ -813,7 +812,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
     }
 
-    private static long RateToBytesPerSecond(double mbps)
+    internal static long RateToBytesPerSecond(double mbps)
     {
         if (!double.IsFinite(mbps) || mbps <= 0) return 0;
         return (long)Math.Clamp(mbps * 1_000_000d / 8d, 1d, long.MaxValue / 4d);
