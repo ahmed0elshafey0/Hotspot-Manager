@@ -1,3 +1,7 @@
+# Quota-only checkpoint · v1.0.61
+
+Based on a6c4b52. Implementation f940b23, verification 54d2142, release metadata 858b7e0. Check main and the latest release before resuming. Only the quota display and defaults were in scope. The user will choose where to continue. The older backlog below remains unchanged.
+
 # RoutePilot session checkpoint
 
 Starting point v1.0.59 at 98513b7. The 1.0.60 batch is on audit/device-sync-60, last application and browser regression change ef0d0ee. Before resuming, fetch main, check the branch, tags, latest release, checksums and both workflows. If main already contains this batch, continue from the published tag. Skip parallel edits during active work. Read DEVELOPMENT_PROGRESS.md, TASK_BACKLOG.md, TEST_REPORT.md, AUDIT_REPORT.md and WEB_FEATURE_PARITY.md.

@@ -1,3 +1,7 @@
+# RoutePilot 1.0.61
+
+Quota-only follow-up to v1.0.60. f940b23 keeps meters visible and shares editor defaults across desktop and web. 54d2142 adds regression checks and a synthetic Windows preview. 858b7e0 updates the version and release notes. No automatic quota, counter reset or permission changes.
+
 # RoutePilot 1.0.60
 
 Baseline v1.0.59 (98513b7). [Session](SESSION_STATE.md) · [Backlog](TASK_BACKLOG.md) · [Verification](TEST_REPORT.md) · [Audit](AUDIT_REPORT.md) · [Matrix](WEB_FEATURE_PARITY.md)

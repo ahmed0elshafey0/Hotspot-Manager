@@ -1,3 +1,7 @@
+# 1.0.61 quota follow-up
+
+[Windows checks at 54d2142](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52686640088) passed before the version change, including WPF, six browser widths, device sync and upgrade. Reviewed the synthetic quota-preview.png generated from both production WPF templates. Individual, shared and unlimited rows have visible tracks and centered captions. The 1.0.61 local cross-build of Tests/Views passed with zero errors and warnings. No live user data or local installer used.
+
 # 1.0.60 validation
 
 - The [initial Windows run](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52679196752) rejected the old table test after the centered label moved inside a contrast border. Commit 3315d1a checks the new structure and keeps the alignment and fill assertions.
