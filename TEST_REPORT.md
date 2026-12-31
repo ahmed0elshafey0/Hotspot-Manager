@@ -1,3 +1,9 @@
+# Verified 1.0.72 · docs/verified-72
+
+[Release v1.0.72](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.72), main and audit/regression-72 matched [de693dbd8ce2acb532ef32bc2e2756a5ef64e0bf](https://github.com/ahmed0elshafey0/Hotspot-Manager/commit/de693dbd8ce2acb532ef32bc2e2756a5ef64e0bf). [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951335911), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951838047) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951837936) passed, including the Windows checks for duplicate HTTPS binding, network review authentication and synthetic overview commands.
+
+Downloaded Setup_1.0.72.exe measured 62,159,554 bytes. SHA-256 db5477a041a06bb8dfc59e1e75745d7df44f00fb36a5debd1c42cd80e41eef40 matched SHA256SUMS.txt and the GitHub asset digest. A post-release simulated API 403 resolved the real public 1.0.72 page, installer size and identical digest. No local installation.
+
 # 1.0.72 automated evidence
 
 [Drafts](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52948344649) · [Update fallback](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52948753428) · [Reports](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949053504) · [Shutdown](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949199633) · [Accessibility](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949422128) · [Routing and traffic](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949795789) · [Installer regression](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949942494) · [Device filters and search](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52950319097) · [Host appearance](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52950577098)
