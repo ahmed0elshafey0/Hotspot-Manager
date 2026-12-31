@@ -91,6 +91,7 @@ public partial class MainWindow : Window
     private DateTime _lastWebsiteBlockRefreshUtc = DateTime.MinValue;
     private CancellationTokenSource? _websiteRefresh;
     private readonly GitHubUpdateService _updateService = new();
+    private CancellationTokenSource? _releaseCheck;
     private readonly string _updatePreferencesPath = IOPath.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HotspotManager", "update-preferences.json");
@@ -421,9 +422,12 @@ public partial class MainWindow : Window
         CheckForUpdatesButton.IsEnabled = false;
         UpdateStatusText.Message = "Checking GitHub Releases…";
         UpdateStatusText.Foreground = ThemeService.Brush("WarningBrush");
+        using var check=new CancellationTokenSource();
+        _releaseCheck=check;
         try
         {
-            var release = await _updateService.GetLatestReleaseAsync();
+            var release = await _updateService.GetLatestReleaseAsync(check.Token);
+            if(_exiting) return;
             _checkedForUpdate=true;
             if (_pendingUpdate is { } pending && _downloadedUpdatePath is { } path &&
                 (release==null || pending.Version>release.Version ||
@@ -456,6 +460,7 @@ public partial class MainWindow : Window
                 UpdateStatusText.Foreground = ThemeService.Brush("SuccessBrush");
             }
         }
+        catch (OperationCanceledException) when(check.IsCancellationRequested) { return; }
         catch (Exception ex)
         {
             _updateFailed=true;
@@ -478,6 +483,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _releaseCheck=null;
             _updateCheckInProgress = false;
             CheckForUpdatesButton.IsEnabled = true;
             InstallUpdateButton.IsEnabled=true;

@@ -53,6 +53,23 @@ internal static class IconChecks
             File.SetLastWriteTimeUtc(folder.GetFiles("*.png").Single().FullName,DateTime.UtcNow.AddDays(-21));
             offline.Enable(true);
             if(await offline.Get("example.org")==null)throw new Exception("Lost stale icon during outage");
+            await offline.StopAsync();
+            await cache.StopAsync();
+            int started=0;
+            var busy=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var queue=new SiteIcons(folder.FullName,async (_,token)=>{
+                if(Interlocked.Increment(ref started)==3)busy.SetResult();
+                await Task.Delay(Timeout.Infinite,token);
+                return image;
+            });
+            queue.Enable(true);
+            var pending=Enumerable.Range(0,32).Select(i=>queue.Get($"queued{i}.example.org")).ToArray();
+            await busy.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await queue.StopAsync().WaitAsync(TimeSpan.FromSeconds(3));
+            if(started!=3 || pending.Any(t=>!t.IsCompletedSuccessfully||t.Result!=null))
+                throw new Exception("Queued icon fetch survived revocation");
+            for(int i=0;i<20;i++){queue.Enable(true);await queue.StopAsync();}
+            Console.WriteLine("Icon cancellation drained three active and 29 queued requests");
             Console.WriteLine("Site icon validation, opt-in, 32 concurrent requests, restart and stale fallback passed");
         }
         finally {folder.Delete(true);}

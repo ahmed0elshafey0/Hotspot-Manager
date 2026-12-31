@@ -47,7 +47,17 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
             _permit=enabled?new():null;
             _memory.Clear();
         }
-        old?.Cancel();
+        if(old!=null)
+        {
+            try { old.Cancel(); }
+            finally { old.Dispose(); }
+        }
+    }
+
+    internal Task StopAsync()
+    {
+        Enable(false);
+        lock(_gate) return Task.WhenAll(_active.Values);
     }
     internal static bool Public(IPAddress ip)
     {
@@ -236,12 +246,16 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
             if(_active.TryGetValue(host,out var task))return task;
             if(_active.Count>=128)return Task.FromResult<byte[]?>(null);
             var permit=_permit;
+            // Capture before leaving the lock. A preference change may cancel and
+            // dispose this source while the work is still queued.
+            var token=permit?.Token??CancellationToken.None;
             return _active[host]=Task.Run(async ()=>{
                 byte[]? result=null;
-                bool fresh=false;
-                await _parallel.WaitAsync();
+                bool fresh=false, acquired=false;
                 try
                 {
+                    await _parallel.WaitAsync(token);
+                    acquired=true;
                     var key=Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(host)));
                     var path=Path.Combine(folder,key+".png");
                     try
@@ -254,22 +268,28 @@ internal sealed class SiteIcons(string folder,Func<string,CancellationToken,Task
                         }
                     }
                     catch(Exception){ /* Ignore missing or corrupt cache entries. */ }
-                    if(!fresh && permit!=null && !permit.IsCancellationRequested)
+                    if(!fresh && permit!=null && !token.IsCancellationRequested)
                     {
-                        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(permit.Token);
+                        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
                         timeout.CancelAfter(TimeSpan.FromSeconds(5));
                         var pixels=Sanitize(await (fetch??Download)(host,timeout.Token));
                         timeout.Token.ThrowIfCancellationRequested();
                         result=pixels;fresh=true;
                         Directory.CreateDirectory(folder);
-                        File.WriteAllBytes(path+".tmp",pixels);
-                        File.Move(path+".tmp",path,true);
+                        var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+                        try
+                        {
+                            File.WriteAllBytes(temp,pixels);
+                            token.ThrowIfCancellationRequested();
+                            File.Move(temp,path,true);
+                        }
+                        finally { File.Delete(temp); }
                     }
                 }
                 catch(Exception){ /* Preserve the last valid local icon or show the local initial. */ }
                 finally
                 {
-                    _parallel.Release();
+                    if(acquired) _parallel.Release();
                     lock(_gate)
                     {
                         _active.Remove(host);

@@ -417,6 +417,7 @@ public partial class MainWindow
     {
         if (_exiting) return;
         _exiting = true;
+        _releaseCheck?.Cancel();
         _transfer?.Cancel();
         // Keep the active theme intact. A disabled Window applies Windows'
         // disabled brushes to the navigation rail and the routing indicator.
@@ -526,6 +527,8 @@ public partial class MainWindow
         // Keep the dispatcher alive while in-flight dashboard requests finish.
         try { await CloseDashboardAsync().WaitAsync(TimeSpan.FromSeconds(6)); }
         catch (TimeoutException) { Trace.TraceWarning("Dashboard shutdown timed out."); }
+        try { await SiteIcons.Shared.StopAsync().WaitAsync(TimeSpan.FromSeconds(2)); }
+        catch (TimeoutException) { Trace.TraceWarning("Icon cleanup timed out."); }
         _reallyClosing = true;
         Close();
         System.Windows.Application.Current?.Shutdown();
