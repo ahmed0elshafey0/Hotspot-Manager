@@ -311,16 +311,17 @@ internal static class WebChecks
         await WorkbookByteLimit(client);
         await DeviceTransferChecks.Loopback(client);
         Interlocked.Add(ref tick,61000);
-        foreach (var action in new[]{"wifiCredentials","wifiLimit"})
+        foreach (var action in new[]{"wifiCredentials","wifiLimit","reviewNetwork"})
         {
             var before=actions;
-            var command=new WebCommand(action, Consent:true, Current:"wrong-password",Passphrase:"wifi-test-secret");
+            var command=action=="reviewNetwork" ? review with {Current="wrong-password"} :
+                new WebCommand(action, Consent:true, Current:"wrong-password",Passphrase:"wifi-test-secret");
             if ((await client.PostAsJsonAsync("/api",command)).StatusCode!=HttpStatusCode.BadRequest || actions!=before)
-                throw new Exception("Missing hotspot reauthentication");
+                throw new Exception("Missing reauthentication for "+action);
             var accepted=await client.PostAsJsonAsync("/api",command with { Current="new-password" });
             accepted.EnsureSuccessStatusCode();
             if(actions!=before+1 || (await accepted.Content.ReadAsStringAsync()).Contains("wifi-test-secret"))
-                throw new Exception("Hotspot command dispatch or response");
+                throw new Exception("Command dispatch or response for "+action);
         }
         Interlocked.Add(ref tick,61000);
         foreach (var role in new[]{"Viewer","Operator","Client"})

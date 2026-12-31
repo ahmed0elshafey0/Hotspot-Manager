@@ -33,6 +33,10 @@ internal static class BrowserChecks
                     language.value=lang;language.onchange();
                     if(document.documentElement.dir!==(lang==='en'?'ltr':'rtl'))throw Error('Direction');
                     state={theme,active:true,route:'Wi-Fi → ICS · Ethernet · 192.168.1.201',status:'التوجيه نشط',
+                      source:'Source A',target:'Target B',gateway:'192.0.2.1',dnsServers:['192.0.2.53'],sourceState:'Link A',
+                      speed:'5 Mbps',lanMbps:12.75,lanTotal:'22 MB',version:'9.8.7',routeToken:'fixture',
+                      filters:{adult:false,dns:true,ndpi:false},hourly:Array.from({length:25},(_,i)=>({
+                        hourLabel:'T'+String(i).padStart(4,'0'),downloadBytes:i*1048576,uploadBytes:1048576})),
                       monthly:'500 MB',master:true,global:[{domain:'example.org',enabled:true,id:1}],
                       groups:[{name:'Family',members:['02:00:00:00:00:01'],shared:true,spent:true,percent:100,used:'100 MB',limit:'100 MB',renew:'2027-01-01'}],
                       clients:[{name:'هاتف 1',ip:'192.168.1.161',mac:'02:00:00:00:00:01',online:true,
@@ -40,6 +44,25 @@ internal static class BrowserChecks
                       policies:[{domain:'timed.test',clients:[],days:127,start:480,end:960,enabled:true},
                         {domain:'device.test',clients:['02:01:02:03:04:05'],days:0,enabled:true}],visits:[],usage:[]};
                     render();
+                    if(!['Source A','Target B','192.0.2.1','192.0.2.53','Link A'].every(x=>$('network').textContent.includes(x))||
+                      !$('version').textContent.includes('9.8.7')||$('rate').textContent!=='WAN 5 Mbps'||
+                      !$('lanRate').textContent.includes('12.75')||$('bars').children.length!==24)throw Error('Overview data');
+                    $('bars').firstElementChild.click();
+                    if(!$('reading').textContent.startsWith('T0001'))throw Error('Hourly window');
+                    const mark=document.createElement('div');siteName(mark,'www.example.test');
+                    if(mark.querySelector('.siteMark')?.textContent!=='E')throw Error('Local icon fallback');
+                    const dispatch=send,ask=window.confirm,commands=[];
+                    try{
+                      send=data=>commands.push(data);
+                      const clickControls=()=>[$('sharing'),$('master'),...$('filters').children].forEach(b=>b.click());
+                      window.confirm=()=>false;clickControls();
+                      if(commands.length)throw Error('Cancelled overview command');
+                      window.confirm=()=>true;clickControls();
+                      if(commands.length!==5||commands[0].action!=='stop'||commands[0].routeToken!=='fixture'||
+                        commands[1].action!=='master'||commands[1].enabled!==false||
+                        commands.slice(2).some((c,i)=>c.action!=='filter'||c.domain!==Object.keys(state.filters)[i]||
+                          c.enabled!==!state.filters[c.domain]))throw Error('Overview command');
+                    }finally{send=dispatch;window.confirm=ask}
                     state.active=false;state.waiting=true;render();
                     if(!$('status').classList.contains('starting')||$('sharing').textContent!==tr('Cancel retry','إلغاء المحاولة'))
                       throw Error('Saved route wait state');
