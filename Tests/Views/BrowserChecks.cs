@@ -381,10 +381,26 @@ internal static class BrowserChecks
                   if(importedChecks[1].checked)throw Error('Changed access retained approval');
                   previewArea.querySelector('form button[type=button]').click();
                   if(previewArea.childElementCount)throw Error('Cancelled preview retained credentials');
-                  rows=Array.from({length:1002},(_,i)=>({domain:'match'+i+'.example',outcome:i===1?'Blocked':'Observed'}));
-                  $('findRecord').value='match';$('resultStatus').value='';$('resultSignal').value='';showRecords(40);
-                  if(pageIndex!==40||reportCells().length!==1003||reportCells()[1002][0]!=='match1001.example')
-                    throw Error('Export omitted a filtered page');
+                  rows=Array.from({length:10000},(_,i)=>({domain:'match'+i+'.example',outcome:i===1?'Blocked':'Observed'}));
+                  $('findRecord').value='MATCH';$('resultStatus').value='';$('resultSignal').value='';showRecords(399);
+                  if(pageIndex!==399||reportCells().length!==10001)throw Error('Last report page');
+                  const originalClick=HTMLAnchorElement.prototype.click,originalBlob=window.Blob;
+                  let csvText,workbookRows;
+                  try{
+                    HTMLAnchorElement.prototype.click=()=>{};
+                    window.Blob=class extends originalBlob{
+                      constructor(parts,options){super(parts,options);if(options?.type==='text/csv')csvText=parts.join('')}
+                    };
+                    post=async (path,body)=>{if(path!=='workbook')throw Error(path);workbookRows=body.rows;return new Blob()};
+                    for(const status of ['','Observed']){
+                      $('resultStatus').value=status;showRecords(399);
+                      $('csv').onclick();await $('xlsx').onclick();
+                      const lines=csvText.split('\r\n');
+                      if(lines.length!==(status?10000:10001)||lines.length!==workbookRows.length||
+                         !workbookRows.slice(1).every(([domain,outcome],i)=>lines[i+1]==='"'+domain+'","'+outcome+'"')||
+                         workbookRows.at(-1)[0]!=='match9999.example')throw Error('CSV and Excel windows differ');
+                    }
+                  }finally{HTMLAnchorElement.prototype.click=originalClick;window.Blob=originalBlob;post=originalPost}
                   rows=[{domain:'first.example',outcome:'Blocked'},{domain:'second.example',outcome:'Observed'}];
                   $('findRecord').value='second.example';$('resultStatus').value='';$('resultSignal').value='';showRecords();
                   if(reportCells().length!==2||reportCells()[1][0]!=='second.example'||$('xlsx').disabled)throw Error('Filtered workbook');
@@ -416,6 +432,8 @@ internal static class BrowserChecks
                   rows=[{domain:'first.example'}];showRecords();
                   $('category').dispatchEvent(new Event('change'));
                   if(!$('xlsx').disabled||!$('csv').disabled||rows.length)throw Error('Stale report export');
+                  renderUpdate({token:'limited',current:'1.0',failed:true,retry:'2026-12-31T11:00:00Z',canCheck:false});
+                  if(!$('webUpdates').textContent.includes('GitHub')||$('webUpdates').querySelector('button'))throw Error('GitHub cooldown');
                   renderUpdate({token:'check',current:'1.0',active:true,percent:40,speed:'100 KB',remaining:'00:01:05'});
                   if(!$('webUpdates').textContent.includes('100 KB/s')||!$('webUpdates').textContent.includes('00:01:05')||
                      $('webUpdates').querySelectorAll('button').length!==2)throw Error('Web update progress');

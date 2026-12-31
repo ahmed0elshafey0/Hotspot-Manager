@@ -223,8 +223,33 @@ internal static class DeviceSyncChecks
                !exportRows.Select(r=>r.Domain).SequenceEqual(expectedRows))
                 throw new Exception("WPF display or export differs from filtered dashboard data for "+term);
         }
-        typeof(MainWindow).GetMethod("ClearReportFilters_Click",flags).Invoke(window,[null,null]);
+        using(var conn=(Microsoft.Data.Sqlite.SqliteConnection)typeof(DatabaseService).GetMethod("Open",flags).Invoke(db,null))
+        using(var insert=conn.CreateCommand())
+        {
+            insert.CommandText="""
+                WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000)
+                INSERT INTO SiteVisits(TimestampUtc,DeviceMac,Domain,Outcome)
+                SELECT $date,$mac,'later'||i||'.example','Observed' FROM n;
+                """;
+            insert.Parameters.AddWithValue("$date",start.AddHours(2).ToString("O"));
+            insert.Parameters.AddWithValue("$mac",saved.Mac);
+            insert.ExecuteNonQuery();
+        }
+        var tabs=(System.Windows.Controls.TabControl)window.FindName("ReportsTabs");
+        var priorTab=tabs.SelectedIndex;
+        tabs.SelectedIndex=2;
+        typeof(MainWindow).GetMethod("RefreshReportsData",flags).Invoke(window,null);
+        var statuses=(System.Windows.Controls.ComboBox)window.FindName("ReportValueFilterCombo");
+        statuses.SelectedItem=statuses.Items.OfType<System.Windows.Controls.ComboBoxItem>().Single(i=>Equals(i.Tag,"Blocked"));
+        var oldBlock=Request(sample with {Period="blocked"}).GetProperty("blocked");
+        if(grid.Items.Count!=1||oldBlock.GetArrayLength()!=1||
+            ((HotspotManager.Models.SiteVisitReportRow)grid.Items[0]).Domain!=oldBlock[0].GetProperty("domain").GetString())
+            throw new Exception("An older block disappeared outside the mixed request window");
+        search.Text="missing.example";
+        if(grid.Items.Count!=0)throw new Exception("Blocked search widened");
         db.ClearSiteVisits(saved.Mac);
+        tabs.SelectedIndex=priorTab;
+        typeof(MainWindow).GetMethod("ClearReportFilters_Click",flags).Invoke(window,[null,null]);
         Console.WriteLine("Desktop query and dashboard matched 1002 requests across both midnight boundaries");
         var requests=Request(period);
         if(!requests.TryGetProperty("requests",out _) || requests.TryGetProperty("events",out _))

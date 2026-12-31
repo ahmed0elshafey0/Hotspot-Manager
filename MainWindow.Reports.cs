@@ -156,6 +156,7 @@ public partial class MainWindow : Window
     }
 
     private List<TopDomainReportRow>? _uncappedDomainRanks;
+    private List<SiteVisitReportRow>? _blockedWindow;
     private List<TopDomainReportRow> _visibleDomainRanks = new();
 
     private void ReloadDateSensitiveReportData()
@@ -168,6 +169,7 @@ public partial class MainWindow : Window
         _allSessionReportRows = _database.GetSessionReports(DatabaseService.SessionRows, from, to, mac);
         _allEventReportRows = _database.GetEventReports(DatabaseService.EventRows, from, to, mac);
         _allSiteVisitReportRows = _database.GetSiteVisitReports(DatabaseService.RequestRows, from, to, mac);
+        _blockedWindow = null;
         _uncappedDomainRanks = _allSiteVisitReportRows.Count == DatabaseService.RequestRows ? _database.RankedDomains(from,to,mac) : null;
         _allQuotaAlertReportRows = _database.GetQuotaAlertReports(DatabaseService.AlertRows, from, to, mac);
         _allUsageByDeviceReportRows = _database.GetUsageByDevice(30, mac, from, to);
@@ -272,6 +274,9 @@ public partial class MainWindow : Window
         _initializingReportFilters = true;
         try
         {
+            // A block can be older than the last 10,000 mixed requests.
+            if (ReportsTabs.SelectedIndex==2 && _allSiteVisitReportRows.Count==DatabaseService.RequestRows)
+                values=values.Append("Blocked");
             ReportValueFilterCombo.Items.Clear();
             ReportValueFilterCombo.Items.Add(new ComboBoxItem { Content = UiLanguage.Display("All values"), Tag = "" });
             foreach (var value in values.Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
@@ -310,7 +315,11 @@ public partial class MainWindow : Window
         // starting the previous day. Keep full session times and totals in the rows.
         _filteredSessionReportRows = _allSessionReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && SearchMatch(search, r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result) && (ReportsTabs.SelectedIndex != 0 || ValueMatch(0, valueFilter, r.Result))).ToList();
         _filteredEventReportRows = _allEventReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details) && (ReportsTabs.SelectedIndex != 1 || ValueMatch(1, valueFilter, r.EventType))).ToList();
-        _filteredSiteVisitReportRows = _allSiteVisitReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.IpAddress, r.Domain, r.DetectionMethod, r.Outcome, UiLanguage.Display(r.Outcome), UiLanguage.Display(r.DetectionMethod)) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod, r.Outcome))).ToList();
+        bool blockedOnly=ReportsTabs.SelectedIndex==2 && valueFilter=="Blocked";
+        var requests=_allSiteVisitReportRows;
+        if(blockedOnly && requests.Count==DatabaseService.RequestRows)
+            requests=_blockedWindow??=_database.GetSiteVisitReports(DatabaseService.RequestRows,from,to,mac,true);
+        _filteredSiteVisitReportRows = requests.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.IpAddress, r.Domain, r.DetectionMethod, r.Outcome, UiLanguage.Display(r.Outcome), UiLanguage.Display(r.DetectionMethod)) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod, r.Outcome))).ToList();
         _filteredQuotaAlertReportRows = _allQuotaAlertReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message) && (ReportsTabs.SelectedIndex != 3 || ValueMatch(3, valueFilter, r.Period, r.Level))).ToList();
         _filteredUsageByDeviceReportRows = _allUsageByDeviceReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && SearchMatch(search, r.DeviceName, r.MacAddress, r.Download, r.Upload, r.Total)).ToList();
         _filteredHourlyUsageReportRows = _hourlyUsageReportRows.Where(r => (!from.HasValue || r.HourLocal.Date >= from.Value) && (!to.HasValue || r.HourLocal.Date <= to.Value)).ToList();
@@ -326,9 +335,12 @@ public partial class MainWindow : Window
         _visibleDomainRanks = !detailFilter && _uncappedDomainRanks!=null
             ? _uncappedDomainRanks : BuildTopDomainsFromFilteredVisits(_filteredSiteVisitReportRows);
         Controls.TableRows.Replace(TopDomainsReportGrid, _visibleDomainRanks);
-        if (detailFilter && _uncappedDomainRanks!=null)
+        if (detailFilter && requests.Count==DatabaseService.RequestRows)
         {
-            ReportFilterStatusText.Message = T("Search covers the latest 10,000 site requests in this period.",
+            ReportFilterStatusText.Message = blockedOnly
+                ? T("Search covers the latest 10,000 blocked requests in this period.",
+                    "يشمل البحث أحدث ١٠٬٠٠٠ طلب محظور خلال الفترة المحددة.")
+                : T("Search covers the latest 10,000 site requests in this period.",
                 "يشمل البحث أحدث ١٠٬٠٠٠ طلب موقع خلال الفترة المحددة.");
             ReportFilterStatusText.Visibility = Visibility.Visible;
         }

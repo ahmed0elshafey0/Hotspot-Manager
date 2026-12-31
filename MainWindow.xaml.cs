@@ -2166,8 +2166,8 @@ public partial class MainWindow : Window
         var index = ReportsTabs.SelectedIndex;
         if (index >= 0 && index <= 3) ReportExportTypeCombo.SelectedIndex = index;
         else if (index == 4) ReportExportTypeCombo.SelectedIndex = 4;
-        PopulateReportValueFilter();
         ReloadDateSensitiveReportData();
+        PopulateReportValueFilter();
         ApplyReportFilters();
     }
 
