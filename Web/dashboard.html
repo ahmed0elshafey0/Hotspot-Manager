@@ -467,7 +467,7 @@ function filterChoices(){
 }
 $('deviceSearch').oninput=filterChoices;
 function loginView(on){
- if(!on){renderHotspot(null,true);networkReview(null)}
+ if(!on){renderHotspot(null,true);networkReview(null);closePolicyEditor()}
  $('devicePopup')?.remove();
  if(!on&&signedIn&&location.protocol==='https:'){
   signedIn=false;sessionSerial++;state=null;actor={};rows=[];filtered=[];drafts.clear();
@@ -767,8 +767,26 @@ function toast(message){
  clearTimeout(toastTimer);$('toast').textContent=message;
  toastTimer=setTimeout(()=>$('toast').textContent='',3000);
 }
+function closePolicyEditor(){
+ const form=$('policyForm');
+ if(!form)return;
+ form.hidden=true;
+ form.replaceChildren();
+ form.onsubmit=form.syncMembers=form.validateSelection=form.isDirty=null;
+ delete form.dataset.target;
+}
 function editPolicy(profile,existing=null){
  const form=$('policyForm'),revision=state.policyRevision;
+ const target=JSON.stringify([actor.role,profile,existing?.id??null]);
+ if(!form.hidden&&form.isDirty?.()){
+  if(form.dataset.target===target&&form.dataset.revision===(revision||'')){
+   form.querySelector('input').focus();
+   return;
+  }
+  if(!confirm(tr('Discard unsaved changes and open this editor?',
+   'تجاهل التعديلات غير المحفوظة وفتح المحرر؟')))return;
+ }
+ form.dataset.target=target;
  form.replaceChildren();delete form.dataset.members;form.hidden=false;form.dataset.revision=revision||'';
  const notice=node(form,'p',tr('Group settings changed. Reopen this editor before saving.','تغيّرت إعدادات المجموعات. أعد فتح المحرر قبل الحفظ.'),'blocked');
  notice.hidden=true;form.syncMembers=null;
@@ -866,15 +884,24 @@ function editPolicy(profile,existing=null){
  const row=node(form,'div','','row');
  node(row,'button',tr('Save','حفظ')).type='submit';
  validateSelection();
- button(row,tr('Cancel','إلغاء'),()=>form.hidden=true,'soft');
+ // Compare editable values only. Live usage, device labels and picker order may change.
+ function snapshot(){
+  const fields=Array.from(form.querySelectorAll('input'),i=>i.type==='checkbox'?i.checked:[i.value,i.validity.badInput]);
+  const policy=values();
+  return JSON.stringify([fields,policy.profileId,policy.members?.sort()]);
+ }
+ const initial=snapshot();
+ form.isDirty=()=>snapshot()!==initial;
+ button(row,tr('Cancel','إلغاء'),closePolicyEditor,'soft');
  if(existing?.id&&actor.role==='Administrator'){
   function manage(action,label,message,cls){
    const control=button(row,label,async()=>{
     if(revision!==state.policyRevision){notice.hidden=false;return}
     const current=(profile?state.profiles:state.groups).find(x=>x.id===existing.id);
     if(!current){notice.hidden=false;return}
-    if(!confirm(current.name+' · '+message(current)))return;
-    if(await send({action,policy:{revision,id:current.id,name:current.name}}))form.hidden=true;
+    const warning=form.isDirty()?tr('Unsaved edits will be lost. ','هتفقد التعديلات غير المحفوظة. '):'';
+    if(!confirm(warning+current.name+' · '+message(current)))return;
+    if(await send({action,policy:{revision,id:current.id,name:current.name}}))closePolicyEditor();
    },cls);
    control.dataset.manage=action;
   }
@@ -894,7 +921,7 @@ function editPolicy(profile,existing=null){
   if(!missing.hidden)return;
   if(!confirm(tr('Apply to all affected devices?','تطبيق على كل الأجهزة المتأثرة؟')))return;
   const policy={revision,id:existing?.id||null,name:name.value.trim(),...values()};
-  if(await send({action:profile?'saveProfile':'saveGroup',policy}))form.hidden=true;
+  if(await send({action:profile?'saveProfile':'saveGroup',policy}))closePolicyEditor();
   else if(signedIn)$('alert').textContent=tr('Check values, close the desktop group editor and refresh before reopening this form.','راجع القيم وأغلق محرر المجموعات على الكمبيوتر وحدّث الصفحة ثم أعد فتح النموذج.');
  };
  name.focus();
@@ -1800,7 +1827,7 @@ function renderGroups(s,viewer){
   button(actions,tr('New group','مجموعة جديدة'),()=>editPolicy(false));
   button(actions,tr('New speed profile','باقة سرعة جديدة'),()=>editPolicy(true),'soft');
   for(const p of s.profiles||[])button(actions,p.name+' · ↓ '+(p.down||'∞')+' ↑ '+(p.up||'∞')+' Mbps',()=>editPolicy(true,p),'soft');
- }else $('policyForm').hidden=true;
+ }else closePolicyEditor();
 
  }
  const stats=JSON.stringify([revision,s.groups,[...online]]);

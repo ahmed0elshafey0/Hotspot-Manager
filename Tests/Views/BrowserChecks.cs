@@ -194,10 +194,35 @@ internal static class BrowserChecks
                   editPolicy(true);
                   const policyEditor=$('policyForm');
                   policyEditor.querySelector('input').value='Local draft';
+                  const beforeSwitch=window.confirm;
+                  let discardRequests=0;
+                  window.confirm=()=>{discardRequests++;return false};
+                  editPolicy(true);
+                  if(discardRequests||policyEditor.querySelector('input').value!=='Local draft')
+                    throw Error('Reopening the active draft lost edits');
+                  editPolicy(false);
+                  if(discardRequests!==1||policyEditor.querySelector('input').value!=='Local draft')
+                    throw Error('Declining a group switch lost profile edits');
                   state.policyRevision='rev2';
                   refreshDeviceCards(state);
                   if(!policyEditor.querySelector('[type=submit]').disabled||policyEditor.firstChild.hidden||
                      policyEditor.querySelector('input').value!=='Local draft')throw Error('Profile conflict');
+                  editPolicy(true);
+                  if(discardRequests!==2||!policyEditor.querySelector('[type=submit]').disabled)
+                    throw Error('Reopening a stale draft silently rebased it');
+                  window.confirm=()=>true;
+                  editPolicy(false,{id:'pending',name:'Draft',members:[state.clients[0].mac]});
+                  window.confirm=()=>false;
+                  if(policyEditor.isDirty())throw Error('Fresh group marked dirty');
+                  policyEditor.querySelector('table button').click();
+                  editPolicy(true);
+                  if(!policyEditor.isDirty()||!policyEditor.querySelector('table')||policyEditor.querySelector('table button'))
+                    throw Error('Membership-only edit lost during navigation');
+                  window.confirm=()=>true;
+                  editPolicy(true);
+                  if(policyEditor.querySelector('table')||policyEditor.isDirty()||policyEditor.querySelector('[type=submit]').disabled)
+                    throw Error('Confirmed discard did not load the fresh profile');
+                  window.confirm=beforeSwitch;
                   rows=Array.from({length:1000},(_,i)=>({domain:'host'+i+'.example',outcome:'Observed'}));
                   showRecords();
                   if(document.querySelectorAll('#resultRows article').length!==25)throw Error('Page size');
