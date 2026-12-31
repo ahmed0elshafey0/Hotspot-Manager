@@ -3,10 +3,38 @@ on:
   push:
     branches: [main, feature/network-studio]
   workflow_dispatch:
+    inputs:
+      capture_soak:
+        description: Run two hours of isolated capture and desktop resource checks
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  capture-soak:
+    if: inputs.capture_soak == true
+    runs-on: windows-latest
+    timeout-minutes: 145
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Exercise the Windows dispatcher and simulated capture devices
+        run: dotnet run --project Tests/Views/Views.csproj -c Release
+        env:
+          ROUTEPILOT_SOAK_CSV: ${{ runner.temp }}/capture-resources.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capture-resources
+          path: ${{ runner.temp }}/capture-resources.csv
+          if-no-files-found: error
+          retention-days: 14
   verify:
+    if: inputs.capture_soak != true
     runs-on: windows-latest
     timeout-minutes: 18
     steps:
