@@ -1,3 +1,7 @@
+# Verified 1.0.71 · docs/verified-71
+
+[Release v1.0.71](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.71) and main matched afe636a5e8ce2146b5bae1d09a088efa8805f3b4 from audit/import-drafts-71. [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946341994), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946915060) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946914986) succeeded. Downloaded Setup_1.0.71.exe was 62,129,182 bytes. SHA-256 304679fcdeb49ce5e30e715d0a173a773cff2ed762a521501d87e63c7f6f0518 matched SHA256SUMS.txt and GitHub's asset digest. No local installation.
+
 # 1.0.71 parity review
 
 Recounted 77 rows with 73 partial, two missing and two local limitations. Individual requests and events share the desktop 10,000 row windows. Sessions and alerts share 5,000. The dashboard accepts 367 inclusive local dates. Its dedicated blocked-only query filters before limiting. A desktop outcome filter searches the loaded window. CSV and Excel use all filtered pages, subject to Excel byte limits. Mobile import recovery is simulated. Physical use, accessibility and large profiles remain open.

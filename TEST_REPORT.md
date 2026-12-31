@@ -1,4 +1,8 @@
-# 1.0.71 candidate evidence
+# Verified 1.0.71 · docs/verified-71
+
+[Release v1.0.71](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.71) and main matched afe636a5e8ce2146b5bae1d09a088efa8805f3b4 from audit/import-drafts-71. [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946341994), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946915060) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946914986) succeeded. Downloaded Setup_1.0.71.exe was 62,129,182 bytes. SHA-256 304679fcdeb49ce5e30e715d0a173a773cff2ed762a521501d87e63c7f6f0518 matched SHA256SUMS.txt and GitHub's asset digest. No local installation.
+
+# 1.0.71 test evidence
 
 [Windows drafts](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52944824128), [backup](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945060781) and [report query](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945224373) passed. Tests detach both names after preview, reject apply and new preview, return to the same editor and reject replay. HTTPS sends 16,777,217 then 16,777,216 bytes with length and chunked framing, followed by confirmation. Preview uses a fixture handler. Database restore and stale data rejection run separately. The query compares 1,002 requests in one local day, including a newer observed request and an older block. Legacy bundled clients and mini summaries retain smaller windows.
 

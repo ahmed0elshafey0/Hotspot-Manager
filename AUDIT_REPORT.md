@@ -1,3 +1,7 @@
+# Verified 1.0.71 · docs/verified-71
+
+[Release v1.0.71](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.71) and main matched afe636a5e8ce2146b5bae1d09a088efa8805f3b4 from audit/import-drafts-71. [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946341994), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946915060) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946914986) succeeded. Downloaded Setup_1.0.71.exe was 62,129,182 bytes. SHA-256 304679fcdeb49ce5e30e715d0a173a773cff2ed762a521501d87e63c7f6f0518 matched SHA256SUMS.txt and GitHub's asset digest. No local installation.
+
 # 1.0.71 review
 
 An unloaded dirty group editor survives navigation. Both transfer stages now reject it before writing, consume conflicted previews and require fresh review. Editor unload stops its timer. Import expiration, dashboard replacement and shutdown detach the preview handler. Capture closes the bandwidth timer before callback detachment and releases the callback lock before stopping the device. The [two-hour trace](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52899110901) ends at 9,030 synthetic cycles and 956 handles. It cannot establish native stop latency. NuGet reported no known vulnerable direct or transitive packages for HotspotManager at review time.

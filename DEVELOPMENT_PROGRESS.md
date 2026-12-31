@@ -1,8 +1,12 @@
-# 1.0.71 candidate on audit/import-drafts-71
+# Verified 1.0.71 · docs/verified-71
+
+[Release v1.0.71](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.71) and main matched afe636a5e8ce2146b5bae1d09a088efa8805f3b4 from audit/import-drafts-71. [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946341994), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946915060) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946914986) succeeded. Downloaded Setup_1.0.71.exe was 62,129,182 bytes. SHA-256 304679fcdeb49ce5e30e715d0a173a773cff2ed762a521501d87e63c7f6f0518 matched SHA256SUMS.txt and GitHub's asset digest. No local installation.
+
+# Development on audit/import-drafts-71
 
 Base v1.0.70 at 0d934b6dda6a66549bac4ca94cc46b6c1cb49439 passed [Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52929551595) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52929551559). No later release was present when work began.
 
-[Detached drafts](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52944824128) passed on f8e76d9, [backup boundaries](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945060781) on 41c0e4f and [report windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945224373) on ddbab9b. [Recovery and route checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945663904) cover ebe6a65. Verify the final candidate, main, tag and release hashes before treating 1.0.71 as published.
+[Detached drafts](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52944824128) passed on f8e76d9, [backup boundaries](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945060781) on 41c0e4f and [report windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945224373) on ddbab9b. [Recovery and route checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945663904) cover ebe6a65. The final run also compared filtered WPF grid and export rows against the web response and exercised forced colors.
 
 First open P2 task is physical mobile recovery with a dirty Windows editor and an isolated host. Follow with busy report periods on a phone and native driver shutdown. Keep remote repair and reset disabled. No new schedule. Counts remain 17 of 22 and 73 partial, 2 missing, 2 local limitations of 77.
 
