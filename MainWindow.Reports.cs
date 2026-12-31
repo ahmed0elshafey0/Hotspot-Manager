@@ -165,11 +165,11 @@ public partial class MainWindow : Window
         var to = ReportToDatePicker?.SelectedDate?.Date;
         if (from.HasValue && to.HasValue && from.Value > to.Value) return;
         var mac = GetReportDeviceFilterMac();
-        _allSessionReportRows = _database.GetSessionReports(5000, from, to, mac);
-        _allEventReportRows = _database.GetEventReports(10000, from, to, mac);
-        _allSiteVisitReportRows = _database.GetSiteVisitReports(10000, from, to, mac);
-        _uncappedDomainRanks = _allSiteVisitReportRows.Count == 10000 ? _database.RankedDomains(from,to,mac) : null;
-        _allQuotaAlertReportRows = _database.GetQuotaAlertReports(5000, from, to, mac);
+        _allSessionReportRows = _database.GetSessionReports(DatabaseService.SessionRows, from, to, mac);
+        _allEventReportRows = _database.GetEventReports(DatabaseService.EventRows, from, to, mac);
+        _allSiteVisitReportRows = _database.GetSiteVisitReports(DatabaseService.RequestRows, from, to, mac);
+        _uncappedDomainRanks = _allSiteVisitReportRows.Count == DatabaseService.RequestRows ? _database.RankedDomains(from,to,mac) : null;
+        _allQuotaAlertReportRows = _database.GetQuotaAlertReports(DatabaseService.AlertRows, from, to, mac);
         _allUsageByDeviceReportRows = _database.GetUsageByDevice(30, mac, from, to);
         _hourlyUsageReportRows = _database.GetHourlyUsage(24, mac, from, to);
     }

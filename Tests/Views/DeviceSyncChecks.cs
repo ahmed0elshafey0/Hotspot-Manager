@@ -192,6 +192,21 @@ internal static class DeviceSyncChecks
         try {Request(new("updateControl",Preference:"download",Consent:true));throw new Exception("Stale update request");}
         catch(DashboardConflictException) { }
         var period=new WebCommand("reports",saved.Mac,Period:"requests",From:DateTime.Today,To:DateTime.Today);
+        var db=(DatabaseService)typeof(MainWindow).GetField("_database",flags).GetValue(window);
+        var day=new DateTime(2024,3,12);
+        var start=day.ToUniversalTime();
+        var sample=period with {From=day,To=day};
+        db.RecordSiteVisits(Enumerable.Range(-1,1004).Select(n=>new HotspotManager.Engine.SiteVisitDetectedEventArgs(
+            saved.Mac,"",$"detail{n}.example",n==1002 ? day.AddDays(1).ToUniversalTime() : start.AddSeconds(n),
+            "DNS",n==1000 ? "Blocked" : "Observed")));
+        var desktop=db.GetSiteVisitReports(DatabaseService.RequestRows,day,day,saved.Mac);
+        var web=Request(sample).GetProperty("requests");
+        if(desktop.Count!=1002 || desktop[0].Domain!="detail1001.example" || desktop[1].Outcome!="Blocked" ||
+           !web.EnumerateArray().Select(row=>row.GetProperty("domain").GetString()).SequenceEqual(desktop.Select(row=>row.Domain)) ||
+           Request(sample with {Period="blocked"}).GetProperty("blocked").GetArrayLength()!=1)
+            throw new Exception("Request window, midnight or ordering mismatch");
+        db.ClearSiteVisits(saved.Mac);
+        Console.WriteLine("Desktop query and dashboard matched 1002 requests across both midnight boundaries");
         var requests=Request(period);
         if(!requests.TryGetProperty("requests",out _) || requests.TryGetProperty("events",out _))
             throw new Exception("Unrelated report rows returned");

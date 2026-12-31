@@ -970,6 +970,7 @@ public sealed partial class DatabaseService
     }
 
     // The dashboard accepts dates 366 days apart, including both endpoints.
+    internal const int RequestRows = 10000, EventRows = 10000, SessionRows = 5000, AlertRows = 5000;
     internal const int MaxReportDays = 367;
 
     public List<HourlyUsageReportRow> GetHourlyUsage(int hours = 24, string? deviceMac = null, DateTime? fromLocalDate = null, DateTime? toLocalDate = null)

@@ -272,7 +272,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <select id="reportRange" aria-label="Date range / الفترة"><option value="">فترة مخصصة</option><option value="today">اليوم</option><option value="yesterday">أمس</option><option value="week">آخر ٧ أيام</option><option value="30" selected>آخر ٣٠ يومًا</option><option value="month">الشهر الحالي</option><option value="prior">الشهر الماضي</option></select><label>من<input type="date" id="from" required></label><label>إلى<input type="date" id="to" required></label>
 <select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="hourly">الاستهلاك بالساعة</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="domains">النطاقات الأكثر طلبًا</option><option value="deniedDomains">أكثر النطاقات حظرًا</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
 <button>عرض</button><button type="button" class="soft" id="csv" disabled>CSV</button><button type="button" class="soft" id="xlsx" disabled>XLSX</button></div>
-<small>طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب، وأعلى ١٠٠ نطاق، و٥٠٠ سجل لكل من الجلسات والأحداث والتنبيهات. التصدير يشمل كل صفحات النتائج المفلترة.</small>
+<small>طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠٠ طلب و١٠٠٠٠ حدث وأعلى ١٠٠ نطاق و٥٠٠٠ سجل لكل من الجلسات والتنبيهات. التصدير يشمل كل صفحات النتائج المفلترة.</small>
 <div id="comparison"></div><input type="search" id="findRecord" placeholder="بحث في السجلات"><div class="row"><select id="resultStatus" aria-label="Status / الحالة" hidden></select><select id="resultSignal" aria-label="Signal / طريقة الرصد" hidden></select></div>
 <small>تطابق القاعدة لا يؤكد الحظر. تطبيق الفلتر يعني أن ويندوز قبل قاعدة الحظر.</small>
 <div id="results"></div><div id="reportActions" class="row"></div></form>
@@ -385,7 +385,7 @@ const labels={
  "تنبيهات الحصة": "Quota alerts",
  "الأحداث": "Events",
  "عرض": "View",
- "طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب، وأعلى ١٠٠ نطاق، و٥٠٠ سجل لكل من الجلسات والأحداث والتنبيهات. التصدير يشمل كل صفحات النتائج المفلترة.": "DNS queries do not confirm visits. Up to 1,000 requests, 100 top domains and 500 each for sessions, events and alerts. Export includes all filtered pages."
+ "طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠٠ طلب و١٠٠٠٠ حدث وأعلى ١٠٠ نطاق و٥٠٠٠ سجل لكل من الجلسات والتنبيهات. التصدير يشمل كل صفحات النتائج المفلترة.": "DNS queries do not confirm visits. Up to 10,000 requests, 10,000 events, 100 top domains and 5,000 each for sessions and alerts. Export includes all filtered pages."
 };
 const originals=[];
 const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);

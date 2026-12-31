@@ -435,16 +435,16 @@ public partial class MainWindow
                 if (c.Period == "detail") return await Task.Run<object>(() => new {
                     sessions=_database.GetSessionReports(30,from,to,c.Mac),
                     requests=_database.GetSiteVisitReports(60,from,to,c.Mac) });
-                if (c.Period == "requests") return await Task.Run<object>(() => new { requests=_database.GetSiteVisitReports(1000,from,to,c.Mac) });
+                if (c.Period == "requests") return await Task.Run<object>(() => new { requests=_database.GetSiteVisitReports(DatabaseService.RequestRows,from,to,c.Mac) });
                 if (c.Period == "hourly") return await Task.Run<object>(() => new {
                     hourly=_database.GetHourlyUsage(24,c.Mac,from,to).OrderByDescending(h=>h.HourLocal)
                         .Select(h=>new { timestamp=h.HourLocal.ToString("yyyy-MM-dd HH:mm"),download=FormatUsage(h.DownloadBytes),
                             upload=FormatUsage(h.UploadBytes),total=FormatUsage(h.TotalBytes),h.DownloadBytes,h.UploadBytes,h.TotalBytes }).ToArray() });
-                if (c.Period == "events") return await Task.Run<object>(() => new { events=_database.GetEventReports(500,from,to,c.Mac) });
-                if (c.Period == "alerts") return await Task.Run<object>(() => new { alerts=_database.GetQuotaAlertReports(500,from,to,c.Mac) });
+                if (c.Period == "events") return await Task.Run<object>(() => new { events=_database.GetEventReports(DatabaseService.EventRows,from,to,c.Mac) });
+                if (c.Period == "alerts") return await Task.Run<object>(() => new { alerts=_database.GetQuotaAlertReports(DatabaseService.AlertRows,from,to,c.Mac) });
                 if (c.Period == "sessions") return await Task.Run<object>(() => new {
-                    sessions=_database.GetSessionReports(500,from,to,c.Mac), connectedSeconds=_database.ConnectedSeconds(from,to,c.Mac) });
-                if (c.Period == "blocked") return await Task.Run<object>(() => new { blocked=_database.GetSiteVisitReports(1000,from,to,c.Mac,true) });
+                    sessions=_database.GetSessionReports(DatabaseService.SessionRows,from,to,c.Mac), connectedSeconds=_database.ConnectedSeconds(from,to,c.Mac) });
+                if (c.Period == "blocked") return await Task.Run<object>(() => new { blocked=_database.GetSiteVisitReports(DatabaseService.RequestRows,from,to,c.Mac,true) });
                 if (c.Period is "domains" or "deniedDomains")
                     return await Task.Run<object>(() => new { ranks=_database.RequestedDomains(from,to,c.Mac,c.Period=="deniedDomains") });
                 var prior = from.AddDays(-(to-from).Days-1);

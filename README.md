@@ -457,7 +457,7 @@ The updater uses the latest stable release of this repository. A partial downloa
 
 ## Reports and maintenance
 
-Choose calendar presets or set both dates. Report dates use local time with an exclusive upper bound at the next midnight. Long chart ranges aggregate by day or month. Windows exports CSV or XLSX. The web query covers up to 367 calendar dates and compares usage with the preceding period. Its recent-history limits are 1,000 domain requests and 500 rows per other history category. Use narrower periods for busy networks. Filter, export the returned rows to CSV or print the current page to PDF.
+Choose calendar presets or set both dates. Report dates use local time with an exclusive upper bound at the next midnight. Long chart ranges aggregate by day or month. Windows exports CSV or XLSX. The web query covers up to 367 calendar dates and compares usage with the preceding period. Desktop and individual web reports show up to 10,000 requests, 10,000 events, 5,000 sessions and 5,000 alerts. Use narrower periods for busy networks. Filter, export all filtered pages to CSV or Excel (4 MiB request limit) or print the current page to PDF.
 
 **About → System health** checks SQLite and displays current component and process status. Activity reflects what the app can observe. It cannot prove packets were blocked. History retention defaults to zero, meaning no automatic deletion. A positive interval deletes older history on application and startup. A date-range deletion takes a local database snapshot before removing matching report records across categories. Keep the local profile and backup files private.
 
