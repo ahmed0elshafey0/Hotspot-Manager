@@ -268,6 +268,7 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <form id="policyForm" class="stack" hidden></form>
 <div id="groupStats" class="stack" hidden></div>
 <input type="search" id="clientSearch" placeholder="بحث بالاسم أو عنوان IP أو MAC" aria-label="بحث في الأجهزة">
+<select id="clientStatus"></select>
 <label id="reviewLabel" class="row"><input type="checkbox" id="reviewAccess">مسموح سابقًا · مغلق الآن</label>
 <div id="detail" hidden class="stack"></div><div id="devices"></div>
 </section>
@@ -405,6 +406,13 @@ function localize(){
  $('device').setAttribute('aria-label',tr('Report device','جهاز التقرير'));
  $('category').setAttribute('aria-label',tr('Report type','نوع التقرير'));
  $('findRecord').setAttribute('aria-label',tr('Search records','بحث في السجلات'));
+ const status=$('clientStatus'),selected=status.value;
+ status.setAttribute('aria-label',tr('Device status','حالة الجهاز'));
+ status.replaceChildren(...[
+  ['',tr('All devices','كل الأجهزة')],['online',tr('Connected','متصل')],['offline',tr('Not connected','غير متصل')],
+  ['on',tr('Internet ON','الإنترنت مفتوح')],['off',tr('Internet OFF','الإنترنت مغلق')],['spent',tr('Quota exceeded','نفدت الحصة')]
+ ].map(([value,label])=>new Option(label,value)));
+ status.value=selected;
  for(const [n,a,k] of originals){if(k)n.setAttribute(k,tr(labels[a],a));else n.data=tr(labels[a],a)}
  language.options[0].textContent=tr('Follow desktop language','اتباع لغة التطبيق');
  document.title=tr('RoutePilot · Network management','RoutePilot · إدارة الشبكة');
@@ -605,12 +613,12 @@ function canSearch(){
 function openSearch(){
  if(!canSearch())return;
  const dialog=node(document.body,'dialog','');dialog.id='devicePopup';
- const title=tr('Find a page or device','ابحث عن صفحة أو جهاز');
+ const title=tr('Find a page, device, group or site','ابحث عن صفحة أو جهاز أو مجموعة أو موقع');
  dialog.setAttribute('aria-label',title);
  const row=node(dialog,'div','','row between');node(row,'h2',title);
  button(row,tr('Close','إغلاق'),()=>dialog.close(),'soft');
  const q=node(dialog,'input','');q.type='search';q.autocomplete='off';
- q.placeholder=tr('Page, report, name, IP or MAC','صفحة، تقرير، اسم، IP أو MAC');q.setAttribute('aria-label',title);
+ q.placeholder=tr('Name, site, IP or MAC','الاسم أو الموقع أو IP أو MAC');q.setAttribute('aria-label',title);
  const results=node(dialog,'div','','stack');
  keyboardResults(q,results);
  const serial=sessionSerial;
@@ -649,10 +657,44 @@ function openSearch(){
     category.focus();
    },option.value);
   }
+  function focusMatch(container,key,value){
+   const item=Array.from($(container).children).find(el=>el.dataset[key]===String(value));
+   if(!item){toast(tr('Results changed. Search again.','اتغيّرت النتائج. ابحث تاني.'));return}
+   if(item.tagName!=='BUTTON')item.tabIndex=-1;
+   item.focus();item.scrollIntoView({block:'center'});
+  }
+  for(const g of state.groups||[])add(tr('Group','مجموعة')+' · '+g.name,()=>{
+   navigate('clients');focusMatch('groupStats','groupId',g.id);
+  },g.profile||'');
+  if(actor.role!=='Viewer'&&state.policyRevision)
+   for(const p of state.profiles||[])add(tr('Speed profile','باقة سرعة')+' · '+p.name,()=>{
+    navigate('clients');focusMatch('policyActions','profileId',p.id);
+   });
+  for(const rule of [...(state.global||[]),...(state.policies||[])]){
+   const kind=ruleKind(rule);
+   const tab=Array.from($('ruleTabs').children).find(t=>t.dataset.kind===kind);
+   add(tab.textContent+' · '+rule.domain,()=>{
+    navigate('sites');
+    if(kind!==activeKind){
+     if(editing||$('domain').value||$('choices').querySelector('input:checked')||
+        $('start').value!=='08:00'||$('end').value!=='16:00'||!$('allDays').checked){
+      toast(tr('Finish the current rule first.','أكمل تعديل القاعدة الحالية الأول.'));return;
+     }
+     tab.click();
+    }
+    $('ruleSearch').value=rule.domain;$('ruleSearch').oninput();
+    focusMatch('rules','ruleId',rule.id);
+   });
+  }
+  for(const domain of new Set((state.visits||[]).map(v=>v.domain))){
+   add(tr('Recent request','طلب حديث')+' · '+domain,()=>{
+    navigate('reports');reports(false);focusMatch('history','domain',domain);
+   });
+  }
   for(const c of state.clients||[]){
    add([c.name,c.ip,c.mac].filter(Boolean).join(' · '),()=>{
     if(!state.clients.some(item=>item.mac===c.mac)){toast(tr('Device removed.','تم حذف الجهاز.'));return}
-    navigate('clients');$('reviewAccess').checked=false;
+    navigate('clients');$('reviewAccess').checked=false;$('clientStatus').value='';
     $('clientSearch').value=c.mac;$('clientSearch').oninput();$('clientSearch').focus();
    });
   }
@@ -728,20 +770,22 @@ function groupUnknown(list){
 }
 function filter(id,term,message){
  const root=$(id);
+ const status=id==='devices'?$('clientStatus').value:'';
  root.querySelector('.empty')?.remove();
  let visible=0;
  for(const row of root.children){
   if(row.hasAttribute('data-unknown-header'))continue;
   row.hidden=!row.dataset.search.includes(term.trim().toLowerCase()) ||
+    (status!==''&&!row.dataset.status.split(' ').includes(status)) ||
     (id==='devices' && $('reviewAccess').checked && row.dataset.review!=='true');
   if(id==='devices')row.dataset.filtered=String(row.hidden);
   if(!row.hidden)visible++;
  }
  if(id==='devices')groupUnknown(root);
- if(!visible)node(root,'p',term||(id==='devices'&&$('reviewAccess').checked)?tr("No matches.",'لا توجد نتائج مطابقة.'):message,'empty');
+ if(!visible)node(root,'p',term||status||(id==='devices'&&$('reviewAccess').checked)?tr("No matches.",'لا توجد نتائج مطابقة.'):message,'empty').setAttribute('role','status');
 }
 $('clientSearch').oninput=()=>filter('devices',$('clientSearch').value,tr("No devices recorded.",'لا توجد أجهزة مسجلة.'));
-$('reviewAccess').onchange=()=>$('clientSearch').oninput();
+$('clientStatus').onchange=$('reviewAccess').onchange=()=>$('clientSearch').oninput();
 $('ruleSearch').oninput=()=>filter('rules',$('ruleSearch').value,tr("No rules yet.",'لا توجد قواعد مسجلة.'));
 function overviewMeter(parent,device){
  const percent=device.overviewPercent??device.quotaPercent;
@@ -1240,6 +1284,7 @@ function render(){
   if(ruleKind(r)!==activeKind)continue;
   const card=node($('rules'),'article','','row between'),info=node(card,'div','');
   card.dataset.search=r.domain.toLowerCase();
+  card.dataset.ruleId=r.id;
   node(info,'small',!r.clients?tr("Full blocking",'الحظر الكلي'):r.days?tr("Scheduled blocking",'جدولة الحظر'):tr("Device blocks",'حظر الأجهزة')).style.display='block';
   const paused=r.paused||[];
   const off=!r.enabled||!s.master||r.inWindow===false||(paused.length>0&&paused.length===r.clients.length);
@@ -1266,6 +1311,7 @@ function render(){
  if(!s.usage?.length)node($('usage'),'p',tr("No recorded usage.",'لا يوجد استهلاك مسجل.'))
  for(const v of s.visits){
   const item=node($('history'),'article','','data-row');
+  item.dataset.domain=v.domain;
   siteName(item,v.domain);node(item,'small',v.deviceName+' · '+v.timestamp);
   const signal=node(item,'small','');outcomeText(signal,v.outcome);
   node(signal,'span',' · '+displayValue('detectionMethod',v.detectionMethod)+(v.ipAddress?' · '+v.ipAddress:''))
@@ -1340,13 +1386,13 @@ function patchDetail(c,g){
 function closeDetail(){
  const restore=!!detailMac;
  detailMac='';$('detail').replaceChildren();
- $('detail').hidden=true;$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=false;
+ $('detail').hidden=true;$('clientStatus').hidden=$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=false;
  if(restore)window.scrollTo(0,deviceScroll);
 }
 async function showDetail(c){
  deviceScroll=window.scrollY;
  const d=$('detail');
- d.hidden=false;$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=true;
+ d.hidden=false;$('clientStatus').hidden=$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=true;
  d.replaceChildren();
  const back=button(d,'←',closeDetail,'backArrow');
  back.title=tr('Back to devices','العودة إلى الأجهزة');
@@ -1853,7 +1899,7 @@ function renderGroups(s,viewer){
  if(!actions.hidden){
   button(actions,tr('New group','مجموعة جديدة'),()=>editPolicy(false));
   button(actions,tr('New speed profile','باقة سرعة جديدة'),()=>editPolicy(true),'soft');
-  for(const p of s.profiles||[])button(actions,p.name+' · ↓ '+(p.down||'∞')+' ↑ '+(p.up||'∞')+' Mbps',()=>editPolicy(true,p),'soft');
+  for(const p of s.profiles||[])button(actions,p.name+' · ↓ '+(p.down||'∞')+' ↑ '+(p.up||'∞')+' Mbps',()=>editPolicy(true,p),'soft').dataset.profileId=p.id;
  }else closePolicyEditor();
 
  }
@@ -1863,6 +1909,7 @@ function renderGroups(s,viewer){
  $('groupStats').replaceChildren();$('groupStats').hidden=!s.groups?.length;
  for(const g of s.groups||[]){
   const card=node($('groupStats'),'article','');
+  card.dataset.groupId=g.id;
   node(card,'strong',g.name+(g.profile?' · '+g.profile:''));
 
   const count=g.members.filter(mac=>online.has(mac.toLowerCase())).length;
@@ -2196,6 +2243,7 @@ function refreshDeviceCards(next){
   if(expanded&&card.querySelector('details'))card.querySelector('details').open=true;
   }
   card.client=c;
+  card.dataset.status=[c.online?'online':'offline',c.access?'on':'off',c.spent?'spent':''].join(' ');
   card.dataset.unknown=String(!!c.unknown);
   const search=[c.name,c.ip,c.mac,g?.name,g?.profile].join(' ').toLowerCase();
   if(card.dataset.search!==search)card.dataset.search=search;

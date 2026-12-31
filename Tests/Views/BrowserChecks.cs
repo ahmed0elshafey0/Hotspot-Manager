@@ -143,6 +143,12 @@ internal static class BrowserChecks
                   $('reviewAccess').checked=true;$('reviewAccess').onchange();
                   const accessCard=$('devices').querySelector('article');
                   if(accessCard.hidden)throw Error('Review missed former approval');
+                  const statusPicker=$('clientStatus');
+                  for(const status of ['on','off','online','offline','spent']){
+                    statusPicker.value=status;statusPicker.onchange();
+                    if(accessCard.hidden!==['on','offline','spent'].includes(status))throw Error('Device filter '+status);
+                  }
+                  statusPicker.value='';statusPicker.onchange();
                   const accessButton=accessCard.querySelector('[data-access]');
                   const before=accessButton.textContent;
                   Object.assign(device,{reviewAccess:false,access:true});
@@ -460,13 +466,35 @@ internal static class BrowserChecks
                   if(!hp.hidden||hp.children.length)throw Error('Hotspot shown on Ethernet');
                   actor={role:'Viewer'};renderHotspot(hs);
                   if(!hp.hidden||hp.children.length)throw Error('Hotspot shown for viewer');
-                  signedIn=true;state={clients:[{mac:'02:00:00:07:07:07',name:'Search fixture',ip:'192.0.2.134'}]};
+                  signedIn=true;
+                  state.groups=[{id:'g1',name:'Family fixture',members:[]}];
+                  state.profiles=[{id:'p1',name:'Profile fixture',down:5,up:2}];
+                  state.policyRevision='search';
+                  state.visits=[{domain:'recent.example',deviceName:'Phone',timestamp:'2026-12-31',outcome:'Observed',detectionMethod:'DNS'}];
+                  state.global=[{id:76,domain:'rule.example',enabled:true}];
+                  state.policies=[];state.clients=[{mac:'02:00:00:07:07:07',name:'Search fixture',ip:'192.0.2.134'}];
+                  activeKind='global';updateKind();render();
+                  for(const [term,key,value] of [['Family fixture','groupId','g1'],['recent.example','domain','recent.example'],['rule.example','ruleId','76']]){
+                    openSearch();
+                    const match=$('devicePopup').querySelector('input');
+                    match.value=term;match.oninput();
+                    match.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
+                    if(document.activeElement.dataset[key]!==value)throw Error('Quick search focus '+term);
+                    $('devicePopup')?.remove();
+                  }
                   document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));
                   const lookup=$('devicePopup')?.querySelector('input');
                   if(!lookup||$('devicePopup').textContent.includes('System health'))throw Error('Viewer search');
                   lookup.value='192.0.2.134';lookup.oninput();
                   if(!$('devicePopup').textContent.includes('Search fixture'))throw Error('Device search');
-                  $('devicePopup').remove();actor={role:'Client'};openSearch();
+                  $('devicePopup').remove();
+                  actor={role:'Administrator'};renderGroups(state,false);
+                  openSearch();
+                  const speedLookup=$('devicePopup').querySelector('input');
+                  speedLookup.value='Profile fixture';speedLookup.oninput();
+                  speedLookup.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
+                  if(document.activeElement.dataset.profileId!=='p1')throw Error('Speed profile search');
+                  $('devicePopup')?.remove();actor={role:'Client'};openSearch();
                   if($('devicePopup'))throw Error('Client search permission');
                   signedIn=false;clearTimeout(pollTimer);clearTimeout(toastTimer);
                   document.body.textContent='BROWSER_OK';
