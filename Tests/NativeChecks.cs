@@ -13,6 +13,21 @@ internal static class NativeChecks
         if (family.Count < 100000 || !family.Matches("www.pornhub.com") || family.Matches("www.wikipedia.org"))
             throw new InvalidDataException("Packaged family list failed checks");
         Console.WriteLine($"Family list checks passed: {family.Count} domains");
+        // Repeatedly start the packaged helper and stop it with queued work.
+        // No packet capture, adapter access or external connections.
+        for (var cycle=0;cycle<8;cycle++)
+        {
+            var ready=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var instance=new NativeClassifier((_,_,_,_,name,_,_)=>ready.TrySetResult(name=="tiktok.com"),
+                Path.Combine(root,"Classifier"));
+            instance.Submit("www.tiktok.com","test",IPAddress.Loopback,IPAddress.Parse("192.0.2.2"));
+            if (!await ready.Task.WaitAsync(TimeSpan.FromSeconds(15))) throw new InvalidDataException("Helper restart failed");
+            for (var i=0;i<150;i++) instance.Submit("example.org","test",IPAddress.Loopback,IPAddress.Loopback);
+            var stopped=instance.StopAsync();
+            instance.Dispose();
+            await stopped.WaitAsync(TimeSpan.FromSeconds(6));
+        }
+        Console.WriteLine("Eight packaged classifier restarts with queued input passed");
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var udp = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var helper = new NativeClassifier((_, mac, _, _, profile, _, _) =>
@@ -29,6 +44,7 @@ internal static class NativeChecks
 #pragma warning disable CA2252
         if (!OperatingSystem.IsWindows() || !QuicConnection.IsSupported)
         {
+            await helper.StopAsync();
             Console.WriteLine("No MsQuic runtime for loopback test");
             return;
         }
@@ -66,5 +82,6 @@ internal static class NativeChecks
         if (await udp.Task.WaitAsync(TimeSpan.FromSeconds(10)) != "quic/facebook.com")
             throw new InvalidDataException("Unexpected QUIC classification");
         Console.WriteLine("Loopback QUIC classification passed: " + helper.Status);
+        await helper.StopAsync();
     }
 }

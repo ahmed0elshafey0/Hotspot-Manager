@@ -47,7 +47,26 @@ if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TrafficChecks"
             if(!child.WaitForExit(2500)) { child.Kill(); throw new Exception("Stalled classifier left running"); }
         }
     }
-    Console.WriteLine("Process pipe pressure, timeout and classifier cancellation checks passed");
+    for (var i=0;i<8;i++)
+    {
+        using var child=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--test-stall")
+        {
+            UseShellExecute=false, RedirectStandardInput=true, RedirectStandardOutput=true
+        })!;
+        // PipeStream.CanRead and CanWrite describe direction even after disposal.
+        static System.Runtime.InteropServices.SafeHandle Handle(Stream stream) => stream switch
+        {
+            System.IO.Pipes.PipeStream pipe => pipe.SafePipeHandle,
+            FileStream file => file.SafeFileHandle,
+            _ => throw new Exception("Unexpected process stream type "+stream.GetType())
+        };
+        var input=Handle(child.StandardInput.BaseStream);
+        var output=Handle(child.StandardOutput.BaseStream);
+        await NativeClassifier.CloseChildAsync(child).WaitAsync(TimeSpan.FromSeconds(4));
+        if (!child.HasExited || !input.IsClosed || !output.IsClosed)
+            throw new Exception("Classifier shutdown left a child or redirected pipe open");
+    }
+    Console.WriteLine("Process pipe pressure, timeout, repeated child and stream cleanup checks passed");
 }
 {
     var empty=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));

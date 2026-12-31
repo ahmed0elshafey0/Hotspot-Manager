@@ -108,6 +108,31 @@ internal sealed class NativeClassifier : IDisposable
         }
     }
 
+    // Process.Kill queues termination. Wait on the worker only, then close the
+    // redirected streams we own. Never wait under a traffic monitor lock.
+    internal static async Task CloseChildAsync(Process child)
+    {
+        try
+        {
+            if (!child.HasExited) child.Kill();
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await child.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) { }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            // Discard any buffered input instead of flushing to a stalled pipe.
+            try { child.StandardInput.BaseStream.Dispose(); }
+            catch (IOException) { }
+            catch (InvalidOperationException) { }
+            try { child.StandardOutput.Dispose(); }
+            catch (IOException) { }
+            catch (InvalidOperationException) { }
+        }
+    }
+
     private async Task Run(Action<NativeClassifier, string, IPAddress, IPAddress, string, string?, bool> match, CancellationToken token, string? testDirectory)
     {
         // Single-file builds may extract managed content into a temp directory.
@@ -174,7 +199,7 @@ internal sealed class NativeClassifier : IDisposable
             }
             finally
             {
-                try { if (started && !process.HasExited) process.Kill(); } catch { }
+                if (started) await CloseChildAsync(process).ConfigureAwait(false);
             }
             if (attempt < 2) await Task.Delay(TimeSpan.FromSeconds(3), token);
         }
@@ -189,6 +214,7 @@ internal sealed class NativeClassifier : IDisposable
         helper.Submit("www.tiktok.com", "", IPAddress.Loopback, IPAddress.Parse("192.0.2.2"));
         try { return await first.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false) == "tiktok.com"; }
         catch (TimeoutException) { return false; }
+        finally { await helper.StopAsync().ConfigureAwait(false); }
     }
 
     internal Task StopAsync()
