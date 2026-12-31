@@ -1,6 +1,6 @@
 ﻿#define MyAppName "RoutePilot"
 #ifndef MyAppVersion
-#define MyAppVersion "1.0.71"
+#define MyAppVersion "1.0.72"
 #endif
 #define MyAppPublisher "RoutePilot"
 #define MyAppExeName "HotspotManager.exe"

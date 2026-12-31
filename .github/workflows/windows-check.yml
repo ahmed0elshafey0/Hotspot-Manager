@@ -60,6 +60,15 @@ jobs:
           retention-days: 3
       - name: Publish standalone Windows application
         run: .\Scripts\Publish-Standalone.cmd
+      - name: Check out verified 1.0.71 for upgrade and rollback
+        uses: actions/checkout@v4
+        with:
+          ref: afe636a5e8ce2146b5bae1d09a088efa8805f3b4
+          path: baseline
+          persist-credentials: false
+      - name: Build the previous executable without launching it
+        working-directory: baseline
+        run: dotnet publish HotspotManager.csproj -c Release -r win-x64 --self-contained true -o publish/win-x64 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false
       - name: Compile installer
         shell: pwsh
         run: |
