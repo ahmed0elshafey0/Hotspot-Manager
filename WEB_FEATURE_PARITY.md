@@ -44,7 +44,7 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | Device export and import | Devices | Complete | Devices | Partial | Partial | Partial | Preview, session-bound confirmation and raw export tested. Check maximum files on a phone. | P2 | Partial |
 | Create and edit speed profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Concurrent edit and equivalent validation | P1 | Partial |
 | Remove unused profiles | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Administrator only. Verify live profile list after deletion | P2 | Partial |
-| Group members and shared limits | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Day-15 buffered and committed totals in collector fixture. Verify live member changes | P1 | Partial |
+| Group members and shared limits | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Day-15 totals and missing member recovery covered. Test navigation with a draft | P1 | Partial |
 | Group speed pooling and fallback | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Simulated three-device duplex and fallback. Verify physical WAN throughput | P1 | Partial |
 | Reset group usage | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Administrator only. Verify live reset during sustained transfers | P1 | Partial |
 | Delete group | Profiles and groups | Complete | Devices | Partial | Partial | Partial | Administrator only. Verify existing limits on active devices | P2 | Partial |
@@ -62,7 +62,7 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | QUIC and secure DNS controls | Website rules | Complete | Sites | Partial | Partial | Partial | QUIC v1 and v2 framing fixtures. Verify encrypted DNS and real traffic | P1 | Partial |
 | nDPI option | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check native and fallback paths | P1 | Partial |
 | Domain icons | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check missing icons and privacy preference | P3 | Partial |
-| Search device and date filters | Reports | Complete | Reports | Partial | Partial | Partial | Host calendar ranges and dropped devices checked. Compare large result windows | P2 | Partial |
+| Search device and date filters | Reports | Complete | Reports | Partial | Partial | Partial | Host calendar presets, missing devices and inclusive date cap tested. Compare large detail windows | P2 | Partial |
 | Connection sessions | Reports | Complete | Reports | Partial | Partial | Partial | Cross-midnight scope and result selectors covered. Compare capped rows and full totals | P2 | Partial |
 | Device usage and trends | Reports | Complete | Reports | Partial | Partial | Partial | Shared SQLite batch replay tested in 1.0.63. Compare historical totals across both interfaces | P1 | Partial |
 | Event log | Reports | Complete | Reports | Partial | Partial | Partial | Event selector and bilingual text search tested. Verify live refresh | P2 | Partial |
@@ -71,7 +71,7 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | Top domains | Reports | Complete | Reports | Partial | Partial | Partial | Full date and device ranking. Localized detail search on desktop uses the latest 10,000 requests | P2 | Partial |
 | Quota alerts | Reports | Complete | Reports | Partial | Partial | Partial | Verify persisted report and notification delivery across clock changes | P1 | Partial |
 | Export CSV | Reports | Complete | Reports | Partial | Partial | Partial | Shares the filtered columns with XLSX. Calc passed with UTF-8 and quoted text. Verify Excel locale defaults. | P2 | Partial |
-| Export workbook | Reports | Complete | Reports | Partial | Partial | Partial | Literal RTL cells and HTTPS permissions tested. Calc round trip passed. Verify Excel and the workbook size cap. | P2 | Partial |
+| Export workbook | Reports | Complete | Reports | Partial | Partial | Partial | Literal RTL cells and HTTPS permissions tested. Calc and 10,000 data rows passed. Verify Excel and the 4 MiB cap. | P2 | Partial |
 | Delete visits by device or all | Reports | Complete | Reports | Partial | Partial | Partial | Protected preview, rollback and new-row isolation tested. Check simultaneous traffic. | P1 | Partial |
 | Delete selected date range | Reports | Complete | Reports | Partial | Partial | Partial | Scoped SQLite purge and backup tested. Compare mixed report types on a real profile. | P1 | Partial |
 | Version and credits | About and settings | Complete | Settings | Partial | Partial | Not Tested | Developer links and privacy text | P3 | Partial |

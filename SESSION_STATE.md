@@ -1,3 +1,11 @@
+# Continue from audit/group-members-69
+
+Stable v1.0.68 matched main and 577b93735e3798bf74df254f624d89408ad2838c. Manual Windows 52886160603, main Windows 52887429207 and publish 52887429333 succeeded. Downloaded Setup_1.0.68.exe (64,098,328 bytes). Its SHA-256 b6c3db8b6338954be77132d5b606d356b5ea5af21540e5cf4f98c4ddeb7550c1 matched SHA256SUMS.txt and the asset digest.
+
+Development on audit/group-members-69 through 90e0549 passed Windows run 52887739423. This is a follow-up batch. It still has the 1.0.68 project number and is not in the published installer. Do not use the branch artifact as an update. Advance the project, scripts, manifest, notes and installer version together for the next stable batch.
+
+Check git, remote heads, active changes and Actions before editing. Continue P2 with preserving group drafts across navigation and detecting conflicts on group or speed profile selection. Review rollback before extending the local-only network actions. Next compare partial report windows with the desktop, test the byte limit on workbook uploads and review longer capture lifetimes. Follow with accessibility and real-device regression. Avoid duplicate timers, force pushes, driver actions, live network changes and local installers.
+
 # 1.0.68 handoff
 
 Compare audit/resources-68 with main, tag, Actions, release assets and any active work first. Application changes through 0c84bac follow the 7020e4d report fixes. Do not republish an existing version or start another automation. No live adapter, sharing, firewall or driver changes in tests. Do not build Setup locally.

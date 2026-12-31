@@ -1,3 +1,9 @@
+# Windows and browser evidence · 1.0.68 and follow-up
+
+- 52886160603 at 577b937. 96 WPF layout checks, HTTPS authorization, DNS draft and route conflicts, blocked file recovery, eight packaged classifier restarts with a backlog, loopback QUIC and the seven-file upgrade fixture passed. Over two minutes and 1,544 state reads, handles changed from 1,112 to 1,060, GDI remained 77 and USER changed from 39 to 37. This short run used forced collections and synthetic data. It does not establish long-term stability. Both main workflows passed.
+- Chromium at 360px with the production workbook writer in a fixture. All 8,784 hourly rows from leap year 2024 matched across CSV and XLSX, including 352 browser pages. Workbook body 579,917 bytes. A simulated icon service failure kept the initial and domain. Calc round-trip data and the exact large ID test are detailed below.
+- 52887739423 at 90e0549. Tests/Views/BrowserChecks.cs covers disappearance, repeated refreshes and reappearance of a selected member. Tests/Views/Program.cs checks the desktop equivalent while preserving the quota field. DeviceSyncChecks verifies 8,808 hourly entries for the inclusive boundary and rejection beyond it. WebChecks rejects 10,002 rows including headings and then accepts 10,001, preserving the last Arabic row. The cross-target build and all six local Chromium widths passed. Continue with byte-size limits, mobile devices and longer native samples.
+
 # 1.0.68 candidate evidence
 
 - Cross-target WPF build succeeded. BrowserChecks ran in Chromium at 320, 360, 390, 768, 1366 and 1920 pixels. Covered Arabic and English labels, hidden IDs, result, period and severity filters, removed clients, leap February and a year boundary. Disabled polling and toast callbacks before the test replaces its own document.

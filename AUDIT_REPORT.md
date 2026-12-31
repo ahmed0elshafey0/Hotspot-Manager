@@ -1,3 +1,9 @@
+# P2 · Post-release findings at 90e0549
+
+- Web/dashboard.html removed missing MACs from the unsaved membership set whenever a refreshed device snapshot no longer listed them. GroupsEditor.xaml.cs also omitted missing rows while retaining their MACs. Both editors now display unavailable selections and require explicit removal or a refreshed device before save. A known offline device still has a normal row. A changed group policy revision still prevents a stale web save.
+- Services/DatabaseService.cs and MainWindow.Web.cs used the same span number with different endpoints. A request for dates 366 days apart was permitted while empty hour generation stopped at 366 inclusive days. Both now share the existing API limit of 367 calendar dates inclusive. Rows beyond that endpoint remain rejected by the API.
+- The distinction between a filtered export and all database history remains important. No automatic increase in the remote request or response caps was introduced. Test fixtures in Tests/Views cover the row limit and failure recovery.
+
 # 1.0.68 findings
 
 - P2 · Services/DatabaseService.cs and MainWindow.Reports.cs. Selecting only rows starting during the period excluded a prior-day connection from the table while duration still included it. Select overlapping sessions and retain original session values. Reject reversed desktop date ranges before export. In MainWindow.xaml.cs only actual report tab changes reset the report selection.

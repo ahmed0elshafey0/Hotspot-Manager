@@ -1,3 +1,11 @@
+# P2 · Verified release and group member follow-up
+
+Stable v1.0.68 matched main and 577b93735e3798bf74df254f624d89408ad2838c. Manual Windows 52886160603, main Windows 52887429207 and publish 52887429333 succeeded. Downloaded Setup_1.0.68.exe (64,098,328 bytes). Its SHA-256 b6c3db8b6338954be77132d5b606d356b5ea5af21540e5cf4f98c4ddeb7550c1 matched SHA256SUMS.txt and the asset digest.
+
+Development on audit/group-members-69 through 90e0549 passed Windows run 52887739423. This is a follow-up batch. It still has the 1.0.68 project number and is not in the published installer. Do not use the branch artifact as an update. Advance the project, scripts, manifest, notes and installer version together for the next stable batch.
+
+Web and desktop now keep a selected device visible if missing during refresh, disable save and support explicit removal or recovery. The full supported hourly range includes empty hours on the last legal day. The authenticated workbook test checks the upper row boundary. See TEST_REPORT.md for evidence and limitations. 17 of 22 top-level tasks complete. Five remain open.
+
 # P2 · 1.0.68
 
 Base 24ca101 and v1.0.67 matched the downloaded installer and the GitHub checksum. On audit/resources-68, 7020e4d adds report calendar presets, scoped searches, precise export values, session overlap and profile conflict checks. 0c84bac adds bounded child exit and pipe cleanup with packaged restart tests. This candidate includes the rollback and resource checks through c791031. Local synthetic tests and spreadsheet results are in TEST_REPORT.md. Check the hosted conclusions and tag against the actual final commit before treating this candidate as published. The original 17 of 22 work items remain closed. The five open items include broader acceptance criteria.
