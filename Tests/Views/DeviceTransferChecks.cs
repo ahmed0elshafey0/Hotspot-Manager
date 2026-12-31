@@ -39,6 +39,22 @@ internal static class DeviceTransferChecks
             (await Post("/devices/preview",json.Replace("\"Sent\":1","\"Sent\":1,\"Sent\":0"))).IsSuccessStatusCode ||
             (await Post("/devices/preview",json.Replace("\"Sent\":1","\"Skipped\":1"))).IsSuccessStatusCode)
             throw new Exception("Ambiguous backup or relaxed API limit");
+        const int limit=16*1024*1024;
+        var bytes=new byte[limit+1];
+        bytes.AsSpan().Fill(32);
+        Encoding.UTF8.GetBytes(json,bytes);
+        foreach(bool chunked in new[]{false,true})
+        foreach(int size in new[]{limit+1,limit})
+        {
+            using var request=new HttpRequestMessage(HttpMethod.Post,"/devices/preview")
+                {Content=new ByteArrayContent(bytes,0,size)};
+            request.Content.Headers.ContentType=new("application/json");
+            request.Headers.TransferEncodingChunked=chunked;
+            request.Headers.ExpectContinue=!chunked;
+            using var response=await client.SendAsync(request);
+            if((int)response.StatusCode!=(size>limit?413:200))
+                throw new Exception($"Backup size {size}, chunked={chunked}: {response.StatusCode}");
+        }
         var apply=new ImportConfirmation(Ticket,"new-password",true,true);
         if ((await client.PostAsJsonAsync("/devices/apply",apply with {Current="incorrect"})).IsSuccessStatusCode ||
             (await client.PostAsJsonAsync("/devices/apply",apply with {Confirm=false})).IsSuccessStatusCode)

@@ -39,20 +39,17 @@ internal sealed class LanDashboard : IAsyncDisposable
     private sealed record Revoke(Guid Id);
     // Kestrel counts HTTP/1.1 chunk framing towards its wire limit. Keep a separate
     // hard cap on decoded bytes, before parsing, even when Content-Length is absent.
-    private static async Task<System.Text.Json.JsonDocument> ReadWorkbookAsync(HttpRequest request, int limit, CancellationToken token)
+    private static async Task<ReadOnlyMemory<byte>> ReadChunkedAsync(HttpRequest request, int limit, CancellationToken token)
     {
-        if (request.ContentLength.HasValue)
-            return await System.Text.Json.JsonDocument.ParseAsync(request.Body, cancellationToken:token);
-
         var data = new System.Buffers.ArrayBufferWriter<byte>(16384);
         while (true)
         {
-            // Probe EOF without doubling an already full 4 MiB buffer.
+            // Probe EOF without doubling a full buffer.
             Memory<byte> buffer = data.WrittenCount == limit ? new byte[1] : data.GetMemory();
             int count = await request.Body.ReadAsync(buffer[..Math.Min(buffer.Length, limit - data.WrittenCount + 1)], token);
-            if (count == 0) return System.Text.Json.JsonDocument.Parse(data.WrittenMemory);
+            if (count == 0) return data.WrittenMemory;
             if (count > limit - data.WrittenCount)
-                throw new Microsoft.AspNetCore.Http.BadHttpRequestException("Workbook exceeds 4 MiB.", 413);
+                throw new Microsoft.AspNetCore.Http.BadHttpRequestException("Upload exceeds the byte limit.", 413);
             data.Advance(count);
         }
     }
@@ -362,7 +359,9 @@ internal sealed class LanDashboard : IAsyncDisposable
                         var feature=context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                         if (feature==null || feature.IsReadOnly) { res.StatusCode=400; return; }
                         feature.MaxRequestBodySize=req.ContentLength.HasValue ? limitBytes : limitBytes+65536;
-                        using var doc=await ReadWorkbookAsync(req,limitBytes,context.RequestAborted);
+                        using var doc=req.ContentLength.HasValue
+                            ? await System.Text.Json.JsonDocument.ParseAsync(req.Body,cancellationToken:context.RequestAborted)
+                            : System.Text.Json.JsonDocument.Parse(await ReadChunkedAsync(req,limitBytes,context.RequestAborted));
                         var sheet=doc.RootElement.GetProperty("rows");
                         var rtl=doc.RootElement.GetProperty("rtl").GetBoolean();
                         if(sheet.GetArrayLength() is <2 or >10001 || sheet[0].GetArrayLength() is <1 or >20)
@@ -412,9 +411,20 @@ internal sealed class LanDashboard : IAsyncDisposable
                             if (req.ContentLength is 0 or >BackupLimit) { res.StatusCode=413; return; }
                             var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                             if (limit == null || limit.IsReadOnly) { res.StatusCode=400; return; }
-                            limit.MaxRequestBodySize = BackupLimit;
-                            using var input = new StreamReader(req.Body,new System.Text.UTF8Encoding(true,true),false,4096,true);
-                            var json = await input.ReadToEndAsync(context.RequestAborted);
+                            limit.MaxRequestBodySize = req.ContentLength.HasValue ? BackupLimit : BackupLimit+65536;
+                            var utf8 = new System.Text.UTF8Encoding(true,true);
+                            string json;
+                            if (req.ContentLength.HasValue)
+                            {
+                                using var input = new StreamReader(req.Body,utf8,false,4096,true);
+                                json = await input.ReadToEndAsync(context.RequestAborted);
+                            }
+                            else
+                            {
+                                var bytes = await ReadChunkedAsync(req,BackupLimit,context.RequestAborted);
+                                if (bytes.Span.StartsWith(utf8.Preamble)) bytes=bytes[utf8.Preamble.Length..];
+                                json = utf8.GetString(bytes.Span);
+                            }
                             var profile = req.Path=="/devices/profile-preview" ? MainWindow.ReadProfile(json) : null;
                             var backup = profile?.Backup ?? MainWindow.ReadDeviceBackup(json);
                             var preview = await transfer(new("preview",current.Id,backup,Profile:profile),RequireLiveSession);
