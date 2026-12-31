@@ -13,10 +13,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>HotspotManager</AssemblyName>
     <RootNamespace>HotspotManager</RootNamespace>
-    <Version>1.0.69</Version>
-    <AssemblyVersion>1.0.69.0</AssemblyVersion>
-    <FileVersion>1.0.69.0</FileVersion>
-    <InformationalVersion>1.0.69</InformationalVersion>
+    <Version>1.0.70</Version>
+    <AssemblyVersion>1.0.70.0</AssemblyVersion>
+    <FileVersion>1.0.70.0</FileVersion>
+    <InformationalVersion>1.0.70</InformationalVersion>
     <Product>RoutePilot</Product>
   </PropertyGroup>
   <ItemGroup>
