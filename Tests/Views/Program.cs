@@ -421,6 +421,11 @@ internal static class ViewChecks
         if(CallRoute("FindAdapterById","{"+wan.Id+"}")!=wan) throw new Exception("Adapter GUID formatting changed");
         var restoring=typeof(MainWindow).GetField("_restoringRoute",hidden);
         restoring.SetValue(window,true);
+        // Only exercise selector restoration, never start ICS or touch a physical adapter.
+        if ((bool)CallRoute("RestoreRouteSelection",wan,null) ||
+            (bool)CallRoute("RestoreRouteSelection",null,lan) ||
+            !(bool)CallRoute("RestoreRouteSelection",wan,lan))
+            throw new Exception("Saved wired selection did not recover after adapter loss");
         CallRoute("ClearResume");
         if(!(bool)Setting("ResumeSharing")) throw new Exception("A transient startup failure erased resume intent");
         restoring.SetValue(window,false);

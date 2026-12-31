@@ -39,6 +39,13 @@ if ((Get-FileHash "$target\HotspotManager.exe").Hash -ne (Get-FileHash 'publish\
 }
 Write-Host "Upgrade fixture preserved $($settings.Count) user files. Driver check and launch excluded."
 
+# Exercise a lower installer version with the same payload. No old executable is launched.
+Install-TestBuild '1.0.65'
+foreach ($file in $settings) {
+    if ((Get-FileHash $file.Path).Hash -ne $file.Hash) { throw "Downgrade changed user file $($file.Path)" }
+}
+Write-Host "Lower-version installer fixture preserved $($settings.Count) user files."
+
 # Only the temporary install is removed. No production profile or driver hooks.
 $uninstaller = @(Get-ChildItem -LiteralPath $target -Filter 'unins*.exe' -File)
 if ($uninstaller.Count -ne 1) { throw 'Missing or ambiguous test uninstaller' }

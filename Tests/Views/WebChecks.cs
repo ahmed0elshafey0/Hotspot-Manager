@@ -72,6 +72,17 @@ internal static class WebChecks
         catch(DashboardConflictException) { }
         try { HotspotManager.MainWindow.CheckNetworkReview(review with {Preference="resetRouting"},Guid.NewGuid(),true,false);throw new Exception("Stale reset"); }
         catch(DashboardConflictException) { }
+        foreach(string operation in new[]{"repairDhcp","resetRouting"})
+        {
+            var reviewRequest=review with {Preference=operation};
+            foreach(var invalid in new[]{reviewRequest with {Consent=false},reviewRequest with {RouteToken=Guid.Empty},reviewRequest with {RouteToken=Guid.NewGuid()}})
+            {
+                try { HotspotManager.MainWindow.CheckNetworkReview(invalid,reviewToken,true,false); throw new Exception("Unsafe review "+operation); }
+                catch(DashboardConflictException) { }
+            }
+            try { HotspotManager.MainWindow.CheckNetworkReview(reviewRequest,reviewToken,true,true); throw new Exception("Overlapping review "+operation); }
+            catch(HotspotManager.SharingBusyException) { }
+        }
         var password = "123";
         var versions = new DeviceEdits();
         var snapshot = new HotspotManager.Engine.DeviceTrafficSnapshot { DeviceKey = "fixture" };

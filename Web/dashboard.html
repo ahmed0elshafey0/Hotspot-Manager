@@ -75,7 +75,7 @@ summary{color:var(--ink)}
 .quota.unmetered{background:var(--soft);border:1px solid var(--line);font-size:12px}
 .quota b{width:100%;line-height:1.35}
 .quota[role=progressbar] b{background:linear-gradient(to right,#fff var(--used),var(--ink) var(--used));background-clip:text;-webkit-background-clip:text;color:transparent}
-@media(forced-colors:active){.quota[role=progressbar] b{color:CanvasText;background:none}}
+@media(forced-colors:active){:focus-visible{outline-color:Highlight}button:disabled{color:GrayText}.quota[role=progressbar] b{color:CanvasText;background:none}}
 .unknown-toggle{width:100%;background:var(--soft);color:var(--ink);text-align:start}
 .quota span{position:absolute;inset:0 auto 0 0;z-index:-1;background:#176648;border-radius:5px}
 .quota .medium{background:#ac550d}.quota .high{background:#ae445a}
@@ -2068,12 +2068,12 @@ function deviceTransferPanel(){
  const box=node(panel,'div','','stack');
  node(box,'p',tr('Private JSON file with identifiers, access, limits and usage. Keep it secure. Stop sharing before importing.','ملف JSON خاص فيه معرّفات الأجهزة وصلاحياتها وحدودها واستهلاكها. احفظه بأمان وأوقف المشاركة قبل الاستيراد.'));
  const controls=node(box,'div','','row');
- const status=node(box,'div','');status.setAttribute('role','status');
+ const status=node(box,'div','');status.setAttribute('role','status');status.tabIndex=-1;
  const review=node(box,'div','','stack');
  async function run(action){
   panel.inert=true;status.textContent='';
   try{await action()}catch(e){status.textContent=e.message}
-  finally{panel.inert=false}
+  finally{panel.inert=false;if(status.textContent)status.focus();else review.querySelector('strong')?.focus()}
  }
  const mode=node(node(controls,'label',tr('Backup type','نوع النسخة')),'select','');
  mode.add(new Option(tr('Devices only','الأجهزة فقط'),'devices'));
@@ -2083,26 +2083,27 @@ function deviceTransferPanel(){
   const link=document.createElement('a');link.download=(mode.value==='profile'?'RoutePilot-Profile-':'RoutePilot-Devices-')+localDate(0)+'.json';
   link.href=URL.createObjectURL(file);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
  }),'soft');
- const label=node(controls,'label',tr('JSON · 16 MB max','JSON · بحد أقصى 16 ميجابايت'));
+ const label=node(controls,'label',tr('JSON · 16 MiB max','JSON · بحد أقصى 16 ميبيبايت'));
  const upload=node(label,'input','');upload.type='file';upload.accept='.json,application/json';upload.style.maxWidth='100%';
  upload.onchange=()=>review.replaceChildren();
  mode.onchange=()=>{upload.value='';review.replaceChildren()};
- button(controls,tr('Preview','معاينة'),()=>run(async()=>{
+ const previewButton=button(controls,tr('Preview','معاينة'),()=>run(async()=>{
   review.replaceChildren();
   const file=upload.files[0];
-  if(!file?.size||file.size>16777216)throw Error(tr('Select a JSON backup up to 16 MB.','اختر نسخة JSON بحد أقصى 16 ميجابايت.'));
+  if(!file?.size||file.size>16777216)throw Error(tr('Select a JSON backup up to 16 MiB.','اختر نسخة JSON بحد أقصى 16 ميبيبايت.'));
   if(drafts.size)throw Error(tr('Finish device edits first.','أكمل تعديل الأجهزة أولاً.'));
   const data=await post(mode.value==='profile'?'devices/profile-preview':'devices/preview',file);
   renderImport(review,data,(password,restoreAccess)=>run(async()=>{
-   review.replaceChildren();upload.value='';
+   review.replaceChildren();
    if(drafts.size)throw Error(tr('Finish device edits first.','أكمل تعديل الأجهزة أولاً.'));
    const result=await post('devices/apply',{ticket:data.ticket,current:password,restoreAccess,confirm:true});
-   status.textContent=tr('Devices imported','تم استيراد الأجهزة')+' · '+result.imported;
+   upload.value='';status.textContent=tr('Devices imported','تم استيراد الأجهزة')+' · '+result.imported;
    await send();
-  }));
+  }),()=>previewButton.focus());
+  review.querySelector('strong').tabIndex=-1;
  }));
 }
-function renderImport(review,data,apply){
+function renderImport(review,data,apply,onCancel=()=>{}){
  if(data.profile){
   const p=data.profile;
   node(review,'strong',tr('Merge full blocks and replace schedules, groups, quotas and preferences. Keep local credentials and adapter bindings.','دمج قواعد الحظر الكامل واستبدال الجداول والمجموعات والحصص والتفضيلات. يتم الاحتفاظ ببيانات الدخول وربط المحوّلات.'));
@@ -2114,9 +2115,10 @@ function renderImport(review,data,apply){
  const rows=node(review,'div','','stack'),pager=node(review,'div','','row');
  const approvals=node(review,'label','','row'),access=node(approvals,'input','');access.type='checkbox';
  node(approvals,'span',tr('Restore ON/OFF from file. Otherwise keep existing access and leave new devices OFF.','استعادة صلاحيات الإنترنت من الملف. بدون التحديد تظل الصلاحيات الحالية والأجهزة الجديدة OFF.'));
+ pager.setAttribute('role','status');
  let start=0;
  function show(){
-  rows.replaceChildren();pager.replaceChildren();
+  rows.tabIndex=-1;rows.replaceChildren();pager.replaceChildren();
   for(const d of list.slice(start,start+20)){
    const item=node(rows,'div','','row');
    node(item,'bdi',d.name);node(item,'bdi',d.mac);
@@ -2126,9 +2128,9 @@ function renderImport(review,data,apply){
    node(item,'bdi','↓ '+(d.downloadMbps||'∞')+' ↑ '+(d.uploadMbps||'∞')+' Mbps');
   }
   if(list.length>20){
-   button(pager,tr('Previous','السابق'),()=>{start-=20;show()},'soft').disabled=!start;
+   button(pager,tr('Previous','السابق'),()=>{start-=20;show();rows.focus()},'soft').disabled=!start;
    node(pager,'bdi',(start+1)+'–'+Math.min(list.length,start+20)+' / '+list.length);
-   button(pager,tr('Next','التالي'),()=>{start+=20;show()},'soft').disabled=start+20>=list.length;
+   button(pager,tr('Next','التالي'),()=>{start+=20;show();rows.focus()},'soft').disabled=start+20>=list.length;
   }
  }
  const form=node(review,'form','','stack');
@@ -2139,7 +2141,7 @@ function renderImport(review,data,apply){
  access.onchange=()=>{ok.checked=false;show()};show();
  const actions=node(form,'div','','row');
  node(actions,'button',tr('Import','استيراد')).type='submit';
- button(actions,tr('Cancel','إلغاء'),()=>review.replaceChildren(),'soft');
+ button(actions,tr('Cancel','إلغاء'),()=>{review.replaceChildren();onCancel()},'soft');
  form.onsubmit=e=>{e.preventDefault();if(ok.checked&&password.value)apply(password.value,access.checked)};
 }
 function refreshDeviceCards(next){

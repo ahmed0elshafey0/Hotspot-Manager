@@ -311,15 +311,49 @@ internal static class BrowserChecks
                   actor={role:'Viewer'};deviceTransferPanel();
                   if(!$('deviceTransfer').hidden)throw Error('Viewer transfer');
                   actor={role:'Administrator'};deviceTransferPanel();
+                  const transferPanel=$('deviceTransfer'),uploadFile=transferPanel.querySelector('input[type=file]');
+                  transferPanel.open=true;
+                  const picked=new DataTransfer();
+                  picked.items.add(new File(['{}'],'fixture.json',{type:'application/json'}));
+                  uploadFile.files=picked.files;
+                  const previewUpload=transferPanel.querySelectorAll('button')[1];
+                  drafts.clear();
+                  post=async path=>{
+                    if(path==='devices/preview')return {ticket:'fixture',day:'2026-12-01',devices:[]};
+                    throw Error('Conflict fixture');
+                  };
+                  await previewUpload.onclick();
+                  const restoreForm=transferPanel.querySelector('form');
+                  restoreForm.querySelector('[type=password]').value='fixture';
+                  restoreForm.querySelector('[type=checkbox]').checked=true;
+                  restoreForm.requestSubmit();
+                  await Promise.resolve();await Promise.resolve();
+                  if(!uploadFile.files.length||transferPanel.querySelector('form')||!transferPanel.textContent.includes('Conflict fixture'))
+                    throw Error('Import conflict recovery');
+                  await previewUpload.onclick();
+                  if(transferPanel.querySelector('[type=password]').value)throw Error('Retry retained password');
+                  transferPanel.querySelector('form button[type=button]').click();
+                  transferPanel.open=false;post=originalPost;
                   const previewArea=document.createElement('div');document.body.append(previewArea);
                   renderImport(previewArea,{day:'2026-12-01',devices:Array.from({length:21},(_,i)=>({
                     mac:'mac-'+i,name:'<script>test',allowed:true,current:false,matched:false}))},()=>{throw Error('Unexpected import')});
                   if($('deviceTransfer').hidden||previewArea.querySelector('script')||!previewArea.textContent.includes('OFF → OFF')||
                      previewArea.textContent.includes('mac-20'))throw Error('Initial device preview');
                   previewArea.querySelectorAll('button')[1].click();
+                  if(!previewArea.contains(document.activeElement)||!previewArea.querySelector('[role=status]').textContent.includes('21'))
+                    throw Error('Lost preview focus or page announcement');
                   previewArea.querySelector('input[type=checkbox]').click();
                   if(!previewArea.textContent.includes('mac-20')||!previewArea.textContent.includes('OFF → ON')||
                      previewArea.querySelector('form').checkValidity())throw Error('Device preview pagination or confirmation');
+                  const importedChecks=previewArea.querySelectorAll('input[type=checkbox]');
+                  importedChecks[1].click();importedChecks[0].click();
+                  if(importedChecks[1].checked)throw Error('Changed access retained approval');
+                  previewArea.querySelector('form button[type=button]').click();
+                  if(previewArea.childElementCount)throw Error('Cancelled preview retained credentials');
+                  rows=Array.from({length:1002},(_,i)=>({domain:'match'+i+'.example',outcome:i===1?'Blocked':'Observed'}));
+                  $('findRecord').value='match';$('resultStatus').value='';$('resultSignal').value='';showRecords(40);
+                  if(pageIndex!==40||reportCells().length!==1003||reportCells()[1002][0]!=='match1001.example')
+                    throw Error('Export omitted a filtered page');
                   rows=[{domain:'first.example',outcome:'Blocked'},{domain:'second.example',outcome:'Observed'}];
                   $('findRecord').value='second.example';$('resultStatus').value='';$('resultSignal').value='';showRecords();
                   if(reportCells().length!==2||reportCells()[1][0]!=='second.example'||$('xlsx').disabled)throw Error('Filtered workbook');
