@@ -1,3 +1,17 @@
+# 1.0.72 automated evidence
+
+[Drafts](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52948344649) · [Update fallback](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52948753428) · [Reports](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949053504) · [Shutdown](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949199633) · [Accessibility](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949422128) · [Routing and traffic](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949795789) · [Installer regression](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949942494) · [Device filters and search](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52950319097) · [Host appearance](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52950577098)
+
+- TrafficChecks passed locally. Three concurrent synthetic clients reached two quota cutoffs and one denial. Excluded 300 LAN frames. Pooled WAN download/upload measured 5.011/2.003 Mbps and 1.002/0.501 after quota. Exercised 200 capture cycles, cancellation, late callbacks, adapter retry and simulated two-hour and 36-hour time gaps.
+- Simulated GitHub 403 and 429, cooldown, malformed metadata and recovery. A separate simulated API refusal resolved the official public 1.0.71 asset with the expected size and digest.
+- SQLite and WPF covered a blocked record outside the newest 10,000 mixed requests. Chromium compared CSV and workbook payload order at 10,000 and 9,999 rows. Retained separate workbook and backup byte checks.
+- Chromium ran at 320, 360, 390, 768, 1366 and 1920 pixels plus forced colors at 390 in Arabic and English with four themes. Hosted WPF exercised 1000×620 and 1366×768. Icon tests cancelled three active and 29 queued requests and repeated toggling.
+- Hosted installer fixtures switched distinct executables from pinned afe636a to 1.0.72 and back, checked preserved files and uninstalled. Driver prerequisites and application launch were excluded. Older software did not open the migrated database.
+
+## Needs Real Testing
+
+Use an isolated Windows lab. Check cable loss and reconnection, sleep and hibernate, reboot and process termination with active ICS, adapter replacement, partial DHCP and reset failures and rollback. Compare Npcap and WFP handle counts and WAN rates with independent measurements under simultaneous client load. Collect a redacted crash dump if a crash recurs. Check an installed upgrade and downgrade with drivers and a disposable migrated profile. Verify physical phone uploads, large exports, keyboard focus, Narrator, Windows high contrast and touch in both directions and four themes.
+
 # Verified 1.0.71 · docs/verified-71
 
 [Release v1.0.71](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.71) and main matched afe636a5e8ce2146b5bae1d09a088efa8805f3b4 from audit/import-drafts-71. [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946341994), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946915060) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946914986) succeeded. Downloaded Setup_1.0.71.exe was 62,129,182 bytes. SHA-256 304679fcdeb49ce5e30e715d0a173a773cff2ed762a521501d87e63c7f6f0518 matched SHA256SUMS.txt and GitHub's asset digest. No local installation.

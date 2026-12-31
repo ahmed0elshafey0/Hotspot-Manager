@@ -67,6 +67,8 @@
 - Review device removal, counter resets, monthly limit recovery and history cleanup from the dashboard.
 - View hourly usage and export filtered results to Excel.
 - Manage Windows startup and update downloads from the dashboard. Confirm installation on the PC.
+- Browser language and theme stay local. Administrators can change the Windows language and theme separately after confirmation. Use Ctrl+K to find groups, speed profiles, site rules and recent requests.
+- If GitHub rate-limits an update check, RoutePilot tries the official release page. When it cannot verify the asset, wait until the displayed retry time. For older versions, open [the latest release](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/latest) and compare the installer SHA-256 with SHA256SUMS.txt and the GitHub asset digest.
 
 ## 1.0.65
 

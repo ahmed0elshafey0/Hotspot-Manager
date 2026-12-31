@@ -1,3 +1,17 @@
+# 1.0.72 acceptance review
+
+17 of 22 closed. Five areas reviewed in automation. The older entries below describe earlier milestones.
+
+1. Rehearse draft recovery on physical mobile and Windows. Keep remote repair and reset disabled until isolated failure recovery is proven.
+2. Compare busy blocked and mixed periods on physical mobile with Excel and CSV. The 10,000-row regression now covers a hidden older block.
+3. Verify native driver resource release on hardware after the simulated cancellation and lifecycle checks.
+4. Run Narrator, keyboard, physical touch and Windows high contrast after the automated language and theme matrix.
+5. Complete isolated power, crash, cable, real traffic and installed migration tests. Leave scheduling unchanged.
+
+## Needs Real Testing
+
+Use an isolated Windows lab. Check cable loss and reconnection, sleep and hibernate, reboot and process termination with active ICS, adapter replacement, partial DHCP and reset failures and rollback. Compare Npcap and WFP handle counts and WAN rates with independent measurements under simultaneous client load. Collect a redacted crash dump if a crash recurs. Check an installed upgrade and downgrade with drivers and a disposable migrated profile. Verify physical phone uploads, large exports, keyboard focus, Narrator, Windows high contrast and touch in both directions and four themes.
+
 # Verified 1.0.71 · docs/verified-71
 
 [Release v1.0.71](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.71) and main matched afe636a5e8ce2146b5bae1d09a088efa8805f3b4 from audit/import-drafts-71. [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946341994), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946915060) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946914986) succeeded. Downloaded Setup_1.0.71.exe was 62,129,182 bytes. SHA-256 304679fcdeb49ce5e30e715d0a173a773cff2ed762a521501d87e63c7f6f0518 matched SHA256SUMS.txt and GitHub's asset digest. No local installation.

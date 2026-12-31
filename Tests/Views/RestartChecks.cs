@@ -25,6 +25,18 @@ internal static class RestartChecks
             await using var host = new LanDashboard(loopback,port,credential,
                 (_,validate)=>{ validate(); return Task.FromResult<object>(new {}); }, sessionOptions:options);
             await host.StartAsync();
+            // Exercise failed startup and disposal without disturbing the live listener.
+            await using (var duplicate = new LanDashboard(loopback,port,credential,
+                (_,_)=>throw new Exception("Unexpected request to duplicate listener")))
+            {
+                try
+                {
+                    await duplicate.StartAsync();
+                    throw new Exception("Duplicate HTTPS bind succeeded");
+                }
+                catch (System.IO.IOException ex) when (ex.GetBaseException() is SocketException
+                    { SocketErrorCode: SocketError.AddressAlreadyInUse or SocketError.AccessDenied }) { }
+            }
             HttpClient OpenTab()
             {
                 var handler = new HttpClientHandler

@@ -1,3 +1,11 @@
+# 1.0.72 review
+
+A quota-exhausted GitHub API can prevent discovery of a valid upgrade. Cache checked metadata for one minute, respect retry headers and bind the public release page to the expected installer, size and GitHub digest. The HTML fallback depends on GitHub markup and may omit notes. Fail closed if metadata is unavailable. Manifest and binary hash checks remain mandatory.
+
+Revalidate the route token across modal confirmations, including adapter identity, operational state, IPv4 and gateway. Preserve resume intent after partial stop failure. Restrict network review to authenticated administrators. Simulated contention and rollback do not establish native recovery. Both actions stay local.
+
+Cancel icon workers on opt-out and shutdown. Clean unique temporary files and cancel pending update checks. The NuGet vulnerable-package review including transitive dependencies reported no known findings. Reuse [the existing two-hour capture baseline](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52899110901) and Tests/Evidence/capture-52899110901.csv (9,030 simulated cycles). This is historical evidence. Native drivers remain unmeasured.
+
 # Verified 1.0.71 · docs/verified-71
 
 [Release v1.0.71](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.71) and main matched afe636a5e8ce2146b5bae1d09a088efa8805f3b4 from audit/import-drafts-71. [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946341994), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946915060) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946914986) succeeded. Downloaded Setup_1.0.71.exe was 62,129,182 bytes. SHA-256 304679fcdeb49ce5e30e715d0a173a773cff2ed762a521501d87e63c7f6f0518 matched SHA256SUMS.txt and GitHub's asset digest. No local installation.

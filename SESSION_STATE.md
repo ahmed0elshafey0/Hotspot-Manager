@@ -1,3 +1,15 @@
+# RoutePilot 1.0.72 candidate · audit/regression-72
+
+Started from docs/verified-71 (8ab51e2). The five open areas received code or simulation coverage. Last verified feature commit 5c37326236eb3db223d75d30640d9cbfc4057bd4. New overview, authentication and duplicate listener checks require the final Windows run before promotion. The verified release record above this section supersedes candidate status when present.
+
+[Drafts](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52948344649) · [Update fallback](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52948753428) · [Reports](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949053504) · [Shutdown](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949199633) · [Accessibility](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949422128) · [Routing and traffic](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949795789) · [Installer regression](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52949942494) · [Device filters and search](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52950319097) · [Host appearance](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52950577098)
+
+First open task is a physical phone import while a detached desktop group or speed draft exists. Change data after preview, reject stale apply, return to the draft and check explicit recovery. Keep DHCP repair and Reset Routing local. No live network, installed app data or schedule changes.
+
+## Needs Real Testing
+
+Use an isolated Windows lab. Check cable loss and reconnection, sleep and hibernate, reboot and process termination with active ICS, adapter replacement, partial DHCP and reset failures and rollback. Compare Npcap and WFP handle counts and WAN rates with independent measurements under simultaneous client load. Collect a redacted crash dump if a crash recurs. Check an installed upgrade and downgrade with drivers and a disposable migrated profile. Verify physical phone uploads, large exports, keyboard focus, Narrator, Windows high contrast and touch in both directions and four themes.
+
 # Verified 1.0.71 · docs/verified-71
 
 [Release v1.0.71](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.71) and main matched afe636a5e8ce2146b5bae1d09a088efa8805f3b4 from audit/import-drafts-71. [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946341994), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946915060) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52946914986) succeeded. Downloaded Setup_1.0.71.exe was 62,129,182 bytes. SHA-256 304679fcdeb49ce5e30e715d0a173a773cff2ed762a521501d87e63c7f6f0518 matched SHA256SUMS.txt and GitHub's asset digest. No local installation.
