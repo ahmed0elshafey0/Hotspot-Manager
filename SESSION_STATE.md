@@ -1,3 +1,9 @@
+# Capture review · 1.0.69
+
+Compare audit/capture-soak-69, main, release, tag and active work first. The two-hour Windows measurement completed on 1f5564f. Reuse its evidence. Later changes at 6c0315e protect against duplicate preparation and verify in-flight stop accounting. No change to a real network or driver in these tests.
+
+Continue P2 with draft preservation across group and profile navigation, conflict checks and safe local routing recovery. Then review report byte caps, live adapter lifetime, source and dependency coverage, accessibility and final hardware evidence. Do not mark the physical driver or crash investigation resolved from the isolated run.
+
 # Continue from audit/group-members-69
 
 Stable v1.0.68 matched main and 577b93735e3798bf74df254f624d89408ad2838c. Manual Windows 52886160603, main Windows 52887429207 and publish 52887429333 succeeded. Downloaded Setup_1.0.68.exe (64,098,328 bytes). Its SHA-256 b6c3db8b6338954be77132d5b606d356b5ea5af21540e5cf4f98c4ddeb7550c1 matched SHA256SUMS.txt and the asset digest.

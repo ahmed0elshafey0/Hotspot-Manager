@@ -1,3 +1,7 @@
+# 1.0.69 · Windows resource and capture review
+
+Based on verified 1.0.68 at 577b937. Includes the group selection and report boundary work at 90e0549. User moved long-run capture and handle checks to the top of P2. On audit/capture-soak-69, 08e9804 serialized capture and added test fixtures. Manual two-hour job 52899110901 passed at 1f5564f. Follow-up 6c0315e moves the duplicate preparation guard ahead of mode changes and adds the in-flight quota test. See TEST_REPORT.md and the logged readings in Tests/Evidence/capture-52899110901.csv. Confirm the final version SHA, both main jobs and the public digest before considering publication verified.
+
 # P2 · Verified release and group member follow-up
 
 Stable v1.0.68 matched main and 577b93735e3798bf74df254f624d89408ad2838c. Manual Windows 52886160603, main Windows 52887429207 and publish 52887429333 succeeded. Downloaded Setup_1.0.68.exe (64,098,328 bytes). Its SHA-256 b6c3db8b6338954be77132d5b606d356b5ea5af21540e5cf4f98c4ddeb7550c1 matched SHA256SUMS.txt and the asset digest.

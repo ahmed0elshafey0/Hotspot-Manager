@@ -1,5 +1,7 @@
 # Desktop and web coverage
 
+1.0.69 resource checks used 90,340 desktop dispatcher reads, including full and compact dashboard state. The capture test uses synthetic devices. Counts remain 73 partial, two missing and two native limitations across 77 operations.
+
 This is a first-pass inventory of user operations, grouped by purpose. Add newly discovered operations before counting them. Desktop status refers to implementation presence. A web operation earns Complete only after shared logic, equivalent results, authorization, synchronization and regression checks all pass. Partial includes existing workflows without complete evidence. Missing means no corresponding control was found. Test status is independent. Local Windows tray integration and initial listener activation need a local session. The other gaps remain in scope, including administration after bootstrap.
 
 Evidence sources are MainWindow.xaml and partial classes, GroupsEditor, Web/dashboard.html, Services/LanDashboard.cs, MainWindow.Web.cs and Tests/Views. API names are /api actions or session routes. The browser also manages accounts and revocation. Those web-only operations are outside the desktop denominator.

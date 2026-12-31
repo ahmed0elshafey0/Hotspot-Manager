@@ -1,3 +1,12 @@
+# Two-hour Windows resource study
+
+Workflow 52899110901 on 1f5564f ran the WPF dispatcher, synthetic SQLite reads and the production capture handlers on simulated Ethernet frames. The initial attempt 52898941614 stopped at compilation due to a missing System.IO import in the shared fixture. Windows rerun succeeded after correction. The capture_soak input opts into the 145-minute job. Ordinary builds retain the short path.
+
+- 7,200.326 seconds measured, 90,340 reads, 9,030 cycles including one warm-up, 9,030,000 frames. Every cycle checked 128,000 uploaded bytes, callback removal, one device stop and disposal and closure of its OS handle.
+- The CSV in Tests/Evidence was reconstructed from the workflow log. Each completed cycle emits exactly 1,000 frames. The last frame count agrees with the independent completion log. All 120 minute samples are present plus nine post-collection checkpoints. Full collections at baseline and every fifteen minutes influence the results.
+- Natural samples had median private memory of 126.03, 125.18, 124.16 and 124.20 MiB by half hour. Corresponding handle medians were 1076.5, 965.5, 963 and 964. At minutes 60 and 120 after collection, managed memory was 18.737 and 18.738 MiB. GDI remained at 77, USER ended at 38. No sustained growth appeared under this workload.
+- The follow-up change at 6c0315e passed local TrafficChecks with 200 simulated restarts and exact final drain. Windows-only Ethernet platform warnings appeared on Linux. This guard and test were added after the two-hour sample. Native capture, firewall enforcement and physical adapters were outside the simulation.
+
 # Windows and browser evidence · 1.0.68 and follow-up
 
 - 52886160603 at 577b937. 96 WPF layout checks, HTTPS authorization, DNS draft and route conflicts, blocked file recovery, eight packaged classifier restarts with a backlog, loopback QUIC and the seven-file upgrade fixture passed. Over two minutes and 1,544 state reads, handles changed from 1,112 to 1,060, GDI remained 77 and USER changed from 39 to 37. This short run used forced collections and synthetic data. It does not establish long-term stability. Both main workflows passed.

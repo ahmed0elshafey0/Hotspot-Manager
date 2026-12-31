@@ -1,3 +1,9 @@
+# P2 · Capture lifetime
+
+- Engine/L2HotspotTrafficMonitor.cs allowed a delayed adapter retry to resume after Stop. A generation invalidates old attempts. Adapter preparation, activation and shutdown share a lifecycle lock. Validation precedes changes to mode and session quota.
+- Timer disposal permitted an already running callback to touch retired state. Shutdown now waits for the active timer, detaches the device under the packet callback lock and joins SharpPcap outside that lock. Source checks reject late packets and stop notifications. Final pending bytes remain drainable. Each cleanup action is isolated so an exception stopping capture cannot skip device disposal. A failed adapter open retains the WFP session for the existing retry and rollback path.
+- Tests/CaptureFixture.cs uses a simulated ICaptureDevice with real .NET timer and OS wait handle. Tests/CaptureLifecycleChecks.cs checks failure paths, restart, late events, concurrent stops and a quota callback interrupted by stop. The host application posts UI work asynchronously. Physical Npcap stop latency, WFP behavior and faults in network drivers require a Windows test machine.
+
 # P2 · Post-release findings at 90e0549
 
 - Web/dashboard.html removed missing MACs from the unsaved membership set whenever a refreshed device snapshot no longer listed them. GroupsEditor.xaml.cs also omitted missing rows while retaining their MACs. Both editors now display unavailable selections and require explicit removal or a refreshed device before save. A known offline device still has a normal row. A changed group policy revision still prevents a stale web save.
