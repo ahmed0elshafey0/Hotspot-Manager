@@ -1,3 +1,9 @@
+# P2 editor and workbook follow-up
+
+Windows run 52927962656 on 0c3902e passed after 52927457892 reproduced HTTP 413 for an exact-size workbook request. The regression fixture sends valid JSON with Arabic content padded to 4,194,304 bytes and one byte above. It checks both fixed and chunked transfers, refusal above the cap, and successful workbook content immediately after each refusal.
+
+Browser checks cover reselecting a dirty profile, declining a switch, rejecting a stale revision, protecting a membership-only change and confirming discard. Local Chromium passed at 320, 360, 390, 768, 1366 and 1920 pixels. WPF checks cover leaving and returning via both levels of tabs, ordinary usage changes, and a conflicting profile edit. No real adapter or firewall changes.
+
 # Two-hour Windows resource study
 
 Workflow 52899110901 on 1f5564f ran the WPF dispatcher, synthetic SQLite reads and the production capture handlers on simulated Ethernet frames. The initial attempt 52898941614 stopped at compilation due to a missing System.IO import in the shared fixture. Windows rerun succeeded after correction. The capture_soak input opts into the 145-minute job. Ordinary builds retain the short path.

@@ -1,3 +1,13 @@
+# P2 · 1.0.70 group editor and workbook review
+
+Stable 1.0.69 at e9120212ef6fa7c2ba3332a5a6845886424f02d2 passed Windows runs 52926652427 and 52927414291 and publish run 52927414182. The tag matched main. Public Setup_1.0.69.exe was 62,123,673 bytes. SHA-256 eed06cc696dbefad96946dc38b62ad63a3e62f085ff279b806fd632321b7e3e1 matched the manifest and GitHub asset digest.
+
+The two-hour capture evidence is in Tests/Evidence/capture-52899110901.csv from run 52899110901. Reuse that evidence for the isolated workload. Review native Npcap stop latency and resource use on a dedicated test machine before drawing driver conclusions.
+
+Windows run 52927962656 on 0c3902e covers the follow-up desktop and browser drafts and the workbook byte limit. Check audit/policy-navigation-70, main, tag, both workflows and the public installer digest for 1.0.70 before resuming. Do not republish an existing release.
+
+Continue P2 by comparing report detail windows on desktop and web, reviewing pending profile imports while a desktop draft is detached and checking mobile recovery. Remote DHCP and reset remain local handoffs until rollback and current route checks are verified. Then complete source and dependency review, accessibility and final regression. No live network changes, driver changes or local installer builds.
+
 # Capture review · 1.0.69
 
 Compare audit/capture-soak-69, main, release, tag and active work first. The two-hour Windows measurement completed on 1f5564f. Reuse its evidence. Later changes at 6c0315e protect against duplicate preparation and verify in-flight stop accounting. No change to a real network or driver in these tests.

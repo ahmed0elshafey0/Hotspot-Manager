@@ -1,3 +1,9 @@
+# P2 findings after 1.0.69
+
+Rebuilding the group editor on navigation silently dropped unsaved settings. Desktop now retains at most one detached dirty editor per window. Its dispatcher timer stops on unload. A conflicting configuration or cycle revision requires manual review before editing can resume. The browser compares only editable fields and membership. Cancelling a switch retains the existing form. No draft data is stored in browser persistence.
+
+Kestrel counts HTTP/1.1 chunk framing in the transport budget. Workbook requests with no declared length now have a separate bounded framing allowance. The decoded JSON is checked against 4 MiB before parsing. The same test should be evaluated separately for larger backup uploads.
+
 # P2 · Capture lifetime
 
 - Engine/L2HotspotTrafficMonitor.cs allowed a delayed adapter retry to resume after Stop. A generation invalidates old attempts. Adapter preparation, activation and shutdown share a lifecycle lock. Validation precedes changes to mode and session quota.

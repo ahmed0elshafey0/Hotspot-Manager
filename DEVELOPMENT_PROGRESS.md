@@ -1,3 +1,13 @@
+# P2 · 1.0.70 group editor and workbook review
+
+Stable 1.0.69 at e9120212ef6fa7c2ba3332a5a6845886424f02d2 passed Windows runs 52926652427 and 52927414291 and publish run 52927414182. The tag matched main. Public Setup_1.0.69.exe was 62,123,673 bytes. SHA-256 eed06cc696dbefad96946dc38b62ad63a3e62f085ff279b806fd632321b7e3e1 matched the manifest and GitHub asset digest.
+
+The two-hour capture evidence is in Tests/Evidence/capture-52899110901.csv from run 52899110901. Reuse that evidence for the isolated workload. Review native Npcap stop latency and resource use on a dedicated test machine before drawing driver conclusions.
+
+Windows run 52927962656 on 0c3902e covers the follow-up desktop and browser drafts and the workbook byte limit. Check audit/policy-navigation-70, main, tag, both workflows and the public installer digest for 1.0.70 before resuming. Do not republish an existing release.
+
+Continue P2 by comparing report detail windows on desktop and web, reviewing pending profile imports while a desktop draft is detached and checking mobile recovery. Remote DHCP and reset remain local handoffs until rollback and current route checks are verified. Then complete source and dependency review, accessibility and final regression. No live network changes, driver changes or local installer builds.
+
 # 1.0.69 · Windows resource and capture review
 
 Based on verified 1.0.68 at 577b937. Includes the group selection and report boundary work at 90e0549. User moved long-run capture and handle checks to the top of P2. On audit/capture-soak-69, 08e9804 serialized capture and added test fixtures. Manual two-hour job 52899110901 passed at 1f5564f. Follow-up 6c0315e moves the duplicate preparation guard ahead of mode changes and adds the in-flight quota test. See TEST_REPORT.md and the logged readings in Tests/Evidence/capture-52899110901.csv. Confirm the final version SHA, both main jobs and the public digest before considering publication verified.
