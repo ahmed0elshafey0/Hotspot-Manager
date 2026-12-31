@@ -18,7 +18,8 @@ internal sealed record WebCommand(string Action, string? Mac = null, string? Dom
     string? Route = null, Guid Rule = default, string[]? Clients = null, int Days = 0, int Start = 0, int End = 0, string? Alias = null, DateTime? From = null, DateTime? To = null, DashboardPolicyEdit? Policy = null, Guid RouteToken = default,
     Guid DeviceToken = default, bool DevicesOnly = false, string? Unit = null,
     HostPreferences? ExpectedPreferences = null, string? Preference = null, bool? PreferenceValue = null, bool Consent = false,
-    string? Ssid = null, string? Passphrase = null, string? Current = null, decimal? SessionAmount = null)
+    string? Ssid = null, string? Passphrase = null, string? Current = null, decimal? SessionAmount = null,
+    string? Appearance = null)
 {
     public override string ToString() => Action;
 }

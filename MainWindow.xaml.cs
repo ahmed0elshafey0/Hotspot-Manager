@@ -247,7 +247,7 @@ public partial class MainWindow : Window
         ThemeSelector.SelectionChanged += (_, _) =>
         {
             ApplyTheme();
-            SaveEngineSettings();
+            if(!_applyingAppearance)SaveEngineSettings();
         };
         LanguageSelector.SelectedIndex = _engineSettings.InterfaceLanguage == "ar" ? 1 : 0;
         ApplyLanguage();
@@ -263,7 +263,7 @@ public partial class MainWindow : Window
         {
             _engineSettings.InterfaceLanguage = LanguageSelector.SelectedIndex == 1 ? "ar" : "en";
             ApplyLanguage();
-            SaveEngineSettings();
+            if(!_applyingAppearance)SaveEngineSettings();
         };
         WebsiteFiltersToggle.IsChecked = _engineSettings.WebsiteFiltersEnabled;
         QuicToggle.IsChecked = _engineSettings.ReduceQuicDiscovery;

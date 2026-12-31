@@ -219,6 +219,10 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 <article id="healthTools" class="stack" hidden></article>
 <article id="hotspotSettings" class="stack" hidden></article>
 <article id="hostPreferences" class="stack" hidden></article>
+<details id="aboutApp"><summary></summary><p></p>
+<bdi>Ahmed Elshafey · Oracle Apps Developer</bdi>
+<div class="row"><a href="https://github.com/ahmed0elshafey0/Hotspot-Manager" rel="noopener noreferrer" target="_blank">GitHub ↗</a>
+<a href="https://www.linkedin.com/in/ahmed0elshafey0/" rel="noopener noreferrer" target="_blank">LinkedIn ↗</a></div></details>
 <article id="accounts" class="stack">
 <div class="row between"><h2>المستخدمون والصلاحيات</h2><button id="loadUsers" class="soft">عرض الحسابات</button></div>
 <div id="userList"></div>
@@ -406,6 +410,10 @@ function localize(){
  $('device').setAttribute('aria-label',tr('Report device','جهاز التقرير'));
  $('category').setAttribute('aria-label',tr('Report type','نوع التقرير'));
  $('findRecord').setAttribute('aria-label',tr('Search records','بحث في السجلات'));
+ $('aboutApp').querySelector('summary').textContent=tr('About RoutePilot and privacy','عن RoutePilot والخصوصية');
+ $('aboutApp').querySelector('p').textContent=tr(
+  'RoutePilot uses .NET 8, WPF and Windows sharing and filtering services. Settings, device names, IP and MAC addresses, sessions, traffic totals and detected domains are stored in the Windows profile. A DNS request does not prove a visit.',
+  'يستخدم RoutePilot واجهة WPF و‎.NET 8 وخدمات المشاركة والتصفية في ويندوز. تُحفظ الإعدادات وأسماء الأجهزة وعناوين IP وMAC والجلسات والاستهلاك والنطاقات المرصودة في ملف مستخدم ويندوز. طلب DNS لا يثبت زيارة الموقع.');
  const status=$('clientStatus'),selected=status.value;
  status.setAttribute('aria-label',tr('Device status','حالة الجهاز'));
  status.replaceChildren(...[
@@ -1202,6 +1210,21 @@ function renderPreferences(s){
  if(panel.dataset.key===key)return;
  panel.dataset.key=key;panel.replaceChildren();
  node(panel,'h2',tr('On the Windows PC','على جهاز ويندوز'));
+ for(const [key,label,choices] of [
+  ['desktopLanguage',tr('Windows app language','لغة تطبيق ويندوز'),[['en','English'],['ar','العربية']]],
+  ['desktopTheme',tr('Windows app theme','مظهر تطبيق ويندوز'),[['mint','Mint'],['blue','Blue'],['dark','Dark'],['redwood','RedWood']]]
+ ]){
+  if(!prefs[key])continue;
+  const select=node(node(panel,'label',label),'select','');
+  for(const [value,name] of choices)select.add(new Option(name,value));
+  select.value=prefs[key];
+  select.onchange=async()=>{
+   const appearance=select.value;
+   if(!confirm(tr('Change the Windows app setting? ','تغيير إعداد تطبيق ويندوز؟ ')+label+' · '+select.selectedOptions[0].text)||
+      !await send({action:'preference',preference:key,appearance,expectedPreferences:prefs,consent:true}))
+     select.value=prefs[key];
+  };
+ }
  const fields=[
   ['startOnLogon','Start RoutePilot with Windows','تشغيل RoutePilot مع ويندوز'],
   ['startInTray','Start minimized in the system tray','بدء التشغيل مصغّرًا'],

@@ -277,11 +277,15 @@ internal static class BrowserChecks
                   if(requests.join(',')!=='limits,state'||input.value!=='17'||retryCard.client.deviceToken!=='remote'||
                      retryCard.querySelector('[data-conflict]').hidden||!$('alert').textContent||busy)
                     throw Error('Conflict did not preserve the draft and refresh exactly once');
-                  const host={preferences:{icons:false,notifications:false,quota:true,connections:true,updates:false,background:true}};
+                  const host={preferences:{icons:false,notifications:false,quota:true,connections:true,updates:false,background:true,desktopLanguage:'ar',desktopTheme:'mint'}};
                   actor.role='Administrator';renderPreferences(host);
                   const panel=$('hostPreferences'),icon=panel.querySelector('[value=icons]');
                   if(panel.hidden||!panel.querySelector('[value=quota]').disabled||icon.disabled)throw Error('Host settings');
                   const oldConfirm=window.confirm;
+                  const appearance=panel.querySelectorAll('select');
+                  if(appearance.length!==2||appearance[1].options.length!==4||!$('aboutApp').querySelector('p').textContent)throw Error('Appearance and privacy');
+                  window.confirm=()=>false;appearance[1].value='blue';await appearance[1].onchange();
+                  if(appearance[1].value!=='mint')throw Error('Cancelled appearance edit');
                   window.confirm=()=>false;icon.checked=true;await icon.onchange();window.confirm=oldConfirm;
                   if(icon.checked)throw Error('Consent cancelled');
                   actor.role='Operator';renderPreferences(host);

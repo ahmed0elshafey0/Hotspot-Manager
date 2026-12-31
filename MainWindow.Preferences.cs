@@ -5,7 +5,7 @@ namespace HotspotManager;
 
 internal sealed record HostPreferences(bool Icons, bool Notifications, bool Quota, bool Connections, bool Updates, bool Background,
     bool StartOnLogon, bool StartInTray, bool RestoreRouting, bool RecoverGateway, bool CloseToTray,
-    bool AutoCheck, bool AutoDownload);
+    bool AutoCheck, bool AutoDownload, string DesktopLanguage, string DesktopTheme);
 
 public partial class MainWindow
 {
@@ -14,7 +14,32 @@ public partial class MainWindow
         _engineSettings.ConnectionNotificationsEnabled, _engineSettings.UpdateNotificationsEnabled,
         _engineSettings.BackgroundNotificationsEnabled, _engineSettings.StartOnLogon,
         _engineSettings.StartInTray, _engineSettings.RestoreRouting, _engineSettings.RecoverIcsGateway,
-        _engineSettings.CloseToTray, _autoCheckUpdates, _autoDownloadUpdates);
+        _engineSettings.CloseToTray, _autoCheckUpdates, _autoDownloadUpdates,
+        _engineSettings.InterfaceLanguage, _engineSettings.InterfaceTheme);
+
+    private bool _applyingAppearance;
+    private void ChangeAppearance(WebCommand command)
+    {
+        if(!command.Consent)throw new ArgumentException();
+        if(_applyingAppearance || _groupDraft!=null || GroupHost.Content is GroupsEditor ||
+            !string.IsNullOrWhiteSpace(PolicyDomain.Text)||!string.IsNullOrWhiteSpace(WebsiteDomainBox.Text))
+            throw new DashboardConflictException();
+        var language=command.Preference=="desktopLanguage";
+        string[] choices=language?["en","ar"]:["mint","blue","dark","redwood"];
+        var index=Array.IndexOf(choices,command.Appearance);
+        if(index<0)throw new ArgumentException();
+        System.Windows.Controls.Primitives.Selector picker=language?LanguageSelector:ThemeSelector;
+        var old=picker.SelectedIndex;
+        if(index==old)return;
+        _applyingAppearance=true;
+        try
+        {
+            picker.SelectedIndex=index;
+            WriteSettings();
+        }
+        catch { picker.SelectedIndex=old;throw; }
+        finally { _applyingAppearance=false; }
+    }
 
     private void SavePreferences(HostPreferences next)
     {
@@ -115,6 +140,11 @@ public partial class MainWindow
     {
         var current = CurrentPreferences();
         if (command.ExpectedPreferences != current) throw new DashboardConflictException();
+        if(command.Preference is "desktopLanguage" or "desktopTheme")
+        {
+            ChangeAppearance(command);
+            return;
+        }
         if (command.PreferenceValue is not bool value) throw new ArgumentException();
         switch (command.Preference)
         {

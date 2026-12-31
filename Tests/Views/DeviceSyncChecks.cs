@@ -157,6 +157,24 @@ internal static class DeviceSyncChecks
         HostPreferences Preferences(JsonElement value) => value.GetProperty("preferences").Deserialize<HostPreferences>(options);
         var expected=Preferences(snapshot);
         var toggle=new WebCommand("preference",ExpectedPreferences:expected,Preference:"quota",PreferenceValue:!expected.Quota);
+        foreach(var (field,initial,values) in new[]{
+            ("desktopLanguage",expected.DesktopLanguage,new[]{"en","ar"}),
+            ("desktopTheme",expected.DesktopTheme,new[]{"mint","blue","dark","redwood"})})
+        {
+            var appearance=new WebCommand("preference",Preference:field,ExpectedPreferences:expected,Consent:true);
+            foreach(var value in values.Where(v=>v!=initial))
+            {
+                var edit=appearance with {Appearance=value};
+                try { Request(edit with {Consent=false});throw new Exception("Missing appearance consent"); }
+                catch(ArgumentException) { }
+                var next=Preferences(Request(edit));
+                if((field=="desktopTheme"?next.DesktopTheme:next.DesktopLanguage)!=value)throw new Exception("Appearance not applied");
+                try {Request(edit);throw new Exception("Stale appearance accepted");}
+                catch(DashboardConflictException) { }
+                if(Preferences(Request(edit with {ExpectedPreferences=next,Appearance=initial}))!=expected)
+                    throw new Exception("Appearance not restored");
+            }
+        }
         var toggled=Preferences(Request(toggle));
         if(toggled!=(expected with {Quota=!expected.Quota}) ||
            ((System.Windows.Controls.Primitives.ToggleButton)window.FindName("QuotaNotificationsToggle")).IsChecked!=toggled.Quota)
