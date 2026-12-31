@@ -205,6 +205,25 @@ internal static class DeviceSyncChecks
            !web.EnumerateArray().Select(row=>row.GetProperty("domain").GetString()).SequenceEqual(desktop.Select(row=>row.Domain)) ||
            Request(sample with {Period="blocked"}).GetProperty("blocked").GetArrayLength()!=1)
             throw new Exception("Request window, midnight or ordering mismatch");
+        typeof(MainWindow).GetMethod("PopulateReportDeviceFilter",flags).Invoke(window,null);
+        var picker=(System.Windows.Controls.ComboBox)window.FindName("ReportDeviceFilterCombo");
+        picker.SelectedItem=picker.Items.OfType<System.Windows.Controls.ComboBoxItem>().Single(i=>Equals(i.Tag,saved.Mac));
+        ((System.Windows.Controls.DatePicker)window.FindName("ReportFromDatePicker")).SelectedDate=day;
+        ((System.Windows.Controls.DatePicker)window.FindName("ReportToDatePicker")).SelectedDate=day;
+        var search=(System.Windows.Controls.TextBox)window.FindName("ReportSearchBox");
+        var grid=(System.Windows.Controls.DataGrid)window.FindName("SiteVisitsReportGrid");
+        foreach(var term in new[]{"DETAIL100","detail1000.example","missing.example",""})
+        {
+            search.Text=term;
+            var expectedRows=web.EnumerateArray().Select(row=>row.GetProperty("domain").GetString())
+                .Where(domain=>domain.Contains(term,StringComparison.OrdinalIgnoreCase)).ToArray();
+            var exportRows=(IEnumerable<HotspotManager.Models.SiteVisitReportRow>)typeof(MainWindow)
+                .GetField("_filteredSiteVisitReportRows",flags).GetValue(window);
+            if(!grid.Items.Cast<HotspotManager.Models.SiteVisitReportRow>().Select(r=>r.Domain).SequenceEqual(expectedRows) ||
+               !exportRows.Select(r=>r.Domain).SequenceEqual(expectedRows))
+                throw new Exception("WPF display or export differs from filtered dashboard data for "+term);
+        }
+        typeof(MainWindow).GetMethod("ClearReportFilters_Click",flags).Invoke(window,[null,null]);
         db.ClearSiteVisits(saved.Mac);
         Console.WriteLine("Desktop query and dashboard matched 1002 requests across both midnight boundaries");
         var requests=Request(period);

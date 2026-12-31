@@ -1,3 +1,13 @@
+# 1.0.71 candidate evidence
+
+[Windows drafts](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52944824128), [backup](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945060781) and [report query](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945224373) passed. Tests detach both names after preview, reject apply and new preview, return to the same editor and reject replay. HTTPS sends 16,777,217 then 16,777,216 bytes with length and chunked framing, followed by confirmation. Preview uses a fixture handler. Database restore and stale data rejection run separately. The query compares 1,002 requests in one local day, including a newer observed request and an older block. Legacy bundled clients and mini summaries retain smaller windows.
+
+Local Windows TrafficChecks passed including 200 capture cycles, classifier cancellation, interrupted snapshot recovery and concurrent WAN budgets. CA1416 warnings apply to Windows adapter APIs. Release build of Views passed. Local headless Chromium passed 320, 360, 390, 768, 1366 and 1920 px, both directions and four themes. Fixture checks include preview focus, retry with the same selection after failure, cleared password, renewed consent and 1,002 filtered export rows. [Hosted follow-up](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945663904) includes adapter selection loss and return, route review rejection and a lower installer version using the same payload. WPF layout targets 1000×620 and 1366×768.
+
+## Needs Real Testing
+
+Physical phone file picker, touch and large uploads, Narrator and Windows high contrast, cable loss and reconnect, sleep and hibernate, process crash with active ICS and driver recovery, measured WAN rates and simultaneous device enforcement, Npcap and WFP teardown, and older application binaries against upgraded data require isolated hardware or a disposable system. Obtain sanitized event logs or a crash dump to diagnose a Windows crash. No live network changes or local setup runs.
+
 # P2 editor and workbook follow-up
 
 Windows run 52927962656 on 0c3902e passed after 52927457892 reproduced HTTP 413 for an exact-size workbook request. The regression fixture sends valid JSON with Arabic content padded to 4,194,304 bytes and one byte above. It checks both fixed and chunked transfers, refusal above the cap, and successful workbook content immediately after each refusal.

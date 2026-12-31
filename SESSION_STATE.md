@@ -1,3 +1,11 @@
+# 1.0.71 candidate on audit/import-drafts-71
+
+Base v1.0.70 at 0d934b6dda6a66549bac4ca94cc46b6c1cb49439 passed [Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52929551595) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52929551559). No later release was present when work began.
+
+[Detached drafts](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52944824128) passed on f8e76d9, [backup boundaries](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945060781) on 41c0e4f and [report windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945224373) on ddbab9b. [Recovery and route checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52945663904) cover ebe6a65. Verify the final candidate, main, tag and release hashes before treating 1.0.71 as published.
+
+First open P2 task is physical mobile recovery with a dirty Windows editor and an isolated host. Follow with busy report periods on a phone and native driver shutdown. Keep remote repair and reset disabled. No new schedule. Counts remain 17 of 22 and 73 partial, 2 missing, 2 local limitations of 77.
+
 # P2 · 1.0.70 group editor and workbook review
 
 Stable 1.0.69 at e9120212ef6fa7c2ba3332a5a6845886424f02d2 passed Windows runs 52926652427 and 52927414291 and publish run 52927414182. The tag matched main. Public Setup_1.0.69.exe was 62,123,673 bytes. SHA-256 eed06cc696dbefad96946dc38b62ad63a3e62f085ff279b806fd632321b7e3e1 matched the manifest and GitHub asset digest.

@@ -1,3 +1,9 @@
+# 1.0.71 review
+
+An unloaded dirty group editor survives navigation. Both transfer stages now reject it before writing, consume conflicted previews and require fresh review. Editor unload stops its timer. Import expiration, dashboard replacement and shutdown detach the preview handler. Capture closes the bandwidth timer before callback detachment and releases the callback lock before stopping the device. The [two-hour trace](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52899110901) ends at 9,030 synthetic cycles and 956 handles. It cannot establish native stop latency. NuGet reported no known vulnerable direct or transitive packages for HotspotManager at review time.
+
+Network review requires administrator reauthentication, consent, a current token incorporating adapter IDs, and idle route state. It only opens the local panel. The token cannot guarantee adapter identity during a later OS operation. Remote mutation still needs serialized execution, identity and permission checks at each effect, failure injection and recovery of partial state. No service or adapter change was attempted on the development PC.
+
 # P2 findings after 1.0.69
 
 Rebuilding the group editor on navigation silently dropped unsaved settings. Desktop now retains at most one detached dirty editor per window. Its dispatcher timer stops on unload. A conflicting configuration or cycle revision requires manual review before editing can resume. The browser compares only editable fields and membership. Cancelling a switch retains the existing form. No draft data is stored in browser persistence.

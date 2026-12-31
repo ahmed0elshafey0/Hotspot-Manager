@@ -1,3 +1,7 @@
+# 1.0.71 parity review
+
+Recounted 77 rows with 73 partial, two missing and two local limitations. Individual requests and events share the desktop 10,000 row windows. Sessions and alerts share 5,000. The dashboard accepts 367 inclusive local dates. Its dedicated blocked-only query filters before limiting. A desktop outcome filter searches the loaded window. CSV and Excel use all filtered pages, subject to Excel byte limits. Mobile import recovery is simulated. Physical use, accessibility and large profiles remain open.
+
 # Desktop and web coverage
 
 P2 after 1.0.69. Run 52927962656 adds group and profile draft protection and the precise workbook byte boundary. These operations remain partial until cross-device review. No new operation or status change.
