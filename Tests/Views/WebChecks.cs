@@ -112,6 +112,8 @@ internal static class WebChecks
         await using var dash = new LanDashboard(loopback,port,LanDashboard.CreateCredential(password),
             (command,requireSession) =>
             {
+                if (command.Action=="reports" && command.Period=="exact")
+                    return Task.FromResult<object>(new { TotalBytes=9007199254740993L, Small=42L, Minimum=long.MinValue });
                 if (command.Action=="delayed") Interlocked.Add(ref tick,600000);
                 requireSession();
                 if(command.Current!=null || command.ToString().Contains("wifi-test-secret")) throw new Exception("Credential forwarded to dispatcher or log");
@@ -240,6 +242,13 @@ internal static class WebChecks
         using(var publicCertificate=new X509Certificate2(await (await client.PostAsJsonAsync("/certificate",query)).Content.ReadAsByteArrayAsync()))
             if(publicCertificate.HasPrivateKey || publicCertificate.GetCertHashString(HashAlgorithmName.SHA256)!=dash.Fingerprint)
                 throw new Exception("Certificate export did not match the public listener certificate");
+        using(var exactReport=await client.PostAsJsonAsync("/api",new { action="reports",period="exact" }))
+        {
+            var exact=await exactReport.Content.ReadFromJsonAsync<JsonElement>();
+            if (exact.GetProperty("totalBytes").GetString()!="9007199254740993" ||
+                exact.GetProperty("minimum").GetString()!="-9223372036854775808" || exact.GetProperty("small").GetInt64()!=42)
+                throw new Exception("Report number precision lost in HTTPS response");
+        }
         await DeviceTransferChecks.Loopback(client);
         Interlocked.Add(ref tick,61000);
         foreach (var action in new[]{"wifiCredentials","wifiLimit"})

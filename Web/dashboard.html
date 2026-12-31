@@ -268,10 +268,11 @@ html[dir=rtl] .backArrow{transform:scaleX(-1)}
 </section>
 <section id="reports" class="stack" hidden>
 <details id="historyTools" hidden></details>
-<form id="query" class="stack"><div class="row"><label>من<input type="date" id="from" required></label><label>إلى<input type="date" id="to" required></label>
+<form id="query" class="stack"><div class="row">
+<select id="reportRange" aria-label="Date range / الفترة"><option value="">فترة مخصصة</option><option value="today">اليوم</option><option value="yesterday">أمس</option><option value="week">آخر ٧ أيام</option><option value="30" selected>آخر ٣٠ يومًا</option><option value="month">الشهر الحالي</option><option value="prior">الشهر الماضي</option></select><label>من<input type="date" id="from" required></label><label>إلى<input type="date" id="to" required></label>
 <select id="device"></select><select id="category"><option value="usage">الاستهلاك</option><option value="hourly">الاستهلاك بالساعة</option><option value="sessions">الجلسات</option><option value="requests">طلبات المواقع</option><option value="domains">النطاقات الأكثر طلبًا</option><option value="deniedDomains">أكثر النطاقات حظرًا</option><option value="blocked">محاولات محظورة</option><option value="alerts">تنبيهات الحصة</option><option value="events">الأحداث</option></select>
 <button>عرض</button><button type="button" class="soft" id="csv" disabled>CSV</button><button type="button" class="soft" id="xlsx" disabled>XLSX</button></div>
-<small>طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب و٥٠٠ سجل لكل فئة أخرى ضمن الفترة.</small>
+<small>طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب، وأعلى ١٠٠ نطاق، و٥٠٠ سجل لكل من الجلسات والأحداث والتنبيهات. التصدير يشمل كل صفحات النتائج المفلترة.</small>
 <div id="comparison"></div><input type="search" id="findRecord" placeholder="بحث في السجلات"><div class="row"><select id="resultStatus" aria-label="Status / الحالة" hidden></select><select id="resultSignal" aria-label="Signal / طريقة الرصد" hidden></select></div>
 <small>تطابق القاعدة لا يؤكد الحظر. تطبيق الفلتر يعني أن ويندوز قبل قاعدة الحظر.</small>
 <div id="results"></div><div id="reportActions" class="row"></div></form>
@@ -305,6 +306,7 @@ const language=$('language');
 language.value=localStorage.getItem('language')||'auto';
 const tr=(en,ar)=>(language.value==='auto'?desktop:language.value)==='ar'?ar:en;
 const labels={
+ "فترة مخصصة":"Custom range","اليوم":"Today","أمس":"Yesterday","آخر ٧ أيام":"Last 7 days","آخر ٣٠ يومًا":"Last 30 days","الشهر الحالي":"This month","الشهر الماضي":"Last month",
  "الاستهلاك بالساعة":"Hourly usage",
  "إعدادات الجلسة":"Session settings","مهلة الخمول بالدقائق":"Idle timeout in minutes","الحد الأقصى بالساعات":"Maximum lifetime in hours",
  "السماح بتذكر تسجيل الدخول":"Allow Remember me","تجديد الجلسة عند التفاعل":"Renew on interaction",
@@ -383,7 +385,7 @@ const labels={
  "تنبيهات الحصة": "Quota alerts",
  "الأحداث": "Events",
  "عرض": "View",
- "طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب و٥٠٠ سجل لكل فئة أخرى ضمن الفترة.": "DNS queries do not confirm visits. Up to 1,000 requests and 500 records per other history category for this period."
+ "طلبات DNS لا تثبت زيارة الموقع. تُعرض أحدث ١٠٠٠ طلب، وأعلى ١٠٠ نطاق، و٥٠٠ سجل لكل من الجلسات والأحداث والتنبيهات. التصدير يشمل كل صفحات النتائج المفلترة.": "DNS queries do not confirm visits. Up to 1,000 requests, 100 top domains and 500 each for sessions, events and alerts. Export includes all filtered pages."
 };
 const originals=[];
 const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
@@ -1422,12 +1424,30 @@ function overview(s){
   const line=node($('events'),'p','');node(line,'bdi',displayValue('eventType',row.eventType));node(line,'small',row.timestamp).dir='ltr';
  }
  for(const id of ['leaders','events'])if(!$(id).childElementCount)node($(id),'small',tr('No data yet','لا توجد بيانات بعد'));
+ syncReportDevices(s);
+}
+function syncReportDevices(s){
  const selected=$('device').value;
  $('device').replaceChildren(new Option(tr('All devices','كل الأجهزة'),''));
  for(const d of s.clients)$('device').add(new Option(d.name+' · '+d.mac,d.mac));
  $('device').value=selected;
+ if(selected && $('device').selectedIndex<0){
+  $('device').add(new Option(tr('Unavailable device','جهاز غير متاح')+' · '+selected,selected));
+  $('device').value=selected;
+  if(rows.length||!$('device').dataset.unavailable)clearReport();
+  $('device').dataset.unavailable='yes';
+  $('device').selectedOptions[0].disabled=true;
+ }
+ else delete $('device').dataset.unavailable;
+ if(s.reportToday && !$('reportRange').dataset.initialized){
+  $('reportRange').dataset.initialized='yes';
+  applyRange();
+ }
 }
-function mb(n){return (n/1048576).toFixed(2)+' MiB'}
+function mb(n){
+ const hundredths=(BigInt(n)*100n+524288n)/1048576n;
+ return hundredths/100n+'.'+String(hundredths%100n).padStart(2,'0')+' MiB'
+}
 function failure(e){$('alert').textContent=e instanceof TypeError?tr('Lost connection. Check the local HTTPS address.','انقطع الاتصال. تحقّق من عنوان HTTPS المحلي.'):e.message}
 function setupAccount(account){
  $('accountForm').reset();delete $('accountForm').dataset.revision;
@@ -1549,11 +1569,26 @@ $('change').onsubmit=async e=>{
  }catch(err){failure(err)}
 };
 function localDate(days){
- const d=new Date();d.setDate(d.getDate()-days);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)
+ // Use the reporting machine's calendar, independent of the phone's time zone.
+ const now=new Date();
+ const today=state?.reportToday||new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+ return new Date(Date.parse(today+'T00:00:00Z')-days*86400000).toISOString().slice(0,10)
 }
+function applyRange(){
+ const range=$('reportRange').value;
+ if(!range)return;
+ const today=new Date(localDate(0)+'T00:00:00Z');
+ const month=offset=>new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth()+offset,1)).toISOString().slice(0,10);
+ $('from').value=range==='prior'?month(-1):range==='month'?month(0):localDate({today:0,yesterday:1,week:6,'30':29}[range]);
+ $('to').value=localDate(range==='prior'?today.getUTCDate():range==='yesterday'?1:0);
+ clearReport();
+}
+$('reportRange').onchange=applyRange;
+$('from').onchange=$('to').onchange=()=>{$('reportRange').value=''};
 $('from').value=localDate(29);$('to').value=localDate(0);
 let rows=[],filtered=[],pageIndex=0,reportSerial=0;
 const headings={
+ downloadBytes:['Download bytes','بايتات التنزيل'],uploadBytes:['Upload bytes','بايتات الرفع'],
  lastSeen:['Last seen','آخر ظهور'],requests:['Requests','الطلبات'],devices:['Devices','الأجهزة'],
  deviceName:['Device','الجهاز'],macAddress:['MAC','MAC'],ipAddress:['IP','IP'],started:['Started','البداية'],ended:['Ended','النهاية'],
  download:['Download','التنزيل'],upload:['Upload','الرفع'],total:['Total','الإجمالي'],duration:['Duration','المدة'],result:['Result','النتيجة'],
@@ -1630,12 +1665,19 @@ function outcomeText(parent,value){
  mark.dataset.kind=value||'Unknown';
  return mark
 }
+const reportMetadata=new Set(['id','totalBytes','downloadBytes','uploadBytes']);
 function refreshSelectors(){
- for(const [id,key,all] of [['resultStatus','outcome',tr('All outcomes','كل الحالات')],['resultSignal','detectionMethod',tr('All signals','كل طرق الرصد')]]){
-  const select=$(id),old=select.value;
-  const values=new Set(rows.map(r=>r[key]).filter(Boolean));
+ const first=rows[0]||{};
+ const status='eventType' in first?'eventType':'result' in first?'result':'period' in first?'period':'outcome';
+ const signal='level' in first?'level':'detectionMethod';
+ for(const [id,key] of [['resultStatus',status],['resultSignal',signal]]){
+  const select=$(id),old=select.dataset.field===key?select.value:'';
+  const values=new Set(rows.map(r=>r[key]).filter(v=>v!=null&&v!=='').map(String));
+  const label=tr(...headings[key]);
   select.hidden=!values.size;
-  select.replaceChildren(new Option(all,''));
+  select.dataset.field=key;
+  select.setAttribute('aria-label',label);
+  select.replaceChildren(new Option(label+' · '+tr('All','الكل'),''));
   for(const value of values)select.add(new Option(displayValue(key,value),value));
   if(values.has(old))select.value=old;
  }
@@ -1643,10 +1685,12 @@ function refreshSelectors(){
 $('resultSignal').onchange=$('resultStatus').onchange=()=>showRecords();
 function showRecords(index=0){
  refreshSelectors();
- pageIndex=index;
  const query=$('findRecord').value.toLowerCase().trim();
- const status=$('resultStatus').value,signal=$('resultSignal').value;
- filtered=rows.filter(r=>(!status||r.outcome===status)&&(!signal||r.detectionMethod===signal)&&Object.entries(r).some(([k,v])=>String(displayValue(k,v)).toLowerCase().includes(query)));
+ const criteria=[$('resultStatus'),$('resultSignal')].filter(select=>select.value);
+ filtered=rows.filter(row=>criteria.every(select=>String(row[select.dataset.field])===select.value)&&
+  (!query||Object.entries(row).some(([key,value])=>!reportMetadata.has(key)&&
+   [value,displayValue(key,value)].some(text=>String(text??'').toLowerCase().includes(query)))));
+ pageIndex=index=Math.max(0,Math.min(index,Math.ceil(filtered.length/25)-1));
  $('xlsx').disabled=$('csv').disabled=!filtered.length;
  const out=$('results'),actions=$('reportActions');
  out.replaceChildren();actions.replaceChildren();out.scrollTop=0;
@@ -1655,7 +1699,7 @@ function showRecords(index=0){
  for(const r of filtered.slice(index*25,index*25+25)){
   const item=node(list,'article','');
   for(const [key,value] of Object.entries(r)){
-   if(['id','totalBytes'].includes(key))continue;
+   if(reportMetadata.has(key))continue;
    const cell=node(item,'div','');node(cell,'small',headings[key]?tr(...headings[key]):key);
    if(key==='outcome')outcomeText(cell,value);else if(key==='domain')siteName(cell,value);else node(cell,'bdi',displayValue(key,value))
   }
@@ -1668,6 +1712,10 @@ function showRecords(index=0){
 $('findRecord').oninput=()=>showRecords();
 $('query').onsubmit=async e=>{
  e.preventDefault();
+ if($('reportRange').value)applyRange();
+ if($('device').selectedIndex<0||$('device').selectedOptions[0].disabled){
+  clearReport();$('results').textContent=tr('Select an available device.','اختر جهازًا متاحًا.');return;
+ }
  const cat=$('category').value,serial=++reportSerial;
  $('xlsx').disabled=$('csv').disabled=true;
  rows=[];filtered=[];refreshSelectors();$('reportActions').replaceChildren();
@@ -1678,8 +1726,8 @@ $('query').onsubmit=async e=>{
   if(serial!==reportSerial)return;
   rows=data.ranks||data[cat];
   $('results').replaceChildren();
-  if(cat==='sessions')$('comparison').textContent=tr('Total device connection time · ','إجمالي وقت اتصال الأجهزة · ')+Math.floor(data.connectedSeconds/3600)+'h '+Math.floor(data.connectedSeconds%3600/60)+'m';
-  if(cat==='usage')$('comparison').textContent=mb(data.usage.reduce((a,v)=>a+v.totalBytes,0))+tr(' · Previous period ',' · الفترة السابقة ')+mb(data.previous);
+  if(cat==='sessions')$('comparison').textContent=tr('Total device connection time · ','إجمالي وقت اتصال الأجهزة · ')+Math.floor(data.connectedSeconds/3600)+'h '+Math.floor(data.connectedSeconds%3600/60)+'m'+tr(' in range · Rows show whole sessions',' ضمن الفترة · الصفوف تعرض الجلسات كاملة');
+  if(cat==='usage')$('comparison').textContent=mb(data.usage.reduce((a,v)=>a+BigInt(v.totalBytes),0n))+tr(' · Previous period ',' · الفترة السابقة ')+mb(data.previous);
   $('findRecord').value='';showRecords();
  }catch(err){if(serial===reportSerial){$('results').textContent='';failure(err)}}
 };
@@ -1694,11 +1742,13 @@ function reportCells(){
 }
 $('xlsx').onclick=async()=>{
  if(!filtered.length)return;
+ const serial=reportSerial,batch=filtered;
  $('xlsx').disabled=true;
  try{
   const file=await post('workbook',{rows:reportCells(),rtl:root.dir==='rtl'});
+  if(serial!==reportSerial||batch!==filtered)return;
   const a=document.createElement('a');a.download='RoutePilot.xlsx';a.href=URL.createObjectURL(file);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
- }catch(err){failure(err)}finally{$('xlsx').disabled=!filtered.length}
+ }catch(err){if(serial===reportSerial&&batch===filtered)failure(err)}finally{if(batch===filtered)$('xlsx').disabled=!filtered.length}
 };
 $('csv').onclick=()=>{
  if(!filtered.length)return;
@@ -2110,6 +2160,7 @@ async function pollDashboard(){
   else if($('clients').hidden && $('sites').hidden && $('settings').hidden && $('reports').hidden)render();
   else if(!$('clients').hidden)refreshDeviceCards(next);
   else if(!$('settings').hidden)renderPreferences(next);
+ else if(!$('reports').hidden)syncReportDevices(next);
  }catch(e){failure(e)}finally{polling=false}
 }
 let pollTimer=setTimeout(schedulePoll,3000);

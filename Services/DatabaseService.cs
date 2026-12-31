@@ -799,11 +799,14 @@ public sealed partial class DatabaseService
             SELECT s.Id, COALESCE(NULLIF(d.DisplayName,''),NULLIF(d.DetectedName,''),s.DeviceMac), s.DeviceMac, s.IpAddress,
                    s.StartedUtc, COALESCE(s.EndedUtc,''), s.DownloadBytes, s.UploadBytes, s.EndReason
             FROM DeviceSessions s LEFT JOIN Devices d ON UPPER(d.MacAddress)=UPPER(s.DeviceMac)
-            WHERE s.StartedUtc >= $start AND s.StartedUtc < $end
+            WHERE s.StartedUtc < $end
+              AND (s.StartedUtc >= $start OR COALESCE(s.EndedUtc,$now) > $start)
               AND ($device IS NULL OR UPPER(s.DeviceMac)=UPPER($device))
             ORDER BY s.StartedUtc DESC, s.Id DESC LIMIT $limit;
             """;
         BindReportRange(command, from, to, mac);
+        var now=DateTime.UtcNow;
+        command.Parameters.AddWithValue("$now",now.ToString("O"));
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 5000));
         using var reader = command.ExecuteReader();
         var rows = new List<ConnectionSessionReportRow>();
@@ -811,7 +814,7 @@ public sealed partial class DatabaseService
         {
             var start = ParseUtc(reader.GetString(4));
             var endText = reader.GetString(5);
-            var end = string.IsNullOrWhiteSpace(endText) ? DateTime.UtcNow : ParseUtc(endText);
+            var end = string.IsNullOrWhiteSpace(endText) ? now : ParseUtc(endText);
             var down = reader.GetInt64(6); var up = reader.GetInt64(7);
             rows.Add(new ConnectionSessionReportRow { Id=reader.GetInt64(0), DeviceName=reader.GetString(1), MacAddress=reader.GetString(2), IpAddress=reader.GetString(3),
                 Started=start.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), Ended=string.IsNullOrWhiteSpace(endText) ? "In progress" : end.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),

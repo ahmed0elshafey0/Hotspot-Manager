@@ -43,7 +43,7 @@ internal static class ReportWorkbook
             <Relationships xmlns="{Package}"><Relationship Id="rId1" Type="{Document}/worksheet" Target="worksheets/report.xml"/></Relationships>
             """);
         using var stream = zip.CreateEntry("xl/worksheets/report.xml").Open();
-        using var xml = XmlWriter.Create(stream);
+        using var xml = XmlWriter.Create(stream,new XmlWriterSettings { NewLineHandling=NewLineHandling.Entitize });
         xml.WriteStartElement("worksheet",Sheet);
         xml.WriteRaw($"<sheetViews><sheetView workbookViewId=\"0\" rightToLeft=\"{(rtl?1:0)}\"><pane ySplit=\"1\" topLeftCell=\"A2\" state=\"frozen\"/></sheetView></sheetViews>");
         xml.WriteRaw($"<cols><col min=\"1\" max=\"{rows[0].Length}\" width=\"26\" customWidth=\"1\"/></cols>");
@@ -56,7 +56,10 @@ internal static class ReportWorkbook
                 xml.WriteStartElement("c",Sheet);
                 xml.WriteAttributeString("t","inlineStr");
                 xml.WriteStartElement("is",Sheet);
-                xml.WriteElementString("t",Sheet,value);
+                xml.WriteStartElement("t",Sheet);
+                xml.WriteAttributeString("xml","space",null,"preserve");
+                xml.WriteString(value);
+                xml.WriteEndElement();
                 xml.WriteEndElement();
                 xml.WriteEndElement();
             }

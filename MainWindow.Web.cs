@@ -439,7 +439,7 @@ public partial class MainWindow
                 if (c.Period == "hourly") return await Task.Run<object>(() => new {
                     hourly=_database.GetHourlyUsage(24,c.Mac,from,to).OrderByDescending(h=>h.HourLocal)
                         .Select(h=>new { timestamp=h.HourLocal.ToString("yyyy-MM-dd HH:mm"),download=FormatUsage(h.DownloadBytes),
-                            upload=FormatUsage(h.UploadBytes),total=FormatUsage(h.TotalBytes),h.TotalBytes }).ToArray() });
+                            upload=FormatUsage(h.UploadBytes),total=FormatUsage(h.TotalBytes),h.DownloadBytes,h.UploadBytes,h.TotalBytes }).ToArray() });
                 if (c.Period == "events") return await Task.Run<object>(() => new { events=_database.GetEventReports(500,from,to,c.Mac) });
                 if (c.Period == "alerts") return await Task.Run<object>(() => new { alerts=_database.GetQuotaAlertReports(500,from,to,c.Mac) });
                 if (c.Period == "sessions") return await Task.Run<object>(() => new {
@@ -609,6 +609,7 @@ public partial class MainWindow
         var full = data.Rules;
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
+            reportToday = DateTime.Today.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),
             preferences = CurrentPreferences(), retentionDays = _engineSettings.RetentionDays,
             accessLoadFailed = _trafficEngine.AccessLoadFailed,
             mapSource=mapSource?.Name,upstream=mapSource?.DefaultGatewayIPv4,mapOutput,

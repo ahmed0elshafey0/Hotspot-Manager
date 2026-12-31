@@ -2153,7 +2153,7 @@ public partial class MainWindow : Window
 
     private void ReportsTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!ReferenceEquals(sender, ReportsTabs) || ReportExportTypeCombo is null) return;
+        if (!ReferenceEquals(sender, ReportsTabs) || !ReferenceEquals(e.OriginalSource,ReportsTabs) || ReportExportTypeCombo is null) return;
         // Keep export type aligned with the active report tab; charts default to usage by device.
         var index = ReportsTabs.SelectedIndex;
         if (index >= 0 && index <= 3) ReportExportTypeCombo.SelectedIndex = index;

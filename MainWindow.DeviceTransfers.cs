@@ -64,7 +64,9 @@ public partial class MainWindow
         var policies = DashboardPolicyEdit.Version(_quotaState.Policies);
         if (profile!=null)
         {
-            if (_savedSessionLimit != SessionInput || !string.IsNullOrWhiteSpace(PolicyDomain.Text) || !string.IsNullOrWhiteSpace(WebsiteDomainBox.Text) ||
+            // Applying the profile reloads both DNS fields, including unsaved edits.
+            if (PrimaryDnsBox.Text!=(_engineSettings.PrimaryDns??"") || SecondaryDnsBox.Text!=(_engineSettings.SecondaryDns??"") ||
+                _savedSessionLimit != SessionInput || !string.IsNullOrWhiteSpace(PolicyDomain.Text) || !string.IsNullOrWhiteSpace(WebsiteDomainBox.Text) ||
                 !StartOnLogonToggle.IsEnabled) throw new DashboardConflictException();
             var live=JsonSerializer.SerializeToUtf8Bytes(new { _engineSettings, _quotaState.TotalQuotaGb,
                 rules=_database.GetWebsiteBlockRules().OrderBy(r=>r.Domain).Select(r=>new {r.Domain,r.IsEnabled}) });

@@ -86,6 +86,25 @@ internal static class DeviceTransferChecks
         Reject(pending);
         if(cap.Text!="3.67")throw new Exception("Profile replaced an unsaved limit");
         cap.Text=originalCap;
+        var dns=(System.Windows.Controls.TextBox)window.FindName("PrimaryDnsBox");
+        var originalDns=dns.Text;
+        var dnsPending=pending with {Ticket=PreviewProfile()};
+        dns.Text="192.0.2.47";
+        Reject(dnsPending);
+        if(dns.Text!="192.0.2.47")throw new Exception("Profile replaced an unsaved DNS field");
+        dns.Text=originalDns;
+        var password=(System.Windows.Controls.PasswordBox)window.FindName("PasswordBox");
+        var routePending=pending with {Ticket=PreviewProfile()};
+        var originalPassword=password.Password;
+        password.Password="draft-only";
+        password.Password=originalPassword;
+        Reject(routePending);
+        var host=(System.Windows.Controls.ContentControl)window.FindName("GroupHost");
+        var groupPending=pending with {Ticket=PreviewProfile()};
+        host.Content=new GroupsEditor(()=>new(),()=>[],_=>throw new Exception("Unexpected write"));
+        try { Reject(groupPending); }
+        finally { host.Content=null; }
+        Console.WriteLine("DNS draft, routing revision and open group editor conflicts passed");
         var approved=pending with {Ticket=PreviewProfile()};
         Reject(approved with {Session=Guid.NewGuid()});
         window.TransferDevices(approved,()=>{});

@@ -148,7 +148,10 @@ public partial class MainWindow : Window
     {
         if (_initializingReportFilters) return;
         if (ReferenceEquals(sender, ReportDeviceFilterCombo) || ReferenceEquals(sender, ReportFromDatePicker) || ReferenceEquals(sender, ReportToDatePicker))
+        {
             ReloadDateSensitiveReportData();
+            PopulateReportValueFilter();
+        }
         ApplyReportFilters();
     }
 
@@ -303,7 +306,9 @@ public partial class MainWindow : Window
         ReportFilterStatusText.Visibility = Visibility.Collapsed;
         ReportFilterStatusText.Message = "";
 
-        _filteredSessionReportRows = _allSessionReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Started, from, to) && SearchMatch(search, r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result) && (ReportsTabs.SelectedIndex != 0 || ValueMatch(0, valueFilter, r.Result))).ToList();
+        // SQL has already matched sessions overlapping the period, including those
+        // starting the previous day. Keep full session times and totals in the rows.
+        _filteredSessionReportRows = _allSessionReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && SearchMatch(search, r.DeviceName, r.IpAddress, r.MacAddress, r.Started, r.Ended, r.Duration, r.Download, r.Upload, r.Total, r.Result) && (ReportsTabs.SelectedIndex != 0 || ValueMatch(0, valueFilter, r.Result))).ToList();
         _filteredEventReportRows = _allEventReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.EventType, r.Details) && (ReportsTabs.SelectedIndex != 1 || ValueMatch(1, valueFilter, r.EventType))).ToList();
         _filteredSiteVisitReportRows = _allSiteVisitReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.IpAddress, r.Domain, r.DetectionMethod, r.Outcome, UiLanguage.Display(r.Outcome), UiLanguage.Display(r.DetectionMethod)) && (ReportsTabs.SelectedIndex != 2 || ValueMatch(2, valueFilter, r.DetectionMethod, r.Outcome))).ToList();
         _filteredQuotaAlertReportRows = _allQuotaAlertReportRows.Where(r => DeviceMatch(r.MacAddress, mac) && DateMatch(r.Timestamp, from, to) && SearchMatch(search, r.Timestamp, r.DeviceName, r.MacAddress, r.Period, r.Level, r.Used, r.Limit, r.Message) && (ReportsTabs.SelectedIndex != 3 || ValueMatch(3, valueFilter, r.Period, r.Level))).ToList();
@@ -449,6 +454,13 @@ public partial class MainWindow : Window
     private async void ExportReportsCsv_Click(object sender, RoutedEventArgs e)
     {
         if (!_databaseReady) return;
+        if (ReportFromDatePicker.SelectedDate > ReportToDatePicker.SelectedDate)
+        {
+            ApplyReportFilters();
+            ReportFilterPanel.Visibility=Visibility.Visible;
+            ReportFromDatePicker.Focus();
+            return;
+        }
         var choice = (ReportExportTypeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Connection sessions";
         var dialog = new SaveFileDialog
         {
@@ -518,11 +530,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string CsvEscape(string? value)
+    internal static string CsvEscape(string? value)
     {
         value ??= "";
-        if (value.TrimStart().FirstOrDefault() is '=' or '+' or '-' or '@') value = "'" + value;
-        return "\"" + value.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
+        var first = value.AsSpan();
+        while (!first.IsEmpty && (char.IsWhiteSpace(first[0]) || first[0]=='\uFEFF')) first=first[1..];
+        if (!first.IsEmpty && first[0] is '=' or '+' or '-' or '@') value = "'" + value;
+        return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
     private static string MakeSafeFileName(string value) => string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '-')).Trim('-');
 }

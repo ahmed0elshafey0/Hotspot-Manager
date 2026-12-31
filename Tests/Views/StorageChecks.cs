@@ -51,12 +51,12 @@ internal static class StorageChecks
             Console.WriteLine("SQLite usage receipt and restart replay passed");
 
             var book = Path.Combine(folder.FullName,"report.xlsx");
-            ReportWorkbook.Write(book,[["Device","MAC"],["=literal","جهاز & < >"]],true);
+            ReportWorkbook.Write(book,[["Device","MAC"],["=literal","جهاز & < >"],["9007199254740993","  أحمد\r\nجهاز  "]],true);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(book))
             {
                 using var stream=zip.GetEntry("xl/worksheets/report.xml").Open();
                 var xml=System.Xml.Linq.XDocument.Load(stream);
-                if (!xml.Root.Value.Contains("=literalجهاز & < >") || xml.Descendants().Any(e=>e.Name.LocalName=="f"))
+                if (!xml.Root.Value.Contains("=literalجهاز & < >9007199254740993  أحمد\r\nجهاز  ") || xml.Descendants().Any(e=>e.Name.LocalName=="f"))
                     throw new Exception("Workbook escaping");
             }
             using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))
@@ -159,7 +159,12 @@ internal static class StorageChecks
                 session.Parameters.AddWithValue("$b",start.AddMinutes(15).ToUniversalTime().ToString("O"));
                 session.ExecuteNonQuery();
             }
-            if (db.ConnectedSeconds(start,start,mac)!=900) throw new Exception("Cross-midnight duration");
+            if (db.ConnectedSeconds(start,start,mac)!=900 || db.GetSessionReports(1,start,start,mac).Count!=1 ||
+                db.GetSessionReports(1,start.AddDays(1),start.AddDays(1),mac).Count!=0)
+                throw new Exception("Cross-midnight session range");
+            if (HotspotManager.MainWindow.CsvEscape("أحمد,\"١\"\nسطر")!="\"أحمد,\"\"١\"\"\nسطر\"" ||
+                HotspotManager.MainWindow.CsvEscape("\uFEFF  =2+2")!="\"'\uFEFF  =2+2\"")
+                throw new Exception("CSV literal or line break lost");
             if (db.PurgeHistory(start,start.AddDays(1),mac,true)!=1 || db.GetUsageForLocalDay(start)!=(0L,0L) ||
                 db.GetUsageForLocalDay(start.AddDays(-1))!=(10L,12L) || db.GetDevices().Count!=1 ||
                 !db.CheckStorage().StartsWith("ok") || folder.GetFiles("*.bak").Length!=2)

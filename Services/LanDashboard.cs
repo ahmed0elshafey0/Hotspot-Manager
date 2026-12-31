@@ -573,7 +573,9 @@ internal sealed class LanDashboard : IAsyncDisposable
                 var response = await execute(command,RequireLiveSession);
                 if(command.Action is not ("state" or "reports" or "icons" or "updateStatus" or "health")) Log(current.User.Username,command.Action);
                 RequireLiveSession();
-                await res.WriteAsJsonAsync(response);
+                if (command.Action=="reports")
+                    await res.WriteAsJsonAsync(response,ReportNumbers.Options,context.RequestAborted);
+                else await res.WriteAsJsonAsync(response);
             }
             catch (Microsoft.AspNetCore.Http.BadHttpRequestException ex) when (!res.HasStarted && ex.StatusCode==413) { res.StatusCode=413; }
             catch (SharingBusyException) when (!res.HasStarted) { res.StatusCode=423; }
