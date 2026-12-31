@@ -75,7 +75,12 @@ summary{color:var(--ink)}
 .quota.unmetered{background:var(--soft);border:1px solid var(--line);font-size:12px}
 .quota b{width:100%;line-height:1.35}
 .quota[role=progressbar] b{background:linear-gradient(to right,#fff var(--used),var(--ink) var(--used));background-clip:text;-webkit-background-clip:text;color:transparent}
-@media(forced-colors:active){:focus-visible{outline-color:Highlight}button:disabled{color:GrayText}.quota[role=progressbar] b{color:CanvasText;background:none}}
+@media(forced-colors:active){
+ :focus-visible{outline-color:Highlight}
+ button:disabled{color:GrayText}
+ .quota[role=progressbar] b{color:CanvasText;background:none}
+ .quota[role=progressbar] span{forced-color-adjust:none;background:Highlight;top:auto;height:4px}
+}
 .unknown-toggle{width:100%;background:var(--soft);color:var(--ink);text-align:start}
 .quota span{position:absolute;inset:0 auto 0 0;z-index:-1;background:#176648;border-radius:5px}
 .quota .medium{background:#ac550d}.quota .high{background:#ae445a}

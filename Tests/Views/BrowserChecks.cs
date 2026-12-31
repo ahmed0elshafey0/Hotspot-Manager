@@ -26,6 +26,8 @@ internal static class BrowserChecks
                 <script>
                 (async()=>{
                 try {
+                  const forced=matchMedia('(forced-colors: active)').matches;
+                  if(location.hash==='#contrast'&&!forced)throw Error('Forced colors inactive');
                   loginView(true);
                   for (const lang of ['en','ar']) for (const theme of ['mint','blue','dark','redwood']) {
                     language.value=lang;language.onchange();
@@ -148,10 +150,15 @@ internal static class BrowserChecks
                     meter(probe,percent);
                     const bar=probe.firstChild,fill=bar.querySelector('span'),caption=bar.querySelector('b');
                     const rect=bar.getBoundingClientRect(),label=caption.getBoundingClientRect();
-                    if(getComputedStyle(caption).backgroundColor!=='rgba(0, 0, 0, 0)'||!getComputedStyle(caption).backgroundImage.includes('gradient')||rect.height<28 || Math.abs(rect.top+rect.height/2-label.top-label.height/2)>1 ||
+                    const textStyle=getComputedStyle(caption),fillStyle=getComputedStyle(fill);
+                    const invalidColors=forced
+                      ? textStyle.backgroundImage!=='none'||textStyle.color==='rgba(0, 0, 0, 0)'||
+                        fillStyle.height!=='4px'||fillStyle.backgroundColor===getComputedStyle(bar).backgroundColor
+                      : textStyle.backgroundColor!=='rgba(0, 0, 0, 0)'||!textStyle.backgroundImage.includes('gradient')||
+                        fillStyle.backgroundColor!==(percent>=80?'rgb(174, 68, 90)':percent>=50?'rgb(172, 85, 13)':'rgb(23, 102, 72)');
+                    if(invalidColors||rect.height<28 || Math.abs(rect.top+rect.height/2-label.top-label.height/2)>1 ||
                        Math.abs(rect.left+rect.width/2-label.left-label.width/2)>1 || caption.textContent!==percent+'%' ||
-                       Math.abs(fill.getBoundingClientRect().width-rect.width*percent/100)>1 ||
-                       getComputedStyle(fill).backgroundColor!==(percent>=80?'rgb(174, 68, 90)':percent>=50?'rgb(172, 85, 13)':'rgb(23, 102, 72)'))
+                       Math.abs(fill.getBoundingClientRect().width-rect.width*percent/100)>1)
                       throw Error('Quota bar '+percent);
                     probe.remove();
                   }
@@ -234,7 +241,9 @@ internal static class BrowserChecks
                     $('resultStatus').value='';$('resultSignal').value='';
                   rows=['Observed','Blocked','Rule match','Filter applied','Allowed','Unknown'].map(outcome=>({outcome,detectionMethod:'DNS'}));
                   showRecords();
-                  if(new Set(Array.from(document.querySelectorAll('#resultRows .outcome'),el=>getComputedStyle(el).color)).size!==4)throw Error('Status colors');
+                  const outcomes=Array.from(document.querySelectorAll('#resultRows .outcome'));
+                  if(outcomes.length!==6||outcomes.some(el=>!el.textContent.trim()))throw Error('Missing status text');
+                  if(!forced&&new Set(outcomes.map(el=>getComputedStyle(el).color)).size!==4)throw Error('Status colors');
                   $('resultStatus').value='Blocked';$('resultSignal').value='DNS';showRecords();
                   if(filtered.length!==1||filtered[0].outcome!=='Blocked')throw Error('Status filter');
                   }
@@ -419,15 +428,16 @@ internal static class BrowserChecks
                 </script>
                 </html>
                 """));
-            foreach (int width in new[] { 320, 360, 390, 768, 1366, 1920 })
+            foreach (var (width,contrast) in new[] { (320,false), (360,false), (390,false), (768,false), (1366,false), (1920,false), (390,true) })
             {
                 var info = new ProcessStartInfo(browser)
                 {
                     UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true,
                     ArgumentList = { "--headless", "--disable-gpu", "--no-first-run", "--disable-background-networking",
-                        "--user-data-dir=" + Path.Combine(folder.FullName,"profile" + width),
-                        "--window-size=" + width + ",800", "--dump-dom", new Uri(file).AbsoluteUri }
+                        "--user-data-dir=" + Path.Combine(folder.FullName,"profile" + width + contrast),
+                        "--window-size=" + width + ",800", "--dump-dom", new Uri(file).AbsoluteUri + (contrast ? "#contrast" : "") }
                 };
+                if (contrast) info.ArgumentList.Insert(1,"--force-high-contrast");
                 using var process = Process.Start(info) ?? throw new Exception("Browser did not launch");
                 var result = process.StandardOutput.ReadToEndAsync();
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -436,7 +446,7 @@ internal static class BrowserChecks
                 var html = await result;
                 if (!html.Contains("<body>BROWSER_OK"))
                     throw new Exception("Browser check failed: " + html[Math.Max(0,html.Length-350)..]);
-                Console.WriteLine($"Dashboard navigation, themes and meters passed at width {width}");
+                Console.WriteLine($"Dashboard navigation, themes and meters passed at width {width}, forced colors={contrast}");
             }
         }
         finally
