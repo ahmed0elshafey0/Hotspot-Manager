@@ -4,6 +4,7 @@ internal static class CaptureLifecycleChecks
 {
     internal static async Task Run()
     {
+        await StopDuringPacket();
         using var meter = CaptureFixture.Meter();
         foreach (var failure in new[] { "Open", "StartCapture", "StopCapture" })
         {
@@ -47,5 +48,41 @@ internal static class CaptureLifecycleChecks
             source.VerifyClosed();
         }
         Console.WriteLine("200 repeated capture cycles, concurrent stop, failed startup, queued retry and late callbacks passed");
+    }
+
+    private static async Task StopDuringPacket()
+    {
+        using var meter = CaptureFixture.Meter();
+        var source = CaptureFixture.CreateDevice();
+        await source.Start(meter);
+        try
+        {
+            meter.PrepareEthernet("fixture");
+            throw new Exception("Allowed duplicate adapter preparation");
+        }
+        catch (InvalidOperationException) when (meter.IsWifi && meter.IsRunning) { }
+
+        using var inside = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        meter.SetDevicePolicy("02:00:00:00:00:2A", true, 128, true);
+        meter.DeviceQuotaReached += (_, _) =>
+        {
+            inside.Set();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Fixture callback stalled");
+        };
+        var packet = Task.Run(source.Emit);
+        if (!inside.Wait(TimeSpan.FromSeconds(5))) throw new Exception("Packet never reached the quota callback");
+        var stop = Task.Run(meter.Stop);
+        try
+        {
+            if (!SpinWait.SpinUntil(() => !meter.IsRunning, TimeSpan.FromSeconds(5)) || stop.IsCompleted)
+                throw new Exception("Shutdown did not drain the active callback");
+        }
+        finally { release.Set(); }
+        await Task.WhenAll(packet, stop).WaitAsync(TimeSpan.FromSeconds(5));
+        source.VerifyClosed();
+        if (meter.DrainSamples(1).Sum(s => s.BytesSent) != 128 || meter.DrainSamples(1).Sum(s => s.BytesSent) != 0)
+            throw new Exception("Final packet lost or counted twice");
+        Console.WriteLine("In-flight capture drained before close, final upload charged exactly once");
     }
 }

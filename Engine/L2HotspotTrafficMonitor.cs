@@ -287,6 +287,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     private async Task StartWifiCoreAsync()
     {
+        EnsureUnbound();
         _wifi = true;
         // Protect the virtual adapter before waiting for DHCP or the Npcap binding.
         var candidates = NetworkInterface.GetAllNetworkInterfaces()
@@ -321,6 +322,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     private void PrepareEthernetCore(string id, IPAddress? gateway)
     {
+        EnsureUnbound();
         _wifi=false;
         SetTotalQuota(0,false);
         _ethernetGateway = gateway;
@@ -333,12 +335,16 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         ProtectAdapter(adapter);
     }
 
+    private void EnsureUnbound()
+    {
+        if (_blocker != null || _device != null)
+            throw new InvalidOperationException("Stop the current monitor before preparing another adapter.");
+    }
+
     private void ProtectAdapter(NetworkInterface adapter)
     {
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess)
             throw new PlatformNotSupportedException("The L2 monitor requires Windows x64.");
-        if (_blocker != null || _device != null)
-            throw new InvalidOperationException("Stop the current monitor before preparing another adapter.");
         CaptureAdapterId = adapter.Id;
         _interfaceIndex = adapter.GetIPProperties().GetIPv4Properties()?.Index
             ?? throw new InvalidOperationException($"Enable IPv4 on '{adapter.Name}' before starting sharing.");
