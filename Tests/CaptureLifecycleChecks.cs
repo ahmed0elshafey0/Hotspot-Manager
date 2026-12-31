@@ -5,6 +5,7 @@ internal static class CaptureLifecycleChecks
     internal static async Task Run()
     {
         await StopDuringPacket();
+        await ConcurrentPolicies();
         using var meter = CaptureFixture.Meter();
         foreach (var failure in new[] { "Open", "StartCapture", "StopCapture" })
         {
@@ -48,6 +49,33 @@ internal static class CaptureLifecycleChecks
             source.VerifyClosed();
         }
         Console.WriteLine("200 repeated capture cycles, concurrent stop, failed startup, queued retry and late callbacks passed");
+    }
+
+    private static async Task ConcurrentPolicies()
+    {
+        using var meter=CaptureFixture.Meter();
+        var source=CaptureFixture.CreateDevice();
+        string[] keys=["02:00:00:00:00:2A","02:00:00:00:00:2B","02:00:00:00:00:2C"];
+        meter.SetClients(keys.Select((key,i)=>new HotspotClientAddresses(key,[$"192.168.1.{9+i}"])));
+        meter.SetDevicePolicy(keys[0],true,128*25,true);
+        meter.SetDevicePolicy(keys[1],true,128*75,true);
+        meter.SetDevicePolicy(keys[2],false,0,false);
+        var reached=new List<string>();
+        meter.DeviceQuotaReached+=(_,e)=>reached.Add(e.MacAddress);
+        await source.Start(meter);
+        Parallel.For(0,300,i=>{
+            byte suffix=(byte)(42+i%3);
+            source.EmitClient(suffix,true);
+            source.EmitClient(suffix,false);
+        });
+        meter.Stop();
+        source.VerifyClosed();
+        var samples=meter.DrainSamples(2);
+        long Sent(string key)=>samples.Where(s=>s.MacAddress==key).Sum(s=>s.BytesSent);
+        if(meter.LanBytes!=300*128 || meter.UploadBytes!=100*128 ||
+           Sent(keys[0])!=25*128 || Sent(keys[1])!=75*128 || Sent(keys[2])!=0 ||
+           !reached.Order().SequenceEqual(keys.Take(2)))throw new Exception("Concurrent LAN or quota isolation");
+        Console.WriteLine("Three simultaneous clients, two quota cutoffs, one denied and 300 excluded LAN frames passed");
     }
 
     private static async Task StopDuringPacket()

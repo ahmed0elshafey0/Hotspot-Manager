@@ -537,6 +537,22 @@ using (var meter = new L2HotspotTrafficMonitor())
     RouteRecovery.Run(()=>pending,()=>false,()=>throw new Exception("unexpected restart"),_=>errors++,
         delay=>{pending=false;return Task.CompletedTask;}).GetAwaiter().GetResult();
     Check(!pending && errors==1,"Cancel pending restore on manual changes");
+    foreach(var scenario in new[]{"normal","wired failure","wifi failure","exit","new share"})
+    {
+        bool wiredLive=true,wifi=scenario!="new share",closing=false;
+        int stops=0;
+        var safe=await RouteRecovery.StopForResetAsync(()=>wiredLive,()=>wifi,
+            ()=>{
+                wiredLive=scenario=="wired failure";
+                closing=scenario=="exit";
+                if(scenario=="new share")wifi=true;
+                return Task.CompletedTask;
+            },
+            ()=>{stops++;wifi=scenario=="wifi failure";return Task.CompletedTask;},()=>closing);
+        Check(safe==(scenario=="normal") && stops==(scenario is "normal" or "wifi failure"?1:0),
+            "Reset must preserve intent on failed stop, replacement or exit");
+    }
+    Console.WriteLine("Routing reset stop failures, interrupted shutdown and new share safeguards passed");
 }
 {
     var ip=new byte[1500];ip[0]=0x45;ip[9]=6;ip[32]=0x50;
@@ -620,6 +636,20 @@ Check(!clockGuard.Observe(cacheTime.AddHours(1),3600000),"Elapsed time alone is 
 Check(clockGuard.Observe(cacheTime.AddMonths(1),3601000),"Detect forward date jump");
 Check(clockGuard.Observe(cacheTime,3602000),"Detect restored date");
 Check(!clockGuard.Observe(cacheTime.AddSeconds(2),3604000),"Reconcile clock only once");
+foreach(var hoursAsleep in new[]{2,36})
+{
+    var beforePause=new DateTime(2026,12,31,23,55,0,DateTimeKind.Utc);
+    var afterPause=beforePause.AddHours(hoursAsleep);
+    var gap=new ClockChangeDetector(beforePause,0);
+    Check(!gap.Observe(afterPause,hoursAsleep*3600000L),"Suspend gap misclassified as a clock change");
+    var staleDns=new WebsiteAddressCache([oldIp],beforePause);
+    Check(staleDns.Current(afterPause).Count==0,"Expired DNS survived simulated resume");
+    int reconnects=0,readyChecks=0;
+    await RouteRecovery.Run(()=>true,()=>++readyChecks>2,()=>Task.FromResult(++reconnects==1),
+        ex=>throw ex,_=>Task.CompletedTask);
+    Check(reconnects==1 && readyChecks==3,"Multiple starts after simulated reconnect");
+}
+Console.WriteLine("Simulated 2 h and 36 h gaps, DNS expiry and delayed adapter recovery passed");
 var futureCache=new WebsiteAddressCache([oldIp],cacheTime.AddMonths(1));
 Check(futureCache.Current(cacheTime).Count==0,"Restoring the date must not pin DNS filters for a month");
 var appCache = new WebsiteAddressCache([oldIp], cacheTime);

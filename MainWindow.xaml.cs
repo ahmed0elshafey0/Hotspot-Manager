@@ -1103,14 +1103,16 @@ public partial class MainWindow : Window
 
     private async void RepairDhcp_Click(object sender, RoutedEventArgs e)
     {
-        if (_ethernetSharingActive || OutputModeCombo.SelectedIndex != 0 || IsWifiHotspotActive()) return;
+        if (HotspotBusy || OutputModeCombo.SelectedIndex != 0 || IsWifiHotspotActive()) return;
+        var reviewed=CurrentRouteToken();
         if (ThemedMessageDialog.Show(T(
             "Restart the Windows Internet Connection Sharing service (SharedAccess) to restore DHCP? This can briefly interrupt other virtual networks. Adapter addresses and device quotas will be kept. Start the hotspot after repair.",
             "إعادة تشغيل خدمة مشاركة الإنترنت في ويندوز لاستعادة توزيع العناوين؟ قد تنقطع الشبكات الافتراضية الأخرى مؤقتًا. ستبقى عناوين الكروت والحصص كما هي. شغّل الهوتسبوت بعد الإصلاح."),
             "Wi-Fi DHCP", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (HotspotBusy || !RouteStillReviewed(reviewed)) return;
         await RunRouteChangeAsync(async () =>
         {
-            if (_ethernetSharingActive || IsWifiHotspotActive() || OutputModeCombo.SelectedIndex != 0) return;
+            if (!RouteStillReviewed(reviewed) || _ethernetSharingActive || IsWifiHotspotActive() || OutputModeCombo.SelectedIndex != 0) return;
             RoutingStatusText.Message = T("Checking Windows sharing…", "جارٍ فحص مشاركة ويندوز…");
             try
             {
@@ -2830,29 +2832,42 @@ public partial class MainWindow : Window
 
     private bool IsTargetEthernetSelected() => IsEthernetAdapter(TargetAdapterSelector?.SelectedItem as AdapterRow);
 
-    private async void ResetRouting_Click(object sender, RoutedEventArgs e) =>
-        await RunRouteChangeAsync(ResetRoutingAsync);
-
-    private async Task ResetRoutingAsync()
+    private bool RouteStillReviewed(Guid reviewed)
     {
+        if (!_exiting && reviewed==CurrentRouteToken()) return true;
+        RoutingStatusText.Message=T("Routing changed. Review the adapters and try again.",
+            "اتغيّرت حالة التوجيه. راجع كروت الشبكة وحاول تاني.");
+        return false;
+    }
+
+    private async void ResetRouting_Click(object sender, RoutedEventArgs e)
+    {
+        if (_exiting || _routeGate.CurrentCount==0) return;
+        var reviewed=CurrentRouteToken();
+        bool wifi=IsWifiHotspotActive();
         var result = ThemedMessageDialog.Show(
             "Reset routing selections to the default Wi-Fi Hotspot mode? If a sharing service is currently active, it will be stopped first. Source selection will return to an adapter with an IPv4 default gateway where available. Existing Windows DNS settings will not be reverted automatically.",
             "Reset routing", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (result != MessageBoxResult.Yes) return;
-
-        ClearResume();
-        if (_ethernetSharingActive)
+        if (result != MessageBoxResult.Yes || !RouteStillReviewed(reviewed)) return;
+        if (wifi!=IsWifiHotspotActive())
         {
-            await StopEthernetSharingInternalAsync("Ethernet sharing stopped by routing reset.");
-            if (_ethernetSharingActive) return;
+            RoutingStatusText.Message=T("Wi-Fi status changed. Review routing again.",
+                "اتغيّرت حالة الواي فاي. راجع التوجيه تاني.");
+            return;
         }
-        if (IsWifiHotspotActive())
-        {
-            await StopHotspotInternalAsync("Wi-Fi hotspot stopped by routing reset.");
-            if (IsWifiHotspotActive()) return;
-        }
+        await RunRouteChangeAsync(ResetRoutingAsync);
+    }
 
+    private async Task ResetRoutingAsync()
+    {
+        if (!await RouteRecovery.StopForResetAsync(
+            ()=>_ethernetSharingActive, IsWifiHotspotActive,
+            ()=>StopEthernetSharingInternalAsync("Ethernet sharing stopped by routing reset.",preserveRoute:true),
+            ()=>StopHotspotInternalAsync("Wi-Fi hotspot stopped by routing reset.",preserveRoute:true),
+            ()=>_exiting)) return;
         await Task.Delay(700);
+        if (_exiting || _ethernetSharingActive || IsWifiHotspotActive()) return;
+        ClearResume();
         RefreshAdapters();
         var source = FindPreferredInternetSourceAdapter();
         var target = _adapters.FirstOrDefault(IsWirelessAdapter) ?? source ?? _adapters.FirstOrDefault();

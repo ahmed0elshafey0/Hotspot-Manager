@@ -434,6 +434,22 @@ internal static class ViewChecks
         wan.Id = Guid.NewGuid().ToString();
         if (routeToken == (Guid)CallRoute("CurrentRouteToken")) throw new Exception("Same-name adapter accepted stale confirmation");
         wan.Id = originalId;
+        var beforeDisconnect=(Guid)CallRoute("CurrentRouteToken");
+        wan.Status="Down";
+        var unplugged=(Guid)CallRoute("CurrentRouteToken");
+        wan.Status="Up";
+        if(beforeDisconnect==unplugged||beforeDisconnect==(Guid)CallRoute("CurrentRouteToken")||
+            (bool)CallRoute("RouteStillReviewed",unplugged))
+            throw new Exception("Cable cycle accepted stale network review");
+        var routeGate=(SemaphoreSlim)typeof(MainWindow).GetField("_routeGate",hidden).GetValue(window);
+        if(!routeGate.Wait(0))throw new Exception("Unexpected active route");
+        try
+        {
+            Func<Task> unexpected=()=>throw new Exception("Concurrent change executed");
+            if(!((Task)CallRoute("RunRouteChangeAsync",unexpected)).IsCompletedSuccessfully)
+                throw new Exception("Concurrent change queued");
+        }
+        finally {routeGate.Release();}
         CallRoute("SetRouteWaiting", true);
         var cancelRestore = (Button)window.FindName("CancelRestoreButton");
         if (stateLabel.Text != "Waiting to retry…" || cancelRestore.Visibility != Visibility.Visible)

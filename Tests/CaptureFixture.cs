@@ -49,6 +49,14 @@ public class CaptureFixture : DispatchProxy
 
     private PacketCapture Packet() => new((ICaptureDevice)this, new PcapHeader(0, 0, 128, 128), Frame);
     internal void Emit() => _packet?.Invoke(this, Packet());
+    internal void EmitClient(byte suffix,bool local)
+    {
+        var bytes=(byte[])Frame.Clone();
+        bytes[11]=suffix;
+        bytes[29]=(byte)(suffix-33);
+        if(local)new byte[]{192,168,1,100}.CopyTo(bytes,30);
+        _packet?.Invoke(this,new PacketCapture((ICaptureDevice)this,new PcapHeader(0,0,128,128),bytes));
+    }
 
     internal void VerifyClosed()
     {

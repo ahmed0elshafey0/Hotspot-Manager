@@ -305,13 +305,16 @@ public partial class MainWindow
     }
 
     // Labels can stay identical when Windows replaces an adapter.
-    private (string? Source, string? Target, string Label, int Revision, bool Waiting, bool Active) _routeIdentity;
+    private readonly record struct AdapterIdentity(string Id,string Status,string Address,string Gateway);
+    private static AdapterIdentity? RouteAdapter(object? item) => item is AdapterRow a
+        ? new(a.Id,a.Status,a.IPv4,a.DefaultGatewayIPv4) : null;
+    private (AdapterIdentity? Source, AdapterIdentity? Target, string Label, int Revision, bool Waiting, bool Active) _routeIdentity;
     private Guid _routeToken;
 
     private Guid CurrentRouteToken()
     {
-        var identity = ((AdapterSelector.SelectedItem as AdapterRow)?.Id,
-            (TargetAdapterSelector.SelectedItem as AdapterRow)?.Id, WebRoute(), _routeRevision,
+        var identity = (RouteAdapter(AdapterSelector.SelectedItem),
+            RouteAdapter(TargetAdapterSelector.SelectedItem), WebRoute(), _routeRevision,
             WaitingForSavedRoute, _ethernetSharingActive || _managedHotspot != null);
         if (_routeIdentity != identity || _routeToken == Guid.Empty)
         {
