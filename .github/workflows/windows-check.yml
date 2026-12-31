@@ -1,7 +1,7 @@
 name: Windows build and traffic checks
 on:
   push:
-    branches: [main, feature/network-studio, audit/import-drafts-71]
+    branches: [main, feature/network-studio, audit/regression-72]
   workflow_dispatch:
     inputs:
       capture_soak:

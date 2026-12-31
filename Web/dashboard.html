@@ -2075,7 +2075,13 @@ function deviceTransferPanel(){
  const controls=node(box,'div','','row');
  const status=node(box,'div','');status.setAttribute('role','status');status.tabIndex=-1;
  const review=node(box,'div','','stack');
+ function requireCleanEditors(){
+  if(drafts.size||$('policyForm').isDirty?.())
+   throw Error(tr('Finish device, group or speed profile edits and preview again.',
+    'أكمل تعديلات الأجهزة أو المجموعات أو باقات السرعة ثم أعد المعاينة.'));
+ }
  async function run(action){
+  if(panel.inert)return;
   panel.inert=true;status.textContent='';
   try{await action()}catch(e){status.textContent=e.message}
   finally{panel.inert=false;if(status.textContent)status.focus();else review.querySelector('strong')?.focus()}
@@ -2096,11 +2102,12 @@ function deviceTransferPanel(){
   review.replaceChildren();
   const file=upload.files[0];
   if(!file?.size||file.size>16777216)throw Error(tr('Select a JSON backup up to 16 MiB.','اختر نسخة JSON بحد أقصى 16 ميبيبايت.'));
-  if(drafts.size)throw Error(tr('Finish device edits first.','أكمل تعديل الأجهزة أولاً.'));
+  requireCleanEditors();
   const data=await post(mode.value==='profile'?'devices/profile-preview':'devices/preview',file);
+  requireCleanEditors();
   renderImport(review,data,(password,restoreAccess)=>run(async()=>{
    review.replaceChildren();
-   if(drafts.size)throw Error(tr('Finish device edits first.','أكمل تعديل الأجهزة أولاً.'));
+   requireCleanEditors();
    const result=await post('devices/apply',{ticket:data.ticket,current:password,restoreAccess,confirm:true});
    upload.value='';status.textContent=tr('Devices imported','تم استيراد الأجهزة')+' · '+result.imported;
    await send();

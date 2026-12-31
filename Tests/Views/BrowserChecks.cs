@@ -327,6 +327,28 @@ internal static class BrowserChecks
                   uploadFile.files=picked.files;
                   const previewUpload=transferPanel.querySelectorAll('button')[1];
                   drafts.clear();
+                  closePolicyEditor();
+                  for(const full of [false,true]){
+                    const kind=transferPanel.querySelector('select');
+                    kind.value=full?'profile':'devices';kind.onchange();const selection=new DataTransfer();selection.items.add(new File(['{}'],'mobile.json'));uploadFile.files=selection.files;
+                    const calls=[];
+                    post=async path=>{calls.push(path);return {ticket:'fixture',day:'2026-12-01',devices:[]}};
+                    await previewUpload.onclick();
+                    const pendingForm=transferPanel.querySelector('form');
+                    if(!pendingForm)throw Error('Missing preview '+full+' '+transferPanel.querySelector('[role=status]').textContent);
+                    editPolicy(full);
+                    const draftName=$('policyForm').querySelector('input');
+                    draftName.value='Unsaved mobile edit';
+                    pendingForm.querySelector('[type=password]').value='fixture';
+                    pendingForm.querySelector('[type=checkbox]').checked=true;
+                    pendingForm.requestSubmit();
+                    await previewUpload.onclick();
+                    if(calls.join()!==(full?'devices/profile-preview':'devices/preview')||
+                       !draftName.isConnected||draftName.value!=='Unsaved mobile edit'||transferPanel.querySelector('form')||
+                       !transferPanel.querySelector('[role=status]').textContent)throw Error('Unsafe mobile draft import');
+                    closePolicyEditor();
+                  }
+                  transferPanel.querySelector('select').value='devices';
                   post=async path=>{
                     if(path==='devices/preview')return {ticket:'fixture',day:'2026-12-01',devices:[]};
                     throw Error('Conflict fixture');
