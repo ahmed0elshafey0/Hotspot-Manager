@@ -105,6 +105,29 @@ internal static class DeviceTransferChecks
         try { Reject(groupPending); }
         finally { host.Content=null; }
         Console.WriteLine("DNS draft, routing revision and open group editor conflicts passed");
+        var show=typeof(MainWindow).GetMethod("ShowGroupEditor",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+        void Navigate(bool visible)=>show.Invoke(window,[visible]);
+        foreach (var field in new[]{"GroupName","ProfileName"})
+        {
+            foreach (bool full in new[]{false,true})
+            {
+                var apply=pending with {Ticket=full ? PreviewProfile() : Preview(exported.Backup)};
+                Navigate(true);
+                var editor=(GroupsEditor)host.Content;
+                var box=(System.Windows.Controls.TextBox)editor.FindName(field);
+                var original=box.Text;
+                box.Text="Detached draft";
+                Navigate(false);
+                Reject(apply);
+                Reject(new("preview",session,exported.Backup,Profile:full ? exported : null));
+                Navigate(true);
+                if(host.Content!=editor || box.Text!="Detached draft") throw new Exception("Detached import lost "+field);
+                box.Text=original;
+                Navigate(false);
+                Reject(apply);
+            }
+        }
+        Console.WriteLine("Detached group and speed drafts survived both import paths");
         var approved=pending with {Ticket=PreviewProfile()};
         Reject(approved with {Session=Guid.NewGuid()});
         window.TransferDevices(approved,()=>{});

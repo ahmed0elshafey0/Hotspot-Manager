@@ -55,7 +55,7 @@ public partial class MainWindow
         if (WaitingForSavedRoute || _restoringRoute || _startingRoute || _managedHotspot != null ||
             _ethernetSharingActive || _routeGate.CurrentCount == 0 || _trafficMonitor?.IsRunning == true || IsWifiHotspotActive())
             throw new SharingBusyException();
-        if (GroupHost.Content is GroupsEditor || backup.Devices.Any(d =>
+        if (_groupDraft != null || GroupHost.Content is GroupsEditor || backup.Devices.Any(d =>
             HasDesktopDraft(d.Mac.ToUpperInvariant(), "rename") || HasDesktopDraft(d.Mac.ToUpperInvariant(), "quota") ||
             HasDesktopDraft(d.Mac.ToUpperInvariant(), "limits"))) throw new DashboardConflictException();
 
