@@ -987,7 +987,8 @@ function renderUpdate(u,action){
  else if(u.active)lines.push([u.available,u.percent+'%',u.received||'—',u.speed?u.speed+'/s':'',u.remaining].filter(Boolean).join(' · '));
  else if(u.canDownload)lines.push([u.available,u.size].join(' · '));
  else if(!u.ready&&!u.failed&&u.checkedForUpdate)lines.push(tr('Up to date','أحدث إصدار'));
- if(u.failed)lines.push(tr('Update failed. See details on the PC.','تعذّر التحديث. راجع التفاصيل على الكمبيوتر.'));
+ if(u.failed&&u.retry)lines.push(tr('GitHub request limit. Retry after ','وصلت لحد طلبات GitHub. حاول بعد ')+new Date(u.retry).toLocaleString(root.lang));
+ else if(u.failed)lines.push(tr('Update failed. See details on the PC.','تعذّر التحديث. راجع التفاصيل على الكمبيوتر.'));
  panel.querySelector('[data-status]').textContent=lines.join(' · ');
  if(action==='install')toast(tr('Continue on the PC','أكمل على الكمبيوتر'));
 }

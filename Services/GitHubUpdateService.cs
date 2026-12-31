@@ -11,6 +11,20 @@ public sealed class GitHubUpdateService
 {
     private const string Repository = "ahmed0elshafey0/Hotspot-Manager";
     private static readonly HttpClient Client = CreateClient();
+    private readonly HttpClient _metadata;
+    private readonly TimeProvider _clock;
+    private DateTimeOffset _apiRetry;
+    private DateTimeOffset _cacheUntil;
+    private ReleaseInfo? _cached;
+    internal DateTimeOffset? RetryAt { get; private set; }
+
+    public GitHubUpdateService() : this(Client,TimeProvider.System) { }
+    internal GitHubUpdateService(HttpClient metadata,TimeProvider clock) => (_metadata,_clock)=(metadata,clock);
+    internal sealed class RateLimitedException(DateTimeOffset retry,Exception? inner=null)
+        : HttpRequestException("GitHub release check temporarily limited.",inner)
+    {
+        public DateTimeOffset Retry { get; }=retry;
+    }
 
     public sealed record ReleaseInfo(Version Version, string Tag, string Name, string Notes, Uri PageUri, Uri AssetUri, string Sha256, long Size);
 
@@ -28,8 +42,31 @@ public sealed class GitHubUpdateService
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
         cancellationToken = deadline.Token;
-        using var response = await Client.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest",
+        cancellationToken.ThrowIfCancellationRequested();
+        var now=_clock.GetUtcNow();
+        if(RetryAt is { } retry && retry>now) throw new RateLimitedException(retry);
+        RetryAt=null;
+        if(_cacheUntil>now) return _cached;
+        if(_apiRetry>now) return await PublicReleaseAsync(cancellationToken);
+        using var response = await _metadata.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest",
             HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var headers=response.Headers;
+        bool exhausted=headers.TryGetValues("X-RateLimit-Remaining",out var remaining)&&remaining.Contains("0");
+        if(response.StatusCode==HttpStatusCode.TooManyRequests ||
+           response.StatusCode==HttpStatusCode.Forbidden && (exhausted || headers.RetryAfter!=null ||
+           response.ReasonPhrase?.Contains("rate limit",StringComparison.OrdinalIgnoreCase)==true))
+        {
+            now=_clock.GetUtcNow();
+            var next=headers.RetryAfter?.Date ?? now.Add(headers.RetryAfter?.Delta??TimeSpan.FromMinutes(1));
+            if(exhausted && headers.TryGetValues("X-RateLimit-Reset",out var values) &&
+               long.TryParse(values.FirstOrDefault(),out long seconds) && seconds>0 && seconds<=253402300799)
+            {
+                var reset=DateTimeOffset.FromUnixTimeSeconds(seconds);
+                if(reset>next) next=reset;
+            }
+            _apiRetry=next>now ? next : now.AddMinutes(1);
+            return await PublicReleaseAsync(cancellationToken);
+        }
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -53,10 +90,68 @@ public sealed class GitHubUpdateService
         if (download.OriginalString != $"https://github.com/{Repository}/releases/download/{tag}/Setup_{version}.exe")
             throw new InvalidDataException("The release installer URL is not a trusted GitHub HTTPS URL.");
         var page = new Uri(root.GetProperty("html_url").GetString()!);
-        return new ReleaseInfo(version, tag,
+        return Cache(new ReleaseInfo(version, tag,
             root.TryGetProperty("name", out var name) ? name.GetString() ?? tag : tag,
             root.TryGetProperty("body", out var body) ? body.GetString() ?? string.Empty : string.Empty,
-            page, download, digest["sha256:".Length..].ToLowerInvariant(), asset.GetProperty("size").GetInt64());
+            page, download, digest["sha256:".Length..].ToLowerInvariant(), asset.GetProperty("size").GetInt64()));
+    }
+
+    private ReleaseInfo Cache(ReleaseInfo release)
+    {
+        if(!IsTrusted(release)) throw new InvalidDataException("Invalid release metadata.");
+        _cacheUntil=_clock.GetUtcNow().AddMinutes(1);
+        return _cached=release;
+    }
+
+    // Use only GitHub's own asset digest for the exact installer. Never infer it
+    // from release notes or substitute the manifest for the independent check.
+    private async Task<ReleaseInfo> PublicReleaseAsync(CancellationToken token)
+    {
+        const string root="https://github.com/"+Repository+"/releases";
+        try
+        {
+            using var latest=new HttpRequestMessage(HttpMethod.Get,root+"/latest");
+            latest.Headers.Accept.ParseAdd("text/html");
+            using var page=await _metadata.SendAsync(latest,HttpCompletionOption.ResponseHeadersRead,token);
+            page.EnsureSuccessStatusCode();
+            var url=page.RequestMessage!.RequestUri!;
+            var tag=url.Segments.Last();
+            if(!tag.StartsWith('v') || !Version.TryParse(tag[1..],out var version) ||
+               version.Build<0 || version.Revision>=0 || url.AbsoluteUri!=$"{root}/tag/v{version}")
+                throw new InvalidDataException("Invalid stable release redirect.");
+            var file=$"Setup_{version}.exe";
+            var asset=new Uri($"{root}/download/{tag}/{file}");
+            using var request=new HttpRequestMessage(HttpMethod.Get,$"{root}/expanded_assets/{tag}");
+            request.Headers.Accept.ParseAdd("text/fragment+html");
+            using var fragment=await _metadata.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
+            fragment.EnsureSuccessStatusCode();
+            if(fragment.RequestMessage!.RequestUri!=request.RequestUri) throw new InvalidDataException();
+            await using var stream=await fragment.Content.ReadAsStreamAsync(token);
+            var buffer=new byte[1024*1024+1];
+            int count=await stream.ReadAtLeastAsync(buffer,buffer.Length,false,token);
+            if(count==buffer.Length) throw new InvalidDataException();
+            var html=System.Text.Encoding.UTF8.GetString(buffer,0,count);
+            string marker=$"aria-label=\"Copy to clipboard digest for {file}\"";
+            var index=html.IndexOf(marker,StringComparison.Ordinal);
+            if(index<0 || index!=html.LastIndexOf(marker,StringComparison.Ordinal)) throw new InvalidDataException();
+            int start=html.LastIndexOf("<clipboard-copy ",index,StringComparison.Ordinal);
+            int end=html.IndexOf('>',index);
+            if(start<0 || end<index || html.IndexOf('>',start)!=end) throw new InvalidDataException();
+            var value=html[start..end].Split(" value=\"sha256:",StringSplitOptions.None);
+            if(value.Length!=2) throw new InvalidDataException();
+            if(value[1].IndexOf('"')!=64) throw new InvalidDataException();
+            var hash=value[1][..64].ToLowerInvariant();
+            if(!hash.All(Uri.IsHexDigit)) throw new InvalidDataException();
+            using var sizeRequest=new HttpRequestMessage(HttpMethod.Head,asset);
+            using var size=await _metadata.SendAsync(sizeRequest,HttpCompletionOption.ResponseHeadersRead,token);
+            size.EnsureSuccessStatusCode();
+            return Cache(new(version,tag,tag,"",url,asset,hash,size.Content.Headers.ContentLength??0));
+        }
+        catch(Exception error) when(error is HttpRequestException or InvalidDataException or IOException)
+        {
+            RetryAt=_apiRetry;
+            throw new RateLimitedException(_apiRetry,error);
+        }
     }
 
     public sealed record Transfer(long Received, long Total, double Speed)

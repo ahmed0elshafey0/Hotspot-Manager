@@ -55,8 +55,80 @@ internal sealed class TransferChecks(bool range) : HttpMessageHandler
         }
     }
 
+    private sealed class Clock : TimeProvider
+    {
+        internal DateTimeOffset Now=DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        public override DateTimeOffset GetUtcNow()=>Now;
+    }
+
+    private sealed class ReleaseStub(Clock clock,HttpStatusCode status,bool valid) : HttpMessageHandler
+    {
+        internal int Api, Web;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+        {
+            const string root="https://github.com/ahmed0elshafey0/Hotspot-Manager/releases";
+            var response=new HttpResponseMessage(HttpStatusCode.OK){RequestMessage=request};
+            if(request.RequestUri!.Host=="api.github.com")
+            {
+                Api++;
+                response.StatusCode=status;
+                if(status==HttpStatusCode.Forbidden)
+                {
+                    response.Headers.Add("X-RateLimit-Remaining","0");
+                    response.Headers.Add("X-RateLimit-Reset",clock.Now.AddMinutes(5).ToUnixTimeSeconds().ToString());
+                }
+                else response.Headers.RetryAfter=new RetryConditionHeaderValue(TimeSpan.FromMinutes(5));
+            }
+            else
+            {
+                Web++;
+                var path=request.RequestUri.AbsoluteUri;
+                if(path==root+"/latest") response.RequestMessage=new(HttpMethod.Get,root+"/tag/v1.2.3");
+                else if(path==root+"/expanded_assets/v1.2.3")
+                {
+                    var file=valid?"Setup_1.2.3.exe":"Setup_1.2.4.exe";
+                    response.Content=new StringContent($"<clipboard-copy aria-label=\"Copy to clipboard digest for {file}\" value=\"sha256:{new string('a',64)}\"></clipboard-copy>");
+                }
+                else if(path==root+"/download/v1.2.3/Setup_1.2.3.exe" && request.Method==HttpMethod.Head)
+                    response.Content.Headers.ContentLength=42;
+                else throw new Exception("Untrusted fallback destination");
+            }
+            return Task.FromResult(response);
+        }
+    }
+
+    private static async Task ReleaseLimits()
+    {
+        foreach(var status in new[]{HttpStatusCode.Forbidden,HttpStatusCode.TooManyRequests})
+        foreach(bool valid in new[]{true,false})
+        {
+            var clock=new Clock();
+            var stub=new ReleaseStub(clock,status,valid);
+            using var client=new HttpClient(stub);
+            var service=new GitHubUpdateService(client,clock);
+            async Task Check()
+            {
+                try
+                {
+                    var release=await service.GetLatestReleaseAsync();
+                    if(!valid||release is not {Tag:"v1.2.3",Size:42}||!GitHubUpdateService.IsTrusted(release))
+                        throw new Exception("Unexpected public release");
+                }
+                catch(GitHubUpdateService.RateLimitedException ex) when(!valid && ex.Retry==clock.Now.AddMinutes(5)) { }
+            }
+            await Check();
+            await Check();
+            if(stub.Api!=1||stub.Web!=(valid?3:2)) throw new Exception("Repeated request during GitHub cooldown");
+            clock.Now=clock.Now.AddMinutes(5);
+            await Check();
+            if(stub.Api!=2)throw new Exception("GitHub recovery was not retried");
+        }
+        Console.WriteLine("GitHub 403/429, public asset binding, cooldown and recovery passed");
+    }
+
     internal static async Task Run()
     {
+        await ReleaseLimits();
         var uri = new Uri("https://example.invalid/test");
         var release = new GitHubUpdateService.ReleaseInfo(new Version(1,0,37),"v1.0.37","","",uri,uri,new string('a',64),4);
         if (!GitHubUpdateService.MatchesManifest($"SHA256: {release.Sha256}  Setup_1.0.37.exe\r\n",release) ||

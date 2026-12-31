@@ -13,6 +13,8 @@ public partial class MainWindow
     private object DashboardUpdate(WebCommand command)
     {
         var release=_availableUpdate;
+        var retry=_updateService.RetryAt;
+        var canCheck=Environment.TickCount64>=_nextWebCheck && !(retry>DateTimeOffset.UtcNow);
         var ready=_pendingUpdate;
         var active=_transfer!=null;
         var cancelling=_transfer?.IsCancellationRequested==true;
@@ -31,7 +33,7 @@ public partial class MainWindow
             _updateToken=Guid.Empty;
             switch(command.Preference)
             {
-                case "check" when !active && Environment.TickCount64>=_nextWebCheck:
+                case "check" when !active && canCheck:
                     _nextWebCheck=Environment.TickCount64+30000;
                     _=CheckForUpdatesAsync(silent:true,webCheck:true);
                     break;
@@ -57,7 +59,7 @@ public partial class MainWindow
         var progress=active?_webProgress:null;
         return new { token=_updateToken, current=CurrentAppVersion().ToString(), available=release?.Version.ToString(),
             ready=ready?.Version.ToString(), checking=_updateCheckInProgress, active, cancelling, partial, canDownload,
-            checkedForUpdate=_checkedForUpdate, failed=_updateFailed, canCheck=Environment.TickCount64>=_nextWebCheck,
+            checkedForUpdate=_checkedForUpdate, failed=_updateFailed, canCheck, retry,
             percent=progress?.Percent??0,
             size=release==null ? null : GitHubUpdateService.Amount(release.Size),
             received=progress==null ? null : GitHubUpdateService.Amount(progress.Received),

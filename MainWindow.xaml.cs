@@ -464,6 +464,14 @@ public partial class MainWindow : Window
                 ShowVerifiedUpdate(cached,savedPath);
                 if (silent) return;
             }
+            if(ex is GitHubUpdateService.RateLimitedException limited)
+            {
+                var time=limited.Retry.ToLocalTime().ToString("g");
+                UpdateStatusText.Message=T($"GitHub request limit reached. Try again after {time}.",
+                    $"وصلت لحد طلبات GitHub. حاول تاني بعد {time}.");
+                UpdateStatusText.Foreground=ThemeService.Brush("WarningBrush");
+                return;
+            }
             UpdateStatusText.Message = "Could not check GitHub Releases: " + ex.Message;
             UpdateStatusText.Foreground = ThemeService.Brush("DangerBrush");
             if (!silent) ThemedMessageDialog.Show(UpdateStatusText.Message, "Update check failed", MessageBoxButton.OK, MessageBoxImage.Warning);
