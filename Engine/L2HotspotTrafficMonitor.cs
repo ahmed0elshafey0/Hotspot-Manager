@@ -23,6 +23,10 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private ConcurrentDictionary<string, ClientRuntime> _activeByMac = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _policyGate = new();
     private readonly object _sampleGate = new();
+    private readonly object _lifecycle = new();
+    private readonly object _captureCallbacks = new();
+    private int _generation;
+    private bool _disposed;
     private ICaptureDevice? _device;
     private WfpMacBlockManager? _blocker;
     private int _interfaceIndex;
@@ -104,7 +108,14 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     public void ConfigureFilters(EngineSettings settings, string[] rules, string? sourceId)
     {
-        if (!IsRunning || _stopRequested) return;
+        lock (_lifecycle)
+        {
+            if (IsRunning && !_stopRequested) ConfigureActiveFilters(settings, rules, sourceId);
+        }
+    }
+
+    private void ConfigureActiveFilters(EngineSettings settings, string[] rules, string? sourceId)
+    {
         bool enabled = settings.WebsiteFiltersEnabled;
         _visitRules = enabled ? rules : [];
         var profiles = enabled ? rules.Select(d => NetworkPolicy.Profile(d) is { Length: > 0 } app ? app : d).Distinct().ToArray() : [];
@@ -264,9 +275,18 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     private long _lanBytes,_lastLanBytes;
     internal long LanBytes=>Interlocked.Read(ref _lanBytes);
     internal double LanMbps { get; private set; }
-    public async Task StartWifiAsync()
+    public Task StartWifiAsync()
     {
-        if (IsRunning) return;
+        lock (_lifecycle)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (IsRunning) return Task.CompletedTask;
+            return StartWifiCoreAsync();
+        }
+    }
+
+    private async Task StartWifiCoreAsync()
+    {
         _wifi = true;
         // Protect the virtual adapter before waiting for DHCP or the Npcap binding.
         var candidates = NetworkInterface.GetAllNetworkInterfaces()
@@ -278,7 +298,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             throw new InvalidOperationException("Cannot identify a unique Wi-Fi Direct hotspot. Disconnect wireless displays and restart Windows Mobile Hotspot.");
         var adapter = candidates[0].Adapter;
         ProtectAdapter(adapter);
-        await RetryAdapterAsync(() =>
+        await OpenWithRetryAsync(() =>
         {
             var (current, device) = ResolveCaptureDevice(adapter.Id);
             if (current.GetIPProperties().GetIPv4Properties()?.Index != _interfaceIndex)
@@ -291,6 +311,15 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     // session while Windows rebinds Npcap, including during rollback.
     private IPAddress? _ethernetGateway;
     public void PrepareEthernet(string id, IPAddress? gateway = null)
+    {
+        lock (_lifecycle)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            PrepareEthernetCore(id, gateway);
+        }
+    }
+
+    private void PrepareEthernetCore(string id, IPAddress? gateway)
     {
         _wifi=false;
         SetTotalQuota(0,false);
@@ -308,20 +337,35 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
     {
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess)
             throw new PlatformNotSupportedException("The L2 monitor requires Windows x64.");
+        if (_blocker != null || _device != null)
+            throw new InvalidOperationException("Stop the current monitor before preparing another adapter.");
         CaptureAdapterId = adapter.Id;
         _interfaceIndex = adapter.GetIPProperties().GetIPv4Properties()?.Index
             ?? throw new InvalidOperationException($"Enable IPv4 on '{adapter.Name}' before starting sharing.");
         _adapterName = $"{adapter.Name} (ifIndex {_interfaceIndex})";
-        _blocker = new WfpMacBlockManager(_interfaceIndex);
-        _blocker.Start();
+        var blocker = new WfpMacBlockManager(_interfaceIndex);
+        try { blocker.Start(); }
+        catch { blocker.Dispose(); throw; }
+        _blocker = blocker;
     }
 
-    public async Task StartEthernetAsync()
+    public Task StartEthernetAsync()
     {
-        var id = CaptureAdapterId ?? throw new InvalidOperationException("Prepare the Ethernet adapter first.");
+        lock (_lifecycle)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (IsRunning) return Task.CompletedTask;
+            if (_wifi || _blocker == null || CaptureAdapterId == null)
+                throw new InvalidOperationException("Prepare the Ethernet adapter first.");
+            return StartEthernetCoreAsync(CaptureAdapterId);
+        }
+    }
+
+    private async Task StartEthernetCoreAsync(string id)
+    {
         try
         {
-            await RetryAdapterAsync(() =>
+            await OpenWithRetryAsync(() =>
             {
                 var (adapter, device) = ResolveCaptureDevice(id);
                 if (adapter.GetIPProperties().GetIPv4Properties()?.Index != _interfaceIndex)
@@ -333,6 +377,28 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         {
             throw new InvalidOperationException($"Npcap could not open {_adapterName}. Check the cable and the Npcap Packet Driver binding in this Ethernet adapter's properties (ncpa.cpl). If missing, repair Npcap and restart Windows.\n\n{ex.Message}", ex);
         }
+    }
+
+    // Never hold the lifecycle lock across a retry delay. A stopped monitor must
+    // not reopen the adapter, even if the same instance has already restarted.
+    internal Task OpenWithRetryAsync(Action open, Func<int, Task> delay)
+    {
+        int generation;
+        lock (_lifecycle)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            generation = ++_generation;
+        }
+        return RetryAdapterAsync(() =>
+        {
+            lock (_lifecycle)
+            {
+                if (_generation != generation)
+                    throw new OperationCanceledException("Capture startup was superseded.");
+                if (_device != null) throw new InvalidOperationException("Capture is already attached.");
+                open();
+            }
+        }, delay);
     }
 
     internal sealed class AdapterPendingException(string message) : Exception(message);
@@ -357,20 +423,32 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     private void StartCapture(ICaptureDevice pcapDevice)
     {
+        AttachCapture(pcapDevice, ConfigureCapture);
+    }
+
+    private void ConfigureCapture()
+    {
+        // Website policy failures must not tear down capture or the rate limiter.
+        lock (_websiteAddressesGate)
+            if (_blockedWebsiteAddresses.Length > 0) _blocker!.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
+        var nics = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up);
+        _scope=new TrafficScope(nics.SelectMany(n=>n.GetIPProperties().UnicastAddresses
+            .Select(a=>(a.Address,n.Id.Equals(CaptureAdapterId,StringComparison.OrdinalIgnoreCase)
+                ? a.PrefixLength : a.Address.GetAddressBytes().Length*8))));
+        _blocker!.SetLocalPrefixes(_scope);
+        _appDns.SetResolvers(nics.SelectMany(n => n.GetIPProperties().DnsAddresses)
+            .Concat(nics.Where(n => n.Id.Equals(CaptureAdapterId, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(a => a.Address))));
+    }
+
+    // The caller owns the lifecycle lock from adapter resolution through startup.
+    internal void AttachCapture(ICaptureDevice pcapDevice, Action configure)
+    {
+        if (!Monitor.IsEntered(_lifecycle)) throw new InvalidOperationException("Missing capture ownership.");
+        _device = pcapDevice;
         try
         {
-            // Website policy failures must not tear down capture or the rate limiter.
-            lock (_websiteAddressesGate)
-                if (_blockedWebsiteAddresses.Length > 0) _blocker!.SetBlockedWebsiteAddresses(_blockedWebsiteAddresses);
-            var nics = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up);
-            _scope=new TrafficScope(nics.SelectMany(n=>n.GetIPProperties().UnicastAddresses
-                .Select(a=>(a.Address,n.Id.Equals(CaptureAdapterId,StringComparison.OrdinalIgnoreCase)
-                    ? a.PrefixLength : a.Address.GetAddressBytes().Length*8))));
-            _blocker!.SetLocalPrefixes(_scope);
-            _appDns.SetResolvers(nics.SelectMany(n => n.GetIPProperties().DnsAddresses)
-                .Concat(nics.Where(n => n.Id.Equals(CaptureAdapterId, StringComparison.OrdinalIgnoreCase))
-                    .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(a => a.Address))));
-            _device = pcapDevice;
+            configure();
             _device.OnPacketArrival += Device_OnPacketArrival;
             _device.OnCaptureStopped += CaptureStopped;
             _device.Open();
@@ -385,11 +463,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
         catch
         {
-            _stopRequested = true;
+            // Keep the WFP session during an adapter retry.
             CloseCapture();
-            _bandwidthTimer?.Dispose();
-            _bandwidthTimer = null;
-            Volatile.Write(ref _running, 0);
             throw;
         }
     }
@@ -583,7 +658,15 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     private void Device_OnPacketArrival(object sender, PacketCapture capture)
     {
-        if (_stopRequested) return;
+        lock (_captureCallbacks)
+        {
+            if (_stopRequested || !ReferenceEquals(sender, _device)) return;
+            ProcessPacket(capture);
+        }
+    }
+
+    private void ProcessPacket(PacketCapture capture)
+    {
         try
         {
             var raw = capture.GetPacket();
@@ -856,7 +939,8 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     private void CaptureStopped(object sender, CaptureStoppedEventStatus status)
     {
-        if (ReferenceEquals(sender, _device)) MeterFailed("Npcap: " + status);
+        lock (_captureCallbacks)
+            if (ReferenceEquals(sender, _device)) MeterFailed("Npcap: " + status);
     }
 
     private void MeterFailed(string reason)
@@ -1136,31 +1220,60 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
 
     public void Stop()
     {
-        _stopRequested = true;
-        Volatile.Write(ref _running, 0);
-        _localDns?.Dispose();
-        _localDns = null;
-        _classifier?.Dispose();
-        _classifier = null;
-        _hello.Clear();
-        try { _bandwidthTimer?.Dispose(); } catch { }
-        _bandwidthTimer = null;
-        CloseCapture();
-        try { _blocker?.Dispose(); } catch { }
-        _blocker = null;
+        lock (_lifecycle)
+        {
+            ++_generation;
+            CloseCapture();
+            var dns = Interlocked.Exchange(ref _localDns, null);
+            if (dns != null) Cleanup(dns.Dispose);
+            var classifier = Interlocked.Exchange(ref _classifier, null);
+            if (classifier != null) Cleanup(classifier.Dispose);
+            _hello.Clear();
+            var blocker = Interlocked.Exchange(ref _blocker, null);
+            if (blocker != null) Cleanup(blocker.Dispose);
+        }
+    }
+
+    private void Cleanup(Action release)
+    {
+        try { release(); }
+        catch (Exception error)
+        {
+            _failureMessage ??= "Monitor cleanup: " + error.Message;
+            System.Diagnostics.Trace.TraceError(error.ToString());
+        }
     }
 
     private void CloseCapture()
     {
-        var device = Interlocked.Exchange(ref _device, null);
+        _stopRequested = true;
+        Volatile.Write(ref _running, 0);
+        var timer = Interlocked.Exchange(ref _bandwidthTimer, null);
+        // Timer.Dispose alone permits callbacks after WFP cleanup.
+        if (timer != null) Cleanup(() => timer.DisposeAsync().AsTask().GetAwaiter().GetResult());
+
+        ICaptureDevice? device;
+        lock (_captureCallbacks)
+        {
+            device = _device;
+            _device = null;
+        }
         if (device == null) return;
-        device.OnCaptureStopped -= CaptureStopped;
-        device.OnPacketArrival -= Device_OnPacketArrival;
-        try { device.StopCapture(); } catch { }
-        try { device.Dispose(); } catch { }
+        // SharpPcap can wait for its worker. Never join while holding the callback lock.
+        Cleanup(() => device.OnCaptureStopped -= CaptureStopped);
+        Cleanup(() => device.OnPacketArrival -= Device_OnPacketArrival);
+        Cleanup(device.StopCapture);
+        Cleanup(device.Dispose);
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        lock (_lifecycle)
+        {
+            _disposed = true;
+            Stop();
+        }
+    }
 
     private sealed class ClientRuntime(string macAddress)
     {

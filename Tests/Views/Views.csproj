@@ -6,5 +6,6 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup><Compile Include="../CaptureFixture.cs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../HotspotManager.csproj" /></ItemGroup>
 </Project>

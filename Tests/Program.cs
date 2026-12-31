@@ -82,6 +82,7 @@ if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TrafficChecks"
     }
     Console.WriteLine("50 classifier shutdown and retry cancellation cycles passed");
 }
+await CaptureLifecycleChecks.Run();
 GroupChecks.Run();
 DuplexChecks.Run();
 RuleChecks.Run();
