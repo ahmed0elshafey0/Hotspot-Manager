@@ -10,6 +10,39 @@ using HotspotManager.Services;
 
 internal static class WebChecks
 {
+    private static async Task WorkbookByteLimit(HttpClient client)
+    {
+        // Valid UTF-8 JSON on both sides of the byte boundary, independent of the row/cell limits.
+        const int limit = 4 * 1024 * 1024;
+        var body = new byte[limit + 1];
+        body.AsSpan().Fill((byte)' ');
+        System.Text.Encoding.UTF8.GetBytes("""{"rtl":true,"rows":[["Name"],["جهاز"]]}""", body);
+        foreach (bool chunked in new[] { false, true })
+        foreach (int size in new[] { limit + 1, limit })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/workbook")
+            {
+                Content = new ByteArrayContent(body, 0, size)
+            };
+            request.Content.Headers.ContentType = new("application/json");
+            request.Headers.TransferEncodingChunked = chunked;
+            request.Headers.ExpectContinue = !chunked;
+            using var response = await client.SendAsync(request);
+            if (size > limit)
+            {
+                if ((int)response.StatusCode != 413)
+                    throw new Exception($"Workbook limit returned {response.StatusCode}, chunked={chunked}");
+                continue;
+            }
+            response.EnsureSuccessStatusCode();
+            using var package = new System.IO.Compression.ZipArchive(await response.Content.ReadAsStreamAsync());
+            using var sheet = package.GetEntry("xl/worksheets/report.xml").Open();
+            if (!System.Xml.Linq.XDocument.Load(sheet).Root.Value.Contains("جهاز"))
+                throw new Exception("Workbook boundary lost Arabic data");
+        }
+        Console.WriteLine("Workbook 4 MiB byte boundary with content length and chunked uploads passed");
+    }
+
     internal static async Task Run()
     {
         if (LanDashboard.Private(IPAddress.Parse("8.8.8.8")) || !LanDashboard.Private(IPAddress.Parse("192.168.1.160")))
@@ -263,6 +296,7 @@ internal static class WebChecks
                 throw new Exception("Large workbook truncated");
         }
         Console.WriteLine("Workbook row cap, transfer gate recovery and final Arabic row passed");
+        await WorkbookByteLimit(client);
         await DeviceTransferChecks.Loopback(client);
         Interlocked.Add(ref tick,61000);
         foreach (var action in new[]{"wifiCredentials","wifiLimit"})
