@@ -37,6 +37,26 @@ internal sealed class LanDashboard : IAsyncDisposable
     private sealed record Session(Guid Id, string Address, long Started, long Activity, long Until, long Maximum, bool Weak, DashboardAccount User);
     private sealed record SecurityChange(string Current, string? Next = null, SessionOptions? Options = null);
     private sealed record Revoke(Guid Id);
+    // Kestrel counts HTTP/1.1 chunk framing towards its wire limit. Keep a separate
+    // hard cap on decoded bytes, before parsing, even when Content-Length is absent.
+    private static async Task<System.Text.Json.JsonDocument> ReadWorkbookAsync(HttpRequest request, int limit, CancellationToken token)
+    {
+        if (request.ContentLength.HasValue)
+            return await System.Text.Json.JsonDocument.ParseAsync(request.Body, cancellationToken:token);
+
+        var data = new System.Buffers.ArrayBufferWriter<byte>(16384);
+        while (true)
+        {
+            // Probe EOF without doubling an already full 4 MiB buffer.
+            Memory<byte> buffer = data.WrittenCount == limit ? new byte[1] : data.GetMemory();
+            int count = await request.Body.ReadAsync(buffer[..Math.Min(buffer.Length, limit - data.WrittenCount + 1)], token);
+            if (count == 0) return System.Text.Json.JsonDocument.Parse(data.WrittenMemory);
+            if (count > limit - data.WrittenCount)
+                throw new Microsoft.AspNetCore.Http.BadHttpRequestException("Workbook exceeds 4 MiB.", 413);
+            data.Advance(count);
+        }
+    }
+
     private const int BackupLimit = 16 * 1024 * 1024;
     private readonly SemaphoreSlim _transferGate = new(1,1);
     private readonly SemaphoreSlim _credentialGate = new(1,1);
@@ -341,8 +361,8 @@ internal sealed class LanDashboard : IAsyncDisposable
                         if (req.ContentLength is 0 or >limitBytes) { res.StatusCode=413; return; }
                         var feature=context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                         if (feature==null || feature.IsReadOnly) { res.StatusCode=400; return; }
-                        feature.MaxRequestBodySize=limitBytes;
-                        using var doc=await System.Text.Json.JsonDocument.ParseAsync(req.Body,cancellationToken:context.RequestAborted);
+                        feature.MaxRequestBodySize=req.ContentLength.HasValue ? limitBytes : limitBytes+65536;
+                        using var doc=await ReadWorkbookAsync(req,limitBytes,context.RequestAborted);
                         var sheet=doc.RootElement.GetProperty("rows");
                         var rtl=doc.RootElement.GetProperty("rtl").GetBoolean();
                         if(sheet.GetArrayLength() is <2 or >10001 || sheet[0].GetArrayLength() is <1 or >20)

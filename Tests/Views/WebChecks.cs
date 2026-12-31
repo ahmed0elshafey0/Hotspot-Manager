@@ -34,7 +34,8 @@ internal static class WebChecks
                     throw new Exception($"Workbook limit returned {response.StatusCode}, chunked={chunked}");
                 continue;
             }
-            response.EnsureSuccessStatusCode();
+            if (response.StatusCode != HttpStatusCode.OK)
+                throw new Exception($"Exact workbook boundary returned {response.StatusCode}, chunked={chunked}");
             using var package = new System.IO.Compression.ZipArchive(await response.Content.ReadAsStreamAsync());
             using var sheet = package.GetEntry("xl/worksheets/report.xml").Open();
             if (!System.Xml.Linq.XDocument.Load(sheet).Root.Value.Contains("جهاز"))
