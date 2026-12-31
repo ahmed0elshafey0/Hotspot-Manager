@@ -402,6 +402,9 @@ for(const n of document.querySelectorAll('[aria-label],[placeholder]'))
  for(const key of ['aria-label','placeholder'])if(labels[n.getAttribute(key)])originals.push([n,n.getAttribute(key),key]);
 function localize(){
  root.lang=tr('en','ar');root.dir=tr('ltr','rtl');
+ $('device').setAttribute('aria-label',tr('Report device','جهاز التقرير'));
+ $('category').setAttribute('aria-label',tr('Report type','نوع التقرير'));
+ $('findRecord').setAttribute('aria-label',tr('Search records','بحث في السجلات'));
  for(const [n,a,k] of originals){if(k)n.setAttribute(k,tr(labels[a],a));else n.data=tr(labels[a],a)}
  language.options[0].textContent=tr('Follow desktop language','اتباع لغة التطبيق');
  document.title=tr('RoutePilot · Network management','RoutePilot · إدارة الشبكة');
@@ -413,6 +416,18 @@ function node(parent,tag,text,cls=''){
  const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n
 }
 function button(parent,text,action,cls=''){const b=node(parent,'button',text,cls);b.type='button';b.onclick=action;return b}
+function keyboardResults(input,results){
+ results.addEventListener('keydown',e=>{
+  if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+  const buttons=[...results.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(e.target);
+  if(index<0||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  if(e.key==='Home')buttons[0].focus();
+  else if(e.key==='End')buttons.at(-1).focus();
+  else if(e.key==='ArrowUp')(buttons[index-1]||input).focus();
+  else buttons[Math.min(index+1,buttons.length-1)].focus();
+ });
+}
 function searchableDevices(select){
  if(!window.HTMLDialogElement || !HTMLDialogElement.prototype.showModal)return;
  function open(initial=''){
@@ -425,6 +440,7 @@ function searchableDevices(select){
   const query=node(dialog,'input','');query.type='search';query.value=initial;
   query.placeholder=tr('Name, IP or MAC','الاسم أو IP أو MAC');query.setAttribute('aria-label',query.placeholder);
   const results=node(dialog,'div','','stack');
+  keyboardResults(query,results);
   const ips=new Map((state?.clients||[]).map(c=>[c.mac.toUpperCase(),c.ip]));
   function filter(){
    const term=query.value.trim().toLowerCase();
@@ -439,15 +455,17 @@ function searchableDevices(select){
      select.dispatchEvent(new Event('change',{bubbles:true}));
     },'soft');
    }
-   if(!results.childElementCount)node(results,'small',tr('No matching devices','لا توجد أجهزة مطابقة'));
+   if(!results.childElementCount)node(results,'small',tr('No matching devices','لا توجد أجهزة مطابقة')).setAttribute('role','status');
   }
   query.oninput=filter;
   query.onkeydown=e=>{
+   if(e.isComposing)return;
    if(e.key==='ArrowDown'||e.key==='Enter'){
     e.preventDefault();const first=results.querySelector('button');
     if(e.key==='Enter') first?.click();else first?.focus();
    }
   };
+  select.focus({preventScroll:true});
   dialog.onclose=()=>dialog.remove();filter();dialog.showModal();query.focus();
  }
  select.addEventListener('mousedown',e=>{if(e.button===0){e.preventDefault();open()}});
@@ -594,6 +612,7 @@ function openSearch(){
  const q=node(dialog,'input','');q.type='search';q.autocomplete='off';
  q.placeholder=tr('Page, report, name, IP or MAC','صفحة، تقرير، اسم، IP أو MAC');q.setAttribute('aria-label',title);
  const results=node(dialog,'div','','stack');
+ keyboardResults(q,results);
  const serial=sessionSerial;
  function filter(){
   const term=q.value.trim().toLowerCase();
@@ -637,7 +656,7 @@ function openSearch(){
     $('clientSearch').value=c.mac;$('clientSearch').oninput();$('clientSearch').focus();
    });
   }
-  if(!results.childElementCount)node(results,'small',tr('No matches.','لا توجد نتائج مطابقة.'));
+  if(!results.childElementCount)node(results,'small',tr('No matches.','لا توجد نتائج مطابقة.')).setAttribute('role','status');
  }
  q.oninput=filter;
  q.onkeydown=e=>{
@@ -838,13 +857,15 @@ function editPolicy(profile,existing=null){
    'ينتقل الجهاز مع استهلاكه لهذه الدورة. الكوتة الفردية تقطع الإنترنت عند نفادها.'));
   const selected=new Set((existing?.members||[]).map(m=>m.toUpperCase()));
   const picker=node(form,'select',''),list=node(form,'table','');
+  picker.setAttribute('aria-label',tr('Add group member','إضافة جهاز للمجموعة'));
   searchableDevices(picker);
   const header=node(list,'tr',''),memberRows=new Map();
   for(const h of [tr('Device','الجهاز'),'IP / MAC',tr('Monthly','شهري'),''])node(header,'th',h);
   function addRow(mac){
    const item=node(list,'tr','');memberRows.set(mac,item);
    node(item,'td','');node(item,'td','').dir='ltr';node(item,'td','');
-   button(node(item,'td',''),tr('Remove','إزالة'),()=>{selected.delete(mac);refreshMembers()},'soft');
+   const remove=button(node(item,'td',''),tr('Remove','إزالة'),()=>{selected.delete(mac);refreshMembers();picker.focus()},'soft');
+   remove.setAttribute('aria-label',remove.textContent+' '+mac);
    return item;
   }
   function refreshMembers(){
@@ -1750,7 +1771,7 @@ function showRecords(index=0){
  $('xlsx').disabled=$('csv').disabled=!filtered.length;
  const out=$('results'),actions=$('reportActions');
  out.replaceChildren();actions.replaceChildren();out.scrollTop=0;
- if(!filtered.length){out.textContent=tr('No records','لا توجد سجلات');return}
+ if(!filtered.length){node(out,'p',tr('No records','لا توجد سجلات')).setAttribute('role','status');return}
  const list=node(out,'div','');list.id='resultRows';
  for(const r of filtered.slice(index*25,index*25+25)){
   const item=node(list,'article','');

@@ -752,6 +752,13 @@ internal static class ViewChecks
                             {
                                 var host=(ContentControl)window.FindName("GroupHost");
                                 var draft=(GroupsEditor)host.Content;
+                                foreach(var key in new[]{"Groups","GroupName","Profiles","Quota","Day","Extra","AfterDown",
+                                    "AfterUp","Members","ProfileList","ProfileName","DownRate","UpRate"})
+                                {
+                                    var control=(FrameworkElement)draft.FindName(key);
+                                    if(System.Windows.Automation.AutomationProperties.GetLabeledBy(control) is not TextBlock label ||
+                                       string.IsNullOrWhiteSpace(label.Text))throw new Exception("Missing group label "+key);
+                                }
                                 var titleBox=(TextBox)draft.FindName("GroupName");
                                 var originalTitle=titleBox.Text;
                                 titleBox.Text="Pending";

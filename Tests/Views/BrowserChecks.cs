@@ -67,9 +67,16 @@ internal static class BrowserChecks
                     removeMember.click();
                     picker.dispatchEvent(new MouseEvent('mousedown',{button:0,cancelable:true}));
                     const popup=$('devicePopup'),query=popup.querySelector('input');
+                    for(const field of [picker,$('device'),$('category'),$('findRecord'),removeMember])
+                      if(!field.getAttribute('aria-label'))throw Error('Unnamed control');
                     if(document.activeElement!==query)throw Error('Picker should focus search');
                     query.value='missing';query.oninput();
-                    if(popup.querySelector('.stack button'))throw Error('Member filter');
+                    if(popup.querySelector('.stack button')||!popup.querySelector('[role=status]'))throw Error('Member filter');
+                    query.value='';query.oninput();
+                    query.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+                    if(document.activeElement!==popup.querySelector('.stack button'))throw Error('Result focus');
+                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+                    if(document.activeElement!==query)throw Error('Return to member search');
                     query.value='1.161';query.oninput();popup.querySelector('.stack button').click();popup.remove();
                     if(picker.options.length!==1||!form.querySelector('table').textContent.includes('192.168.1.161'))throw Error('Member picker');
                     form.hidden=true;
