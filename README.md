@@ -1,4 +1,18 @@
-# RoutePilot 1.0.67
+# RoutePilot 1.0.68
+
+### العربية
+- اختر فترة التقرير حسب تاريخ الكمبيوتر المضيف. أضفنا فلاتر للأحداث والجلسات وتنبيهات الحصة في الويب.
+- تظهر الجلسة الممتدة بعد منتصف الليل في اليومين، ويحسب إجمالي الوقت الجزء الواقع داخل الفترة فقط.
+- يحتفظ التصدير بالأرقام الكبيرة والنص العربي متعدد السطور. اختر XLSX للحفاظ على المعرّفات الطويلة عند فتح الملف في برامج الجداول.
+- يحمي استيراد الملف الشخصي من الويب تعديلات DNS غير المحفوظة على الكمبيوتر. حسّنا إغلاق أداة تصنيف المواقع.
+
+### English
+- Choose report dates using the host computer’s calendar. Filter web reports by event, session result, quota period and alert level.
+- Sessions spanning midnight appear on both days. Connection time totals count only the portion inside the selected range.
+- Exports preserve large counters and multiline text. Choose XLSX to keep long identifiers intact in spreadsheet apps.
+- Web profile imports protect unsaved desktop DNS edits. Improved shutdown of the site classifier.
+
+## 1.0.67
 
 ### العربية
 - احفظ اسم نقطة الاتصال وكلمة المرور من البرنامج أو لوحة المسؤول. يتطلب التعديل عن بعد إيقاف المشاركة وتأكيد كلمة مرور لوحة التحكم.

@@ -1,3 +1,11 @@
+# 1.0.68 candidate evidence
+
+- Cross-target WPF build succeeded. BrowserChecks ran in Chromium at 320, 360, 390, 768, 1366 and 1920 pixels. Covered Arabic and English labels, hidden IDs, result, period and severity filters, removed clients, leap February and a year boundary. Disabled polling and toast callbacks before the test replaces its own document.
+- Browser export with synthetic rows at 360px selected 38 of 76 events and exported both pages from page two. The workbook route used the production ReportWorkbook writer via a local fixture. Parsed CSV, XLSX and LibreOffice Calc 26.8 round trips matched all 39 rows including headings. Included Arabic, quotes, spaces, line breaks and identifier 9007199254740993. XLSX remained RTL. No formula cells. CSV imported using UTF-8 with quoted fields as text. Spreadsheet automatic conversion and physical Excel remain untested.
+- Local TrafficChecks passed including 50 cancellation cycles and eight owned child shutdowns. The initial test misread PipeStream direction flags as lifetime checks. The corrected test checks both OS handles and child exit. Linux compilation reports Windows-only CA1416 adapter warnings. No adapter or driver was modified.
+- Windows coverage in Tests/Views includes StorageChecks for overlap, CSV and workbook literals, WebChecks for HTTPS Int64 boundaries, DeviceTransferChecks for DNS, hotspot revision and group conflicts. Tests/NativeChecks exercises eight packaged helper restarts under queued load on the hosted runner. Check run conclusions on the matching SHA before release.
+- Outstanding checks include physical phones, very large files, longer handle and memory samples, real client connectivity and Windows driver stability.
+
 # P2 after 1.0.67
 
 [Windows checks 52841008451](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52841008451) passed on e3cf76f. The prior lock test 52840547814 had expected IOException only. File.Move reported UnauthorizedAccessException on a deliberately locked destination. The revised test catches those two failure types around the attempted write only. It still verifies unchanged bytes, the UI value, route identity and later successful writes. 96 WPF checks passed, as did simulated traffic, role guards, profile round trip and upgrade and uninstall preservation of seven fixture files.

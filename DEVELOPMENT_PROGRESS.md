@@ -1,3 +1,7 @@
+# P2 · 1.0.68
+
+Base 24ca101 and v1.0.67 matched the downloaded installer and the GitHub checksum. On audit/resources-68, 7020e4d adds report calendar presets, scoped searches, precise export values, session overlap and profile conflict checks. 0c84bac adds bounded child exit and pipe cleanup with packaged restart tests. This candidate includes the rollback and resource checks through c791031. Local synthetic tests and spreadsheet results are in TEST_REPORT.md. Check the hosted conclusions and tag against the actual final commit before treating this candidate as published. The original 17 of 22 work items remain closed. The five open items include broader acceptance criteria.
+
 # P2 resource and rollback checks
 
 Stable v1.0.67 and main matched 24ca101b2d50b1afb70b55464e1b67e7ad34d85c. Branch 52839012509, Windows 52840340287 and publish 52840340009 succeeded. Independently downloaded Setup_1.0.67.exe (64,077,768 bytes) matched the SHA256SUMS file and GitHub digest 92439433f6ddb43d8f121120135bd4ffbd27c15ed703a22a54b11f4c4c479230.

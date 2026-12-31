@@ -1,3 +1,12 @@
+# 1.0.68 handoff
+
+Compare audit/resources-68 with main, tag, Actions, release assets and any active work first. Application changes through 0c84bac follow the 7020e4d report fixes. Do not republish an existing version or start another automation. No live adapter, sharing, firewall or driver changes in tests. Do not build Setup locally.
+
+Next P2 steps in order
+1. Check stale device and group edits across navigation, and rollback when the host state changes during review. Keep network reset and DHCP repair local until safe rollback and stale route guards can be demonstrated without affecting an active network.
+2. Compare large report windows and export limits across desktop and web. Web shows up to 1,000 requests and 500 sessions, events or alerts. Check range pagination and icon fallback under load, including the 4 MiB workbook request limit.
+3. Review native capture disposal, longer Windows resource samples and outstanding source paths. Then complete keyboard, high contrast and hardware regression. See TASK_BACKLOG.md and WEB_FEATURE_PARITY.md.
+
 # P2 follow-up after 1.0.67
 
 Stable v1.0.67 and main matched 24ca101b2d50b1afb70b55464e1b67e7ad34d85c. Branch 52839012509, Windows 52840340287 and publish 52840340009 succeeded. Independently downloaded Setup_1.0.67.exe (64,077,768 bytes) matched the SHA256SUMS file and GitHub digest 92439433f6ddb43d8f121120135bd4ffbd27c15ed703a22a54b11f4c4c479230.

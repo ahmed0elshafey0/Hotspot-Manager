@@ -1,3 +1,10 @@
+# 1.0.68 findings
+
+- P2 · Services/DatabaseService.cs and MainWindow.Reports.cs. Selecting only rows starting during the period excluded a prior-day connection from the table while duration still included it. Select overlapping sessions and retain original session values. Reject reversed desktop date ranges before export. In MainWindow.xaml.cs only actual report tab changes reset the report selection.
+- P2 · MainWindow.Web.cs, Services/LanDashboard.cs, Services/ReportNumbers.cs, Web/dashboard.html and Services/ReportWorkbook.cs. Browser numbers above the safe integer limit were rounded before export. Encode only unsafe Int64 values as decimal text on report responses, use integer sums in the browser and preserve XML whitespace. CSV protects formula prefixes and retains quoted newlines. Metadata is exportable but cannot cause hidden matches. A vanished selected device invalidates results. Stale workbook responses are discarded.
+- P2 · MainWindow.DeviceTransfers.cs. Profile application reloads the two DNS text fields. Reject web profile operations during a local DNS draft. Tests also cover a reverted password edit and opening the group editor between preview and apply.
+- P2 · Engine/NativeClassifier.cs. Requesting child termination did not itself wait for exit. Bound that wait on the background worker and release both owned pipes. Preserve asynchronous disposal on the packet path. No conclusion about a Windows kernel crash or a physical adapter follows from these tests.
+
 # P2 follow-up on audit/resources-68
 
 - P2 rollback. Tests/Views/DeviceSyncChecks.cs denied replacement of the fixture settings and quota files. Both successful retries and failed saves preserved expected runtime state and disk contents. The first failure was in the fixture's exception filter.

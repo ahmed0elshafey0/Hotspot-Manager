@@ -10,6 +10,8 @@ In 1.0.59 the dashboard uses the desktop recovery and link state. Administrators
 
 In 1.0.60 the device list, details, quota units and draft conflicts have browser and dispatcher coverage. Threshold jumps have simulated checks. Seven additional rows have partial evidence. A test on the desktop alone does not give the web implementation credit. Across 77 operations the web has 48 partial, 27 missing, 2 local limitations, 0 confirmed broken and 0 fully verified. Test evidence covers 30 partially and 47 remain untested. Full parity is 0% on either denominator.
 
+**1.0.68** keeps 73 of 77 partial operations (94.8%), two missing, two local limitations, zero broken and zero fully verified. Event filter coverage brings test evidence to 63 partial and 14 untested. Strict equivalence remains 0 of 75 eligible. Synthetic tests do not confirm full live behavior.
+
 **1.0.67** has 73 partially implemented operations out of 77 (94.8%). Two operations require a local session. Remote DHCP repair and routing reset remain missing because their new shortcuts only open the corresponding local controls. Neither shortcut can change the network. 62 rows have partial test evidence and 15 are untested. No row is designated broken or fully verified. Strict equivalence is 0 of 75 eligible operations. A partial result does not certify the full workflow.
 
 **1.0.66** covers 69 of 77 operations at least partially, up from 53. Six have no corresponding web control. Two require a native session. No operation is marked broken or fully equivalent. Partial test evidence exists for 56 rows and 21 remain untested. The strict parity measure is 0 of 75 technically eligible operations. Functional coverage including partial implementations is 69 of 77 (89.6%). These measures answer different questions.
@@ -60,16 +62,16 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | QUIC and secure DNS controls | Website rules | Complete | Sites | Partial | Partial | Partial | QUIC v1 and v2 framing fixtures. Verify encrypted DNS and real traffic | P1 | Partial |
 | nDPI option | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check native and fallback paths | P1 | Partial |
 | Domain icons | Website rules | Complete | Sites | Partial | Partial | Not Tested | Check missing icons and privacy preference | P3 | Partial |
-| Search device and date filters | Reports | Complete | Reports | Partial | Partial | Partial | Compare quick ranges and limits | P2 | Partial |
-| Connection sessions | Reports | Complete | Reports | Partial | Partial | Partial | Session batch and reconnect attribution checked. Compare row limits and duration totals | P2 | Partial |
+| Search device and date filters | Reports | Complete | Reports | Partial | Partial | Partial | Host calendar ranges and dropped devices checked. Compare large result windows | P2 | Partial |
+| Connection sessions | Reports | Complete | Reports | Partial | Partial | Partial | Cross-midnight scope and result selectors covered. Compare capped rows and full totals | P2 | Partial |
 | Device usage and trends | Reports | Complete | Reports | Partial | Partial | Partial | Shared SQLite batch replay tested in 1.0.63. Compare historical totals across both interfaces | P1 | Partial |
-| Event log | Reports | Complete | Reports | Partial | Partial | Not Tested | Match category filters | P2 | Partial |
+| Event log | Reports | Complete | Reports | Partial | Partial | Partial | Event selector and bilingual text search tested. Verify live refresh | P2 | Partial |
 | Site requests and blocked attempts | Reports | Complete | Reports | Partial | Partial | Partial | Database, request-only scope and WPF ordering tested. Check live detection and high traffic. | P1 | Partial |
 | Site status colors and icons | Reports | Complete | Reports | Partial | Partial | Partial | Compare allowed blocked and unknown states | P3 | Partial |
 | Top domains | Reports | Complete | Reports | Partial | Partial | Partial | Full date and device ranking. Localized detail search on desktop uses the latest 10,000 requests | P2 | Partial |
 | Quota alerts | Reports | Complete | Reports | Partial | Partial | Partial | Verify persisted report and notification delivery across clock changes | P1 | Partial |
-| Export CSV | Reports | Complete | Reports | Partial | Partial | Partial | Shares the filtered columns with XLSX. Verify physical spreadsheet applications and locales. | P2 | Partial |
-| Export workbook | Reports | Complete | Reports | Partial | Partial | Partial | Literal RTL cells and HTTPS permissions tested. Validate very large exports and spreadsheet clients. | P2 | Partial |
+| Export CSV | Reports | Complete | Reports | Partial | Partial | Partial | Shares the filtered columns with XLSX. Calc passed with UTF-8 and quoted text. Verify Excel locale defaults. | P2 | Partial |
+| Export workbook | Reports | Complete | Reports | Partial | Partial | Partial | Literal RTL cells and HTTPS permissions tested. Calc round trip passed. Verify Excel and the workbook size cap. | P2 | Partial |
 | Delete visits by device or all | Reports | Complete | Reports | Partial | Partial | Partial | Protected preview, rollback and new-row isolation tested. Check simultaneous traffic. | P1 | Partial |
 | Delete selected date range | Reports | Complete | Reports | Partial | Partial | Partial | Scoped SQLite purge and backup tested. Compare mixed report types on a real profile. | P1 | Partial |
 | Version and credits | About and settings | Complete | Settings | Partial | Partial | Not Tested | Developer links and privacy text | P3 | Partial |
