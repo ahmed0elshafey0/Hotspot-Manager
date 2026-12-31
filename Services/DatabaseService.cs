@@ -969,6 +969,9 @@ public sealed partial class DatabaseService
         return rows;
     }
 
+    // The dashboard accepts dates 366 days apart, including both endpoints.
+    internal const int MaxReportDays = 367;
+
     public List<HourlyUsageReportRow> GetHourlyUsage(int hours = 24, string? deviceMac = null, DateTime? fromLocalDate = null, DateTime? toLocalDate = null)
     {
         var requestedHours = Math.Clamp(hours, 1, 168);
@@ -991,8 +994,8 @@ public sealed partial class DatabaseService
         var endUtc = untilLocal.ToUniversalTime();
         var buckets = new SortedDictionary<DateTime, HourlyUsageReportRow>();
         var firstHour = new DateTime(fromLocal.Year, fromLocal.Month, fromLocal.Day, fromLocal.Hour, 0, 0);
-        var lastHour = new DateTime(untilLocal.Year, untilLocal.Month, untilLocal.Day, untilLocal.Hour, 0, 0);
-        for (var hour = firstHour; hour <= lastHour && hour < untilLocal && (untilLocal-fromLocal).TotalDays <= 366; hour = hour.AddHours(1))
+        var fillEmptyHours=(untilLocal-fromLocal).TotalDays<=MaxReportDays;
+        for (var hour = firstHour; fillEmptyHours && hour < untilLocal; hour = hour.AddHours(1))
             buckets[hour] = new HourlyUsageReportRow { HourLocal = hour, HourLabel = hour.ToString("MM-dd HH:mm") };
 
         using var connection = Open(); using var command = connection.CreateCommand();

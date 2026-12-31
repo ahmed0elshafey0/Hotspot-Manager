@@ -249,6 +249,20 @@ internal static class WebChecks
                 exact.GetProperty("minimum").GetString()!="-9223372036854775808" || exact.GetProperty("small").GetInt64()!=42)
                 throw new Exception("Report number precision lost in HTTPS response");
         }
+        var largeRows=Enumerable.Range(0,10001).Select(i=>new[] { "جهاز "+i,"9007199254740993" }).ToArray();
+        using(var invalidWorkbook=await client.PostAsJsonAsync("/workbook",new {rtl=true,rows=largeRows.Append(largeRows[0])}))
+            if (invalidWorkbook.StatusCode!=HttpStatusCode.BadRequest) throw new Exception("Workbook row guard");
+        using(var fullWorkbook=await client.PostAsJsonAsync("/workbook",new {rtl=true,rows=largeRows}))
+        {
+            fullWorkbook.EnsureSuccessStatusCode();
+            using var package=new System.IO.Compression.ZipArchive(new System.IO.MemoryStream(await fullWorkbook.Content.ReadAsByteArrayAsync()));
+            using var data=package.GetEntry("xl/worksheets/report.xml").Open();
+            var xml=System.Xml.Linq.XDocument.Load(data);
+            var cells=xml.Descendants(xml.Root.Name.Namespace+"row").ToList();
+            if(cells.Count!=largeRows.Length || cells[^1].Value!=string.Concat(largeRows[^1]))
+                throw new Exception("Large workbook truncated");
+        }
+        Console.WriteLine("Workbook row cap, transfer gate recovery and final Arabic row passed");
         await DeviceTransferChecks.Loopback(client);
         Interlocked.Add(ref tick,61000);
         foreach (var action in new[]{"wifiCredentials","wifiLimit"})

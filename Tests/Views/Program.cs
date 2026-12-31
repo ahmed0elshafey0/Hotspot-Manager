@@ -219,7 +219,9 @@ internal static class ViewChecks
         topology.Close();
         Console.WriteLine("Logical map, search, device details, online filter and zoom passed");
         var groupFixture = new GroupPolicies();
-        var groupEditor = new GroupsEditor(()=>groupFixture,()=>new[] { new DeviceRow { DeviceType="Fixture", MacAddress="02:00:00:00:11:22" } },
+        var memberDevice=new DeviceRow { DeviceType="Fixture", MacAddress="02:00:00:00:11:22" };
+        var groupDevices=new List<DeviceRow> { memberDevice };
+        var groupEditor = new GroupsEditor(()=>groupFixture,()=>groupDevices,
             edit=>edit(groupFixture));
         ((TextBox)groupEditor.FindName("GroupName")).Text="Family";
         var editorTabs = (TabControl)groupEditor.FindName("EditorTabs");
@@ -239,6 +241,16 @@ internal static class ViewChecks
         ((CheckBox)groupEditor.FindName("ShareSpeed")).IsChecked=true;
         ((ComboBox)groupEditor.FindName("MemberSearch")).SelectedIndex=0;
         if(((DataGrid)groupEditor.FindName("Members")).Items.Count!=1) throw new Exception("Group member picker");
+        var memberGrid=(DataGrid)groupEditor.FindName("Members");
+        var saveGroupButton=(Button)groupEditor.FindName("Save");
+        groupDevices.Clear();
+        groupEditor.SyncDevices();
+        if (saveGroupButton.IsEnabled || ((DeviceRow)memberGrid.Items[0]).MacAddress!=memberDevice.MacAddress ||
+            ((DeviceRow)memberGrid.Items[0]).MonthlyUsageText!="—") throw new Exception("Unavailable member silently dropped");
+        groupDevices.Add(memberDevice);
+        groupEditor.SyncDevices();
+        if (!saveGroupButton.IsEnabled || memberGrid.Items[0]!=memberDevice ||
+            ((TextBox)groupEditor.FindName("Quota")).Text!="200") throw new Exception("Group draft lost on member recovery");
         var memberFilter = (TextBox)groupEditor.FindName("MemberFilter");
         memberFilter.Text = "no-such-member";
         if (((DataGrid)groupEditor.FindName("Members")).Items.Count != 0)

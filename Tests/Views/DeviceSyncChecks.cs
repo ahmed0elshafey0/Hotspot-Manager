@@ -197,6 +197,14 @@ internal static class DeviceSyncChecks
             throw new Exception("Unrelated report rows returned");
         if(Request(period with {Period="hourly"}).GetProperty("hourly").GetArrayLength()!=24)
             throw new Exception("Incomplete hourly scope");
+        var boundary=period with {Period="hourly",From=new DateTime(2024,1,1),To=new DateTime(2025,1,1)};
+        var hours=Request(boundary).GetProperty("hourly");
+        if (hours.GetArrayLength()!=367*24 || hours[0].GetProperty("timestamp").GetString()!="2025-01-01 23:00" ||
+            hours[367*24-1].GetProperty("timestamp").GetString()!="2024-01-01 00:00")
+            throw new Exception("Missing empty hours at the inclusive report boundary");
+        try { Request(boundary with {To=new DateTime(2025,1,2)}); throw new Exception("Oversize date range accepted"); }
+        catch (ArgumentException) { }
+        Console.WriteLine("Inclusive 367-day hourly range and oversized range guard passed");
         var session=Guid.NewGuid();
         var oldDays=Request(new("state")).GetProperty("retentionDays").GetInt32();
         var testDays=oldDays==3650 ? 3649 : 3650;

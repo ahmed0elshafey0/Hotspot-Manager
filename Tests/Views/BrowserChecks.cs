@@ -55,6 +55,13 @@ internal static class BrowserChecks
                     state.clients[0].monthly='9 GB';refreshDeviceCards(state);
                     if(!removeMember.isConnected||!form.querySelector('table').textContent.includes('9 GB'))
                       throw Error('Member table replaced during usage refresh');
+                    const memberBeforeRefresh=state.clients[0];
+                    state.clients=[];refreshDeviceCards(state);refreshDeviceCards(state);
+                    if(!removeMember.isConnected||!form.querySelector('table').textContent.includes(memberBeforeRefresh.mac)||
+                       !form.querySelector('[type=submit]').disabled)throw Error('Lost group member during refresh');
+                    state.clients=[memberBeforeRefresh];refreshDeviceCards(state);
+                    if(!removeMember.isConnected||!form.querySelector('table').textContent.includes('9 GB')||
+                       form.querySelector('[type=submit]').disabled)throw Error('Group member did not recover');
                     removeMember.click();
                     picker.dispatchEvent(new MouseEvent('mousedown',{button:0,cancelable:true}));
                     const popup=$('devicePopup'),query=popup.querySelector('input');

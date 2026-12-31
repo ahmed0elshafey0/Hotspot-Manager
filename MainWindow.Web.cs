@@ -426,7 +426,7 @@ public partial class MainWindow
                 LoadManagementDeviceRows(_lastDiscoveredClients.Select(x => new DiscoveredClient(x.MacAddress,x.IpAddresses,string.Empty)).ToList());
                 break;
             case "reports":
-                if (c.From == null || c.To == null || c.From > c.To || (c.To.Value - c.From.Value).TotalDays > 366 ||
+                if (c.From == null || c.To == null || c.From > c.To || (c.To.Value.Date - c.From.Value.Date).Days >= DatabaseService.MaxReportDays ||
                     c.From.Value.Year < 2000 || c.To.Value.Year > 2200) throw new ArgumentException();
                 var from = DateTime.SpecifyKind(c.From.Value.Date,DateTimeKind.Unspecified);
                 var to = DateTime.SpecifyKind(c.To.Value.Date,DateTimeKind.Unspecified);

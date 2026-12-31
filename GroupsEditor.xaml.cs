@@ -71,7 +71,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         Delete.Content=L("Delete group","حذف المجموعة");
         Reload(_read().Groups.FirstOrDefault()?.Id);
         ReloadProfileList(_read().Profiles.FirstOrDefault()?.Id);
-        _timer.Tick+=(_,_)=>RefreshUsage();
+        _timer.Tick+=(_,_)=>{ SyncDevices(); RefreshUsage(); };
         Loaded+=(_,_)=>_timer.Start();
         Unloaded+=(_,_)=>_timer.Stop();
     }
@@ -134,14 +134,34 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     }
 
     private HashSet<string> _selected=new(StringComparer.OrdinalIgnoreCase);
-    private void RefreshMembers()
+    private DeviceRow[] _lastDevices=[];
+    internal void SyncDevices()
     {
-        MemberSearch.SelectedIndex=-1;
-        MemberSearch.Text="";
-        var devices=_devices().OrderBy(d=>d.IsUnknown).ThenBy(d=>d.DeviceType).ToArray();
-        Controls.TableRows.Replace(Members, devices.Where(d=>_selected.Contains(d.MacAddress)).ToArray());
+        // Ordinary usage updates arrive on the same rows. Do not rebuild the
+        // picker or take focus away from a user's search on every timer tick.
+        if (_lastDevices.SequenceEqual(_devices())) return;
+        RefreshMembers(preserveSearch:true);
+    }
+
+    private void RefreshMembers(bool preserveSearch=false)
+    {
+        _lastDevices=_devices().ToArray();
+        var devices=_lastDevices.OrderBy(d=>d.IsUnknown).ThenBy(d=>d.DeviceType).ToArray();
+        var rows=devices.Where(d=>_selected.Contains(d.MacAddress)).ToList();
+        var missing=_selected.Except(rows.Select(d=>d.MacAddress),StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach(var mac in missing)
+            rows.Add(new DeviceRow { DeviceType=L("Unavailable device","جهاز غير متاح"), MacAddress=mac,
+                IpAddress="—", MonthlyUsageText="—" });
+        Save.IsEnabled=missing.Length==0;
+        Save.ToolTip=missing.Length==0 ? null : L("Remove unavailable devices or wait for them to return.",
+            "احذف الأجهزة غير المتاحة من الاختيار أو انتظر رجوعها.");
+        Controls.TableRows.Replace(Members,rows);
         ApplyMemberFilter();
+        var query=preserveSearch ? MemberSearch.Text : "";
+        MemberSearch.SelectedIndex=-1;
         MemberSearch.ItemsSource=devices.Where(d=>!_selected.Contains(d.MacAddress)).ToArray();
+        MemberSearch.Text=query;
+        MemberSearch.Items.Filter=o=>((DeviceRow)o).MatchesSearch(query.Trim());
     }
     private void FilterMembers(object sender, TextChangedEventArgs e) => ApplyMemberFilter();
 
@@ -218,6 +238,8 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
 
     private void Save_Click(object sender,RoutedEventArgs e)
     {
+        SyncDevices();
+        if (!Save.IsEnabled) return;
         var members=_selected.ToArray();
         if (members.Any(m=>_read().For(m) is { } owner && owner.Id!=_id) &&
             !Confirm("Move the selected devices into this group?","نقل الأجهزة المحددة لهذه المجموعة؟")) return;
