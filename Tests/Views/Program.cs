@@ -267,7 +267,21 @@ internal static class ViewChecks
         groupEditor.SelectSearchResult(null,groupFixture.Profiles.Single().Id);
         if (editorTabs.SelectedIndex!=1 || ((Button)groupEditor.FindName("DeleteProfile")).IsEnabled)
             throw new Exception("Assigned profile search and deletion guard");
-        Console.WriteLine("Group editor saved shared allowance and assigned speed profile");
+        if (groupEditor.SuspendDraft()) throw new Exception("Clean policy mistaken for a draft");
+        var draftName = (TextBox)groupEditor.FindName("ProfileName");
+        draftName.Text = "Unpublished";
+        if (!groupEditor.SuspendDraft()) throw new Exception("Unsaved speed profile lost");
+        groupFixture.Groups[0]=groupFixture.Groups[0] with { Used=sampleBytes+128 };
+        groupEditor.ResumeDraft();
+        groupEditor.SelectSearchResult(null, groupFixture.Profiles.Single().Id);
+        if (!editorTabs.IsEnabled || draftName.Text!="Unpublished" || !groupEditor.SuspendDraft())
+            throw new Exception("Usage update or search discarded an edit");
+        groupFixture.Profiles[0]=groupFixture.Profiles[0] with { Down=7 };
+        groupEditor.ResumeDraft();
+        if (editorTabs.IsEnabled || draftName.Text!="Unpublished" ||
+            ((FrameworkElement)groupEditor.FindName("ConflictPanel")).Visibility!=Visibility.Visible)
+            throw new Exception("Stale policy draft not protected");
+        Console.WriteLine("Group editor saved shared allowance, preserved drafts and detected configuration conflicts");
         var nav = (ListBox)window.FindName("MainTabControl");
         var pages = new[] { "Home", "Hotspot", "Devices", "Reports", "WebsiteBlocking", "About" };
         if (window.WindowState != WindowState.Maximized || window.FindName("ThemeSelector") is not ListBox themes || themes.Items.Count != 4)
@@ -729,6 +743,23 @@ internal static class ViewChecks
                             if (((ContentControl)window.FindName("GroupHost")).IsVisible != (tab == 3) ||
                                 ((DataGrid)window.FindName("AllDevicesGrid")).IsVisible == (tab == 3))
                                 throw new Exception("Group editor must occupy its own tab");
+                            if (tab==3)
+                            {
+                                var host=(ContentControl)window.FindName("GroupHost");
+                                var draft=(GroupsEditor)host.Content;
+                                var titleBox=(TextBox)draft.FindName("GroupName");
+                                var originalTitle=titleBox.Text;
+                                titleBox.Text="Pending";
+                                deviceTabs.SelectedIndex=0;
+                                if (host.Content!=null) throw new Exception("Group timer view remained attached");
+                                deviceTabs.SelectedIndex=3;
+                                if (host.Content!=draft || titleBox.Text!="Pending") throw new Exception("Device tab lost draft");
+                                nav.SelectedIndex=0;
+                                nav.SelectedIndex=2;
+                                if (host.Content!=draft || titleBox.Text!="Pending") throw new Exception("Main tab lost draft");
+                                titleBox.Text=originalTitle;
+                                window.UpdateLayout();
+                            }
                             foreach (string action in new[] { "ResetDeviceTotalsButton", "ResetMonthlyUsageButton" })
                                 if (((Button)window.FindName(action)).IsVisible != (tab == 1))
                                     throw new Exception("Reset action outside quota: " + action);

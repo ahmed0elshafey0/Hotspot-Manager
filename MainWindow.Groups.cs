@@ -8,6 +8,25 @@ public partial class MainWindow
 {
     private GroupsEditor CreateGroupEditor() => new(()=>_quotaState.Policies,()=>_allDevices,CommitGroupPolicy);
 
+    private GroupsEditor? _groupDraft;
+
+    private void ShowGroupEditor(bool visible)
+    {
+        // Detach the view so its dispatcher timer stops and dashboard edits remain possible.
+        if (!visible)
+        {
+            if (GroupHost.Content is GroupsEditor active)
+                _groupDraft = active.SuspendDraft() ? active : null;
+            GroupHost.Content = null;
+            return;
+        }
+        if (GroupHost.Content is GroupsEditor) return;
+        var editor = _groupDraft ?? CreateGroupEditor();
+        _groupDraft = null;
+        editor.ResumeDraft();
+        GroupHost.Content = editor;
+    }
+
     private void ReconcileGroups(GroupPolicies policies, DateTime? localTime = null)
     {
         var now = localTime ?? DateTime.Now;

@@ -97,9 +97,67 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         }
     }
 
+    private string? _suspendedRevision;
+    private sealed record GroupDraft(string Name, string RenewalDay, string Allowance, string TopUp,
+        bool? Shared, bool? Carry, Guid? Profile, bool? ShareSpeed, string AfterDown, string AfterUp, string Members);
+    private GroupDraft? _groupBaseline;
+    private (string Name,string Down,string Up) _profileBaseline;
+    private Guid? _loadedProfile;
+    private GroupDraft GroupFields() => new(GroupName.Text,Day.Text,Quota.Text,Extra.Text,Shared.IsChecked,
+        Carry.IsChecked,SelectedProfileId,ShareSpeed.IsChecked,AfterDown.Text,AfterUp.Text,
+        string.Join(",",_selected.Order(StringComparer.OrdinalIgnoreCase)));
+    private (string,string,string) ProfileFields() => (ProfileName.Text,DownRate.Text,UpRate.Text);
+    private bool GroupChanged => _groupBaseline!=GroupFields();
+    private bool ProfileChanged => _profileBaseline!=ProfileFields();
+
+    internal bool SuspendDraft()
+    {
+        if (!GroupChanged && !ProfileChanged) return false;
+        _suspendedRevision??=DashboardPolicyEdit.Version(_read());
+        return true;
+    }
+
+    internal void ResumeDraft()
+    {
+        if (_suspendedRevision==null) return;
+        SyncDevices();
+        RefreshUsage();
+        if (_suspendedRevision==DashboardPolicyEdit.Version(_read()))
+        {
+            _suspendedRevision=null;
+            ConflictPanel.Visibility=Visibility.Collapsed;
+            EditorTabs.IsEnabled=true;
+            return;
+        }
+        ConflictMessage.Text=L("Group settings changed. Your unsaved edits are shown for review.",
+            "تغيّرت إعدادات المجموعات. تعديلاتك غير المحفوظة ظاهرة للمراجعة.");
+        ReloadDraft.Content=L("Discard edits and reload","تجاهل التعديلات وإعادة التحميل");
+        ConflictPanel.Visibility=Visibility.Visible;
+        EditorTabs.IsEnabled=false;
+    }
+
+    private void ReloadDraft_Click(object sender,RoutedEventArgs e)
+    {
+        if (!ConfirmDiscard()) return;
+        _suspendedRevision=null;
+        ConflictPanel.Visibility=Visibility.Collapsed;
+        EditorTabs.IsEnabled=true;
+        Search.Clear();
+        Reload(_id);
+        ReloadProfileList(_loadedProfile);
+    }
+
+    private bool ConfirmDiscard() => Confirm("Discard unsaved edits in this editor?","تجاهل التعديلات غير المحفوظة في هذا المحرر؟");
+
     internal void SelectSearchResult(Guid? group,Guid? profile)
     {
+        if (_suspendedRevision!=null) return;
         EditorTabs.SelectedIndex=profile.HasValue ? 1 : 0;
+        if (profile.HasValue ? ProfileChanged : GroupChanged)
+        {
+            if (profile.HasValue ? profile==_loadedProfile : group==null || group==_id) return;
+            if (!ConfirmDiscard()) return;
+        }
         if (profile.HasValue) ReloadProfileList(profile);
         else { Search.Clear(); Reload(group); }
     }
@@ -131,6 +189,7 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         _selected=new(g?.Members??[],StringComparer.OrdinalIgnoreCase);
         RefreshMembers();
         RefreshUsage();
+        _groupBaseline=GroupFields();
     }
 
     private HashSet<string> _selected=new(StringComparer.OrdinalIgnoreCase);
@@ -217,12 +276,21 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
     }
     private void SelectGroup(object sender,SelectionChangedEventArgs e)
     {
-        if (!_loading && Groups.SelectedItem is DeviceGroup g) LoadGroup(g);
+        if (_loading || Groups.SelectedItem is not DeviceGroup g || g.Id==_id) return;
+        if (GroupChanged && !ConfirmDiscard())
+        {
+            _loading=true;
+            Groups.SelectedItem=Groups.Items.OfType<DeviceGroup>().FirstOrDefault(item=>item.Id==_id);
+            _loading=false;
+            return;
+        }
+        LoadGroup(g);
     }
-    private void New_Click(object sender,RoutedEventArgs e) { Search.Clear();Reload(null);GroupName.Focus(); }
+    private void New_Click(object sender,RoutedEventArgs e) { if (GroupChanged && !ConfirmDiscard()) return; Search.Clear();Reload(null);GroupName.Focus(); }
     private bool Confirm(string en,string ar) => ThemedMessageDialog.Show(L(en,ar),((TabItem)EditorTabs.SelectedItem).Header.ToString()!,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
     private bool Commit(Action<GroupPolicies> edit)
     {
+        if (_suspendedRevision!=null) return false;
         try { _write(edit);return true; }
         catch(Exception error)
         {
@@ -280,12 +348,25 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
 
     private void ReloadProfileList(Guid? selected)
     {
+        _loading=true;
         ProfileList.ItemsSource=Choices().ToArray();
         ProfileList.SelectedValue=selected;
+        _loading=false;
         LoadProfile();
     }
 
-    private void SelectProfile(object sender, SelectionChangedEventArgs e) => LoadProfile();
+    private void SelectProfile(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || EditingProfile==_loadedProfile) return;
+        if (ProfileChanged && !ConfirmDiscard())
+        {
+            _loading=true;
+            ProfileList.SelectedValue=_loadedProfile;
+            _loading=false;
+            return;
+        }
+        LoadProfile();
+    }
 
     private void LoadProfile()
     {
@@ -294,6 +375,8 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
         ProfileName.Text=profile?.Name??"";
         DownRate.Text=(profile?.Down??0).ToString();
         UpRate.Text=(profile?.Up??0).ToString();
+        _loadedProfile=EditingProfile;
+        _profileBaseline=ProfileFields();
         RefreshProfileUse();
     }
 
@@ -307,8 +390,8 @@ public partial class GroupsEditor : System.Windows.Controls.UserControl
 
     private void NewProfile_Click(object sender, RoutedEventArgs e)
     {
-        ProfileList.SelectedIndex=-1;
-        LoadProfile();
+        if (ProfileChanged && !ConfirmDiscard()) return;
+        ReloadProfileList(null);
         ProfileName.Focus();
     }
 

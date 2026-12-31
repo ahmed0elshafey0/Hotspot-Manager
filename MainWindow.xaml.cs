@@ -1504,7 +1504,7 @@ public partial class MainWindow : Window
         HotspotContentGrid.Visibility = selected == 1 ? Visibility.Visible : Visibility.Collapsed;
         DevicesContentGrid.Visibility = selected == 2 ? Visibility.Visible : Visibility.Collapsed;
         if (DeviceTabs.SelectedIndex == 3)
-            GroupHost.Content = selected == 2 ? CreateGroupEditor() : null;
+            ShowGroupEditor(selected == 2);
         ReportsContentGrid.Visibility = selected == 3 ? Visibility.Visible : Visibility.Collapsed;
         WebsiteBlockingContentGrid.Visibility = selected == 4 ? Visibility.Visible : Visibility.Collapsed;
         AboutContentGrid.Visibility = selected == 5 ? Visibility.Visible : Visibility.Collapsed;
@@ -2378,7 +2378,7 @@ public partial class MainWindow : Window
         var tab = DeviceTabs.SelectedIndex;
         DeviceToolbar.Visibility = AllDevicesGrid.Visibility = DeviceDetailsPanel.Visibility = VisibleIf(tab != 3);
         GroupHost.Visibility = VisibleIf(tab == 3);
-        GroupHost.Content = tab == 3 ? CreateGroupEditor() : null;
+        ShowGroupEditor(tab == 3 && MainTabControl.SelectedIndex == 2);
         DeviceAdminActions.Visibility = AccessColumn.Visibility = VisibleIf(tab == 0);
         QuotaUsageColumn.Visibility = VisibleIf(tab != 2);
         BandwidthControls.Visibility = SpeedColumn.Visibility = LimitColumn.Visibility = VisibleIf(tab == 2);

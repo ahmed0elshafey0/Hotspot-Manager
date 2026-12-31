@@ -14,6 +14,11 @@
   <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="Margin" Value="0,6"/></Style>
   <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,6,0,4"/></Style>
  </UserControl.Resources>
+ <DockPanel>
+ <DockPanel Name="ConflictPanel" DockPanel.Dock="Top" Margin="16,6" Visibility="Collapsed">
+  <Button Name="ReloadDraft" DockPanel.Dock="Right" Click="ReloadDraft_Click"/>
+  <TextBlock Name="ConflictMessage" VerticalAlignment="Center"/>
+ </DockPanel>
  <TabControl Name="EditorTabs" Margin="16,12" BorderThickness="0" Background="{DynamicResource PanelBrush}" Padding="0,12,0,0">
   <TabItem Name="GroupTab" Style="{DynamicResource HeaderTabItemStyle}">
   <Grid>
@@ -140,4 +145,5 @@
    </Grid>
   </TabItem>
  </TabControl>
+ </DockPanel>
 </UserControl>
