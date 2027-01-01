@@ -1,4 +1,16 @@
-# RoutePilot 1.0.76
+# RoutePilot 1.0.77
+
+### العربية
+- إصلاح DHCP للهوتسبوت بيتحقق من حالة مشاركة ويندوز وبيحاول يرجّع الخدمة لو إعادة التشغيل فشلت. تشغيل الخدمة لوحده ما يضمنش إن الجهاز استلم عنوان.
+- من إعدادات الويب على الكمبيوتر، تقدر تسمح للمسؤول بإصلاح DHCP مرة واحدة بعد إيقاف المشاركة. لازم تأكيد كلمة المرور. ممكن تنقطع الشبكات الافتراضية مؤقتًا.
+- طلبات DNS المعلّقة للمواقع المرصودة بتتلغي عند تغيير القواعد أو إعادة ضبط الساعة أو الخروج.
+
+### English
+- Hotspot DHCP repair checks Windows sharing and attempts recovery after a failed restart. Service status does not confirm a client lease.
+- Desktop web settings can authorize one administrator DHCP repair with password confirmation while sharing is off. Virtual networks may disconnect briefly.
+- Pending DNS lookups for observed sites stop on rule refresh, clock reconciliation or exit.
+
+## 1.0.76
 
 ### العربية
 - لوحة الويب بتلغي طلب التقرير القديم لما تغيّر نطاقه أو تطلب تقرير تاني.

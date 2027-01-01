@@ -31,6 +31,23 @@ internal static class DeviceSyncChecks
         }
         JsonElement Client(JsonElement message) => message.GetProperty("clients").EnumerateArray()
             .Single(c => c.GetProperty("mac").GetString()==saved.Mac);
+        // Simulate all resolver slots being occupied. No DNS call may escape the queue.
+        var slots=(SemaphoreSlim)typeof(MainWindow).GetField("_websiteDnsSlots",flags).GetValue(window);
+        var lifetime=new CancellationTokenSource();
+        typeof(MainWindow).GetField("_observerLifetime",flags).SetValue(window,lifetime);
+        int held=0;
+        try {
+            while(slots.Wait(0)) held++;
+            var queued=(Task)typeof(MainWindow).GetMethod("ResolveWebsiteHostAsync",flags)
+                .Invoke(window,["fixture.invalid",lifetime.Token]);
+            typeof(MainWindow).GetMethod("StopWebsiteObservers",flags).Invoke(window,null);
+            var frame=new DispatcherFrame();
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var registration=timeout.Token.Register(()=>frame.Continue=false);
+            queued.GetAwaiter().OnCompleted(()=>frame.Continue=false);
+            Dispatcher.PushFrame(frame);
+            if (!queued.IsCanceled || slots.CurrentCount!=0) throw new Exception("DNS observer cancellation");
+        } finally { if (held>0) slots.Release(held); }
         var checkHealth=Request(new("health"));
         if(checkHealth.GetProperty("handles").GetInt32()<1 || checkHealth.GetProperty("memoryMiB").GetDouble()<=0 ||
            !checkHealth.GetProperty("storage").GetString().StartsWith("ok") || checkHealth.TryGetProperty("error",out _))
@@ -41,6 +58,22 @@ internal static class DeviceSyncChecks
         var sessionBox=(System.Windows.Controls.TextBox)window.FindName("TotalQuotaBox");
         var passBox=(System.Windows.Controls.PasswordBox)window.FindName("PasswordBox");
         var status=Request(new("state"));
+        var grant=(System.Windows.Controls.CheckBox)window.FindName("PermitDhcp");
+        var initialRoute=status.GetProperty("routeToken").GetGuid();
+        if (status.GetProperty("hotspot").GetProperty("allowRepair").GetBoolean()) throw new Exception("Default DHCP grant");
+        grant.IsChecked=true;
+        status=Request(new("state"));
+        if (!status.GetProperty("hotspot").GetProperty("allowRepair").GetBoolean() ||
+            status.GetProperty("routeToken").GetGuid()==initialRoute) throw new Exception("DHCP grant reused old route");
+        try {
+            Request(new("repairDhcp",Preference:"repairDhcp",Consent:true,RouteToken:initialRoute));
+            throw new Exception("Old DHCP request accepted");
+        } catch (DashboardConflictException) { }
+        grant.IsChecked=false;
+        try {
+            Request(new("repairDhcp",Preference:"repairDhcp",Consent:true,RouteToken:status.GetProperty("routeToken").GetGuid()));
+            throw new Exception("Revoked DHCP request accepted");
+        } catch (DashboardConflictException) { }
         var beforeLimit=status.GetProperty("hotspot").GetProperty("limitMb").GetDecimal();
         var editLimit=new WebCommand("wifiLimit",RouteToken:status.GetProperty("routeToken").GetGuid(),Consent:true,SessionAmount:1.25m,Unit:"GB");
         var initialText=sessionBox.Text;

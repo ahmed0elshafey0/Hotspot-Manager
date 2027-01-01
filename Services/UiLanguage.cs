@@ -239,6 +239,7 @@ public sealed class UiLanguage : INotifyPropertyChanged, IValueConverter
         ["NetworkNameSSID"] = ("Network name (SSID)", "اسم الشبكة (SSID)"),
         ["Password"] = ("Password", "كلمة المرور"),
         ["Use863CharactersRepeatedDigitsAre"] = ("Use 8–63 characters. Repeated digits are allowed.", "استخدم من ٨ إلى ٦٣ حرفًا. يُسمح بتكرار الأرقام."),
+        ["PermitDhcp"] = ("Allow one web admin Wi-Fi DHCP repair on this route (may interrupt virtual networks)", "السماح للمسؤول بإصلاح DHCP للواي فاي من الويب مرة واحدة على هذا المسار (قد تنقطع الشبكات الافتراضية)"),
         ["RepairDhcp"] = ("Repair hotspot DHCP", "إصلاح توزيع عناوين الهوتسبوت"),
         ["WifiCompatibility"] = ("Compatibility mode · 2.4 GHz", "وضع التوافق · 2.4 جيجاهرتز"),
         ["StartHotspot"] = ("Start hotspot", "بدء نقطة الاتصال"),

@@ -146,6 +146,18 @@ public partial class MainWindow : Window
     private Action<string>? _observeWebsiteHost;
     private Action<string, IPAddress[]>? _acceptAppDns;
 
+    // Learned names keep arriving after the initial refresh task has completed.
+    private CancellationTokenSource? _observerLifetime;
+    private void StopWebsiteObservers()
+    {
+        _observeWebsiteHost = null;
+        _acceptAppDns = null;
+        var previous = _observerLifetime;
+        _observerLifetime = null;
+        previous?.Cancel();
+        previous?.Dispose();
+    }
+
     private void UpdateAppStatus()
     {
         var status = string.Join("   •   ", new[] { _trafficMonitor?.AppStatus, _trafficMonitor?.AdvancedStatus }
@@ -184,8 +196,7 @@ public partial class MainWindow : Window
     private async Task RefreshWebsiteBlockRulesAsync()
     {
         if (!_databaseReady || _exitCleanupCompleted) return;
-        _observeWebsiteHost = null;
-        _acceptAppDns = null;
+        StopWebsiteObservers();
         _websiteRefresh?.Cancel();
         using var refresh = new CancellationTokenSource();
         _websiteRefresh = refresh;
@@ -255,12 +266,14 @@ public partial class MainWindow : Window
             }
             // Resolve matching client queries independently through Windows. Never trust
             // a packet-supplied destination as a request to install a machine-wide block.
+            _observerLifetime = new CancellationTokenSource();
+            var observerToken = _observerLifetime.Token;
             bool refreshing = true;
             async Task LearnAsync(string domain, string host, Action<string> owner)
             {
                 try
                 {
-                    var found = await ResolveWebsiteHostAsync(host, CancellationToken.None);
+                    var found = await ResolveWebsiteHostAsync(host, observerToken);
                     if (_exitCleanupCompleted || _observeWebsiteHost != owner || found == null ||
                         !_websiteCaches.TryGetValue(domain, out var cache)) return;
                     cache.Remember(found, DateTime.UtcNow);
@@ -269,6 +282,7 @@ public partial class MainWindow : Window
                     addresses[domain] = updated;
                     Publish(refreshing);
                 }
+                catch (OperationCanceledException) when (observerToken.IsCancellationRequested) { }
                 catch (Exception ex)
                 {
                     if (_observeWebsiteHost == owner && !_exitCleanupCompleted)

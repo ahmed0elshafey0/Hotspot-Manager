@@ -1139,11 +1139,14 @@ function networkReview(s){
  const box=$('networkReview');
  box.hidden=actor.role!=='Administrator'||!s?.hotspot;
  if(box.hidden){box.replaceChildren();delete box.dataset.key;return}
- const key=JSON.stringify([s.routeToken,s.hotspot.busy,s.hotspot.wifi,root.lang]);
+ const key=JSON.stringify([s.routeToken,s.hotspot.busy,s.hotspot.wifi,s.hotspot.allowRepair,root.lang]);
  if(box.dataset.key===key)return;
  box.dataset.key=key;box.replaceChildren();
  node(box,'summary',tr('Network tools on the PC','أدوات الشبكة على الكمبيوتر'));
- node(box,'p',tr('Open the matching setting on the PC. Review and confirm there. No network change is made from this page.',
+ const repair=s.hotspot.wifi&&s.hotspot.allowRepair;
+ if(repair)node(box,'p',tr('Wi-Fi DHCP repair restarts Windows sharing once. Other tools open on the PC for review.',
+    'إصلاح DHCP يعيد تشغيل خدمة المشاركة مرة واحدة. باقي الأدوات تفتح على الكمبيوتر للمراجعة.'));
+ else node(box,'p',tr('Open the matching setting on the PC. Review and confirm there. No network change is made from this page.',
     'افتح الإعداد على الكمبيوتر وراجعه وأكّده هناك. فتح الصفحة لا يغيّر الشبكة.'));
  const label=node(box,'label',tr('Dashboard password','كلمة مرور لوحة التحكم'),'stack');
  const pass=node(label,'input','');pass.type='password';pass.autocomplete='current-password';pass.maxLength=128;
@@ -1151,7 +1154,7 @@ function networkReview(s){
  const hint=node(box,'small',s.hotspot.busy?tr('Stop sharing before reviewing repair or reset.','أوقف المشاركة قبل مراجعة الإصلاح أو إعادة الضبط.'):'');
  hint.setAttribute('role','status');
  for(const [preference,title] of [
-  ['repairDhcp',tr('Review Wi-Fi DHCP repair','مراجعة إصلاح DHCP للواي فاي')],
+  ['repairDhcp',repair?tr('Repair Wi-Fi DHCP','إصلاح DHCP للواي فاي'):tr('Review Wi-Fi DHCP repair','مراجعة إصلاح DHCP للواي فاي')],
   ['resetRouting',tr('Review routing reset','مراجعة إعادة ضبط التوجيه')],
   ['firewall',tr('Review firewall rule','مراجعة قاعدة جدار الحماية')]
  ]){
@@ -1160,6 +1163,15 @@ function networkReview(s){
    if(!pass.value){pass.focus();return}
    const current=pass.value;pass.value='';bar.inert=true;
    try{
+    if(repair&&preference==='repairDhcp'){
+     if(!confirm(tr('Restart Windows sharing? Virtual networks may disconnect. Start Wi-Fi and reconnect after repair.',
+      'إعادة تشغيل خدمة المشاركة؟ قد تنقطع الشبكات الافتراضية. شغّل الواي فاي وأعد الاتصال بعد الإصلاح.')))return;
+     const result=await post('api',{action:'repairDhcp',preference,current,consent:true,routeToken:s.routeToken});
+     trigger.disabled=true;
+     toast(result.running?tr('Sharing service started. Start Wi-Fi and reconnect using DHCP.','تم تشغيل خدمة المشاركة. شغّل الواي فاي وأعد الاتصال باستخدام DHCP.'):
+      tr('Repair not confirmed. Check RoutePilot on the PC.','لم يتأكد الإصلاح. راجع البرنامج على الكمبيوتر.'));
+     return;
+    }
     const r=await post('api',{action:'reviewNetwork',preference,current,consent:true,routeToken:s.routeToken});
     if(r.opened)hint.textContent=tr('Opened on the PC. No change has been applied.','تم الفتح على الكمبيوتر. لم يتم تطبيق أي تغيير.');
    }catch(e){failure(e)}finally{bar.inert=false}

@@ -641,6 +641,7 @@ public partial class MainWindow : Window
         _exitCleanupCompleted = true;
         _answers.Close(flush: false);
         SaveColumns();
+        StopWebsiteObservers();
         _websiteRefresh?.Cancel();
 
         try { _quotaTimer.Stop(); } catch { }
@@ -1115,20 +1116,37 @@ public partial class MainWindow : Window
         await RunRouteChangeAsync(async () =>
         {
             if (!RouteStillReviewed(reviewed) || _ethernetSharingActive || IsWifiHotspotActive() || OutputModeCombo.SelectedIndex != 0) return;
-            RoutingStatusText.Message = T("Checking Windows sharing…", "جارٍ فحص مشاركة ويندوز…");
-            try
-            {
-                await InternetConnectionSharingService.RepairDhcpAsync();
-                _tetheringManager = null;
-                RoutingStatusText.Message = T("Windows sharing service started. Start Wi-Fi and reconnect your phone using DHCP.",
-                    "تم تشغيل خدمة المشاركة. شغّل الهوتسبوت وأعد الاتصال من الهاتف باستخدام DHCP.");
-            }
-            catch (Exception ex)
-            {
-                RoutingStatusText.Message = ex.Message;
-                ThemedMessageDialog.Show(ex.Message, "Wi-Fi DHCP", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            if (!await RepairWifiServiceAsync() && !_exiting)
+                ThemedMessageDialog.Show(RoutingStatusText.Message, "Wi-Fi DHCP", MessageBoxButton.OK, MessageBoxImage.Warning);
         });
+    }
+
+    private bool HotspotConfirmedOff()
+    {
+        try
+        {
+            return AdapterSelector.SelectedItem is AdapterRow source && IsUsableInternetSource(source) &&
+                CreateManagerForAdapter(source).TetheringOperationalState == TetheringOperationalState.Off;
+        }
+        catch { return false; }
+    }
+
+    private async Task<bool> RepairWifiServiceAsync()
+    {
+        RoutingStatusText.Message = T("Checking Windows sharing…", "جارٍ فحص مشاركة ويندوز…");
+        try
+        {
+            await InternetConnectionSharingService.RepairDhcpAsync();
+            RoutingStatusText.Message = T("Windows sharing service started. Start Wi-Fi and reconnect your phone using DHCP.",
+                "تم تشغيل خدمة المشاركة. شغّل الهوتسبوت وأعد الاتصال من الهاتف باستخدام DHCP.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            RoutingStatusText.Message = ex.Message;
+            return false;
+        }
+        finally { _tetheringManager = null; }
     }
 
     private async void StartHotspot_Click(object sender, RoutedEventArgs e) =>
@@ -3624,6 +3642,7 @@ public partial class MainWindow : Window
             _clockRefreshPending=false;
             _lastReportsRefreshUtc=_lastHomeChartsRefreshUtc=_lastReportUsageFlushUtc=_lastWebsiteBlockRefreshUtc=DateTime.MinValue;
             _nameCache.Clear();
+            StopWebsiteObservers();
             _websiteRefresh?.Cancel();
             _websiteCaches.Clear();
             _policyMinute=-1;

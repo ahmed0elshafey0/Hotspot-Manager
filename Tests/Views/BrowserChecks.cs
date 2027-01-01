@@ -551,6 +551,31 @@ internal static class BrowserChecks
                   if(!$('webUpdates').hidden||$('webUpdates').children.length)throw Error('Update panel left open');
                   actor={role:'Administrator'};
                   const hs={routeToken:'first',hotspot:{name:'fixture',wifi:true,busy:false,limitMb:2048}};
+                  {
+                    const panel=$('networkReview'), calls=[], savedConfirm=window.confirm;
+                    try {
+                      post=async (_,body)=>{calls.push(body);return {running:true,opened:true}};
+                      async function requestRepair(){
+                        panel.querySelector('input').value='test-password';
+                        await panel.querySelector('button').onclick();
+                      }
+                      networkReview(hs);
+                      await requestRepair();
+                      if(calls.pop()?.action!=='reviewNetwork')throw Error('Unarmed repair');
+                      const armed={...hs,hotspot:{...hs.hotspot,allowRepair:true}};
+                      networkReview(armed);
+                      window.confirm=()=>false;await requestRepair();
+                      if(calls.length||panel.querySelector('input').value)throw Error('Cancelled DHCP');
+                      window.confirm=()=>true;await requestRepair();
+                      const cmd=calls.pop();
+                      if(cmd?.action!=='repairDhcp'||!cmd.consent||cmd.routeToken!=='first'||!panel.querySelector('button').disabled)
+                        throw Error('Confirmed DHCP');
+                      networkReview({...hs,hotspot:{...armed.hotspot,busy:true}});
+                      if(!panel.querySelector('button').disabled)throw Error('Busy DHCP');
+                      networkReview({...hs,hotspot:{...armed.hotspot,wifi:false}});
+                      if(panel.textContent.includes('DHCP'))throw Error('Ethernet DHCP');
+                    }finally{window.confirm=savedConfirm;post=originalPost;networkReview(null)}
+                  }
                   renderHotspot(hs);
                   const hp=$('hotspotSettings'),amt=hp.querySelector('input[type=number]');
                   if(hp.hidden||amt.value!=='2')throw Error('Wi-Fi editor');

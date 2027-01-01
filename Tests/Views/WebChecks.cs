@@ -311,7 +311,7 @@ internal static class WebChecks
         await WorkbookByteLimit(client);
         await DeviceTransferChecks.Loopback(client);
         Interlocked.Add(ref tick,61000);
-        foreach (var action in new[]{"wifiCredentials","wifiLimit","reviewNetwork"})
+        foreach (var action in new[]{"wifiCredentials","wifiLimit","reviewNetwork","repairDhcp"})
         {
             var before=actions;
             var command=action=="reviewNetwork" ? review with {Current="wrong-password"} :
@@ -356,7 +356,7 @@ internal static class WebChecks
             foreach (var endpoint in new[]{"certificate","devices/profile-preview","devices/profile-export","maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
                 if ((await client.PostAsJsonAsync("/"+endpoint,query)).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted endpoint "+endpoint);
-            foreach (var action in new[]{"reviewNetwork","health","wifiCredentials","wifiLimit","updateStatus","updateControl","start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})
+            foreach (var action in new[]{"reviewNetwork","repairDhcp","health","wifiCredentials","wifiLimit","updateStatus","updateControl","start","stop","cancelRestore","master","global","resetGroup","deleteGroup","deleteProfile","preference"})
                 if ((await client.PostAsJsonAsync("/api",new {action})).StatusCode!=HttpStatusCode.Forbidden)
                     throw new Exception("Restricted command "+action);
             foreach (var action in new[]{"access","saveGroup","saveProfile"})

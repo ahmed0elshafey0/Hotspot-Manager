@@ -26,7 +26,7 @@ public sealed class InternetConnectionSharingService
         bool SharingEnabled,
         int? SharingType);
 
-    // Explicit desktop repair only. Never force-stop dependents, modify the
+    // Explicit repair only. Never force-stop dependents, modify the
     // service startup type, reset adapters, or replace an existing share.
     public static async Task RepairDhcpAsync()
     {
@@ -38,28 +38,11 @@ public sealed class InternetConnectionSharingService
         start.ArgumentList.Add("-NoProfile");
         start.ArgumentList.Add("-NonInteractive");
         start.ArgumentList.Add("-Command");
-        start.ArgumentList.Add("""
-            $ErrorActionPreference = 'Stop'
-            $ics = New-Object -ComObject HNetCfg.HNetShare
-            foreach ($connection in $ics.EnumEveryConnection) {
-                if ($ics.INetSharingConfigurationForINetConnection($connection).SharingEnabled) {
-                    throw 'Stop the active Windows ICS share before repairing DHCP.'
-                }
-            }
-            $service = Get-Service -Name SharedAccess
-            if ($service.Status -eq 'Running') {
-                if ($service.DependentServices | Where-Object { $_.Status -ne 'Stopped' }) {
-                    throw 'Another service depends on Windows sharing. Nothing was changed.'
-                }
-                Stop-Service -InputObject $service -ErrorAction Stop
-                $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
-            }
-            $service.Refresh()
-            if ($service.Status -ne 'Stopped') { throw 'Windows sharing is busy. Retry shortly.' }
-            $service.Start()
-            $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
-            """);
-        await HotspotManager.Engine.SystemCommand.ReadAsync(start, TimeSpan.FromSeconds(45));
+        using var script = new System.IO.StreamReader(typeof(InternetConnectionSharingService)
+            .Assembly.GetManifestResourceStream("RoutePilot.Dhcp")!);
+        start.ArgumentList.Add(script.ReadToEnd());
+        // Allow time for the bounded recovery attempt even after a failed restart.
+        await HotspotManager.Engine.SystemCommand.ReadAsync(start, TimeSpan.FromSeconds(65));
     }
 
     public AdapterRow? ActiveWiredOutput(IEnumerable<AdapterRow> wired)

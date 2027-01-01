@@ -68,7 +68,7 @@ Only administrators can transfer backups, review maintenance, edit host preferen
 | Custom gateway | Routing | Complete | Routing | Partial | Partial | Partial | Validate subnets and save address | P1 | Partial |
 | SSID and hotspot password | Routing | Complete | Settings | Partial | Partial | Partial | Verify protected persistence and actual hotspot startup on Windows | P1 | Partial |
 | Configure DNS | Routing | Complete | Routing | Partial | Partial | Partial | Apply and restore original servers | P1 | Partial |
-| Repair DHCP and sharing | Routing | Complete | Settings · PC review | Missing | Partial | Partial | Web opens the local setting only. Remote service restart and recovery are pending | P1 | Missing |
+| Repair DHCP and sharing | Routing | Complete | Settings · Network tools | Partial | Partial | Partial | One-shot desktop authorization. Verify lease and recovery on hardware | P1 | Partial |
 | Reset routing | Routing | Complete | Settings · PC review | Missing | Partial | Partial | Web opens the local setting only. Remote reset and rollback are pending | P1 | Missing |
 | Session quota for hotspot | Routing | Complete | Settings | Partial | Partial | Partial | Check live Wi-Fi stop, reconfiguration and Ethernet continuity | P1 | Partial |
 | Network topology | Routing | Complete | Routing map | Partial | Partial | Partial | Verify live changes across map and desktop | P2 | Partial |

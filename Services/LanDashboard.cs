@@ -583,7 +583,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                     await res.WriteAsJsonAsync(await clientSummary(current.User.Device,RequireLiveSession));
                     return;
                 }
-                if (command.Action is "wifiCredentials" or "wifiLimit" or "reviewNetwork")
+                if (command.Action is "wifiCredentials" or "wifiLimit" or "reviewNetwork" or "repairDhcp")
                 {
                     if (current.User.Role!="Administrator" || !command.Consent || !ValidPassword(command.Current))
                     { res.StatusCode=400; return; }

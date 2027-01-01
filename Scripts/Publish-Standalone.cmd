@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0.."
 echo ============================================================
-echo RoutePilot - Version 1.0.76 Standalone Publish
+echo RoutePilot - Version 1.0.77 Standalone Publish
 echo ============================================================
 where dotnet >nul 2>nul
 if errorlevel 1 (

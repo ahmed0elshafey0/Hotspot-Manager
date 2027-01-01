@@ -14,8 +14,14 @@ public partial class MainWindow
     private long _retryWeb;
     private bool _allowLan;
 
-    // Never invoke these actions over HTTP. Local confirmation must use the current
-    // Windows state and cannot be submitted by a dashboard client.
+    // Rotate the token on every grant so a request prepared before consent cannot use it.
+    private void PermitDhcp_Checked(object sender, RoutedEventArgs e)
+    {
+        _routeToken = Guid.Empty;
+        CurrentRouteToken();
+    }
+
+    // Review only opens a desktop control. Executing DHCP uses a separate one-shot permission.
     internal static void CheckNetworkReview(WebCommand c, Guid token, bool wifi, bool busy)
     {
         if (!c.Consent || c.RouteToken==Guid.Empty || c.RouteToken!=token) throw new DashboardConflictException();
@@ -209,7 +215,8 @@ public partial class MainWindow
     private async Task ChangeWebAsync()
     {
         _webBusy = true;
-        ExportCertificate.IsEnabled = WebCopy.IsEnabled = WebAllow.IsEnabled = false;
+        PermitDhcp.IsChecked = false;
+        PermitDhcp.IsEnabled = ExportCertificate.IsEnabled = WebCopy.IsEnabled = WebAllow.IsEnabled = false;
         try
         {
             var previous = _web;
@@ -247,6 +254,7 @@ public partial class MainWindow
                     _engineSettings.WebCredential = credential;
                     try { WriteSettings(); }
                     catch { _engineSettings.WebCredential = previous; throw; }
+                    PermitDhcp.IsChecked = false;
                     UpdatePasswordHint();
                 }).Task, sessionOptions:SavedSessionOptions(),
                 persistOptions:(next, requireSession) => Dispatcher.InvokeAsync(() =>
@@ -286,7 +294,7 @@ public partial class MainWindow
             _web = candidate;
             await candidate.StartAsync();
             WebStatus.Text = candidate.Info + "\n" + UiLanguage.Current[candidate.UsesTrustedCertificate ? "TrustedCertificate" : "LocalCertificate"] + T("\nLocal HTTPS check passed. Connect from ", "\nنجح اختبار HTTPS المحلي. اتصل من شبكة ") + candidate.Subnet;
-            ExportCertificate.IsEnabled = WebCopy.IsEnabled = WebAllow.IsEnabled = true;
+            PermitDhcp.IsEnabled = ExportCertificate.IsEnabled = WebCopy.IsEnabled = WebAllow.IsEnabled = true;
         }
         catch (Exception ex)
         {
@@ -318,6 +326,7 @@ public partial class MainWindow
             WaitingForSavedRoute, _ethernetSharingActive || _managedHotspot != null);
         if (_routeIdentity != identity || _routeToken == Guid.Empty)
         {
+            if (_routeToken != Guid.Empty) PermitDhcp.IsChecked = false;
             _routeIdentity = identity;
             _routeToken = Guid.NewGuid();
         }
@@ -370,6 +379,16 @@ public partial class MainWindow
                 ChangeHotspot(c);
                 break;
             case "health": return await ReadHealthAsync();
+            case "repairDhcp":
+                CheckNetworkReview(c, CurrentRouteToken(), OutputModeCombo.SelectedIndex == 0, HotspotBusy);
+                if (c.Preference != "repairDhcp" || PermitDhcp.IsChecked != true || _web == null || _webBusy ||
+                    _replaceFactoryPassword || _engineSettings.WebCredential == null)
+                    throw new DashboardConflictException();
+                if (_trafficMonitor?.IsRunning == true || !HotspotConfirmedOff()) throw new SharingBusyException();
+                PermitDhcp.IsChecked = false;
+                bool running = false;
+                await RunRouteChangeAsync(async () => { running = await RepairWifiServiceAsync(); });
+                return new { running };
             case "reviewNetwork":
                 OpenLocalNetworkReview(c);
                 return new { opened=true };
@@ -610,6 +629,7 @@ public partial class MainWindow
         }
         catch { /* Windows can return no connectivity information during transitions. */ }
         var full = data.Rules;
+        var routeToken = CurrentRouteToken();
         return new {
             language = _engineSettings.InterfaceLanguage, version = CurrentAppVersion().ToString(),
             reportToday = DateTime.Today.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),
@@ -629,8 +649,9 @@ public partial class MainWindow
             events = data.Events,
             hourly = data.Hourly,
             hotspot = new { wifi = OutputModeCombo.SelectedIndex == 0, busy = HotspotBusy,
+                allowRepair = PermitDhcp.IsChecked == true,
                 name = SsidBox.Text.Trim(), limitMb = _quotaState.TotalQuotaGb * 1024m },
-            waiting = WaitingForSavedRoute, routeToken = CurrentRouteToken(),
+            waiting = WaitingForSavedRoute, routeToken,
             observed = _routeObserved, conflicts=_conflicts, status = RoutingIndicatorText.Text, starting = _startingRoute, route = WebRoute(), active = _ethernetSharingActive || _managedHotspot != null,
             master = _engineSettings.WebsiteFiltersEnabled, monthly = FormatUsage(_quotaState.MonthlyUsedBytes),
             devices.policyRevision, devices.profiles, devices.groups, devices.clients,

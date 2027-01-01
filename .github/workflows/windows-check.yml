@@ -44,6 +44,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - name: Simulate DHCP service recovery
+        shell: powershell
+        run: ./Tests/DhcpChecks.ps1
       - run: dotnet run --project Tests/TrafficChecks.csproj -c Release
         env:
           CHECK_WFP: "1"
