@@ -671,8 +671,10 @@ public partial class MainWindow : Window
 
         if (_trayIcon != null)
         {
+            var menu = _trayIcon.ContextMenuStrip;
             try { _trayIcon.Visible = false; } catch { }
             try { _trayIcon.Dispose(); } catch { }
+            try { menu?.Dispose(); } catch { }
             _trayIcon = null;
         }
         try { _trayIconImage?.Dispose(); } catch { }

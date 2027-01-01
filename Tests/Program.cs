@@ -804,11 +804,41 @@ using (var udpClient = new System.Net.Sockets.UdpClient(System.Net.Sockets.Addre
     await waitingClient.ConnectAsync(IPAddress.Loopback, local.Port, ct);
     await udpClient.SendAsync(queryBytes.AsMemory(), ct);
     await fakeDns.ReceiveAsync(ct);
+    var port = local.Port;
+    var exits = Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+    {
+        var stopped = local.StopAsync();
+        await stopped.WaitAsync(TimeSpan.FromSeconds(3));
+        return stopped;
+    })).ToArray();
+    var shutdowns = await Task.WhenAll(exits);
+    Check(shutdowns.All(t => ReferenceEquals(t, shutdowns[0])), "Concurrent DNS shutdown shares one task");
     local.Dispose();
-    local.Dispose();
-    await local.Stopped.WaitAsync(TimeSpan.FromSeconds(3));
-    Console.WriteLine("DNS shutdown with pending TCP and UDP requests passed");
+    try
+    {
+        byte[] eof = new byte[1];
+        Check(await waitingClient.GetStream().ReadAsync(eof.AsMemory(), ct) == 0, "DNS closes idle accepted TCP stream");
+    }
+    catch (IOException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset })
+    {
+        // A reset also confirms that the accepted socket is closed.
+    }
+    using var reboundTcp = new TcpListener(IPAddress.Loopback, port);
+    using var reboundUdp = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+    reboundTcp.Start();
+    Console.WriteLine("Concurrent DNS shutdown closed pending TCP and UDP work and released both listeners");
 }
+for (int cycle = 0; cycle < 24; cycle++)
+{
+    using var local = OpenTestDns(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 53),
+        new IPEndPoint(IPAddress.Parse("127.0.0.3"), 53));
+    var port = local.Port;
+    await local.StopAsync().WaitAsync(TimeSpan.FromSeconds(3));
+    using var udp = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+    using var tcp = new TcpListener(IPAddress.Loopback, port);
+    tcp.Start();
+}
+Console.WriteLine("24 DNS listener start/stop cycles released both ports");
 Console.WriteLine("Loopback DNS and discovery policy checks passed");
 var supplemented = NetworkPolicy.SupplementIPv4(["fe80::1"], ["192.168.137.20"]);
 Check(supplemented.SequenceEqual(new[] { "192.168.137.20", "fe80::1" }), "Supplement display IP");

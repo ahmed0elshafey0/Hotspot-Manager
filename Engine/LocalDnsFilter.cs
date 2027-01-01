@@ -14,8 +14,8 @@ internal sealed class LocalDnsFilter : IDisposable
     private const int MaxRequests = 32;
     private readonly SemaphoreSlim _slots = new(MaxRequests);
     private Task _listeners = Task.CompletedTask;
-    private int _disposed;
-    internal Task Stopped { get; private set; } = Task.CompletedTask;
+    private readonly object _shutdown = new();
+    private Task? _stopped;
     private readonly UdpClient _udp;
     private readonly TcpListener? _tcp;
     private readonly Func<IPAddress, bool> _allowed;
@@ -256,34 +256,45 @@ internal sealed class LocalDnsFilter : IDisposable
 
     private async Task HandleTcp(TcpClient client, CancellationToken token)
     {
-        using (client)
-        using (var wait = CancellationTokenSource.CreateLinkedTokenSource(token))
         try
         {
-            wait.CancelAfter(5000);
-            var network = client.GetStream();
-            var reply = await Answer(await ReadMessage(network, wait.Token), true, ((IPEndPoint)client.Client.RemoteEndPoint!).Address, wait.Token);
-            if (reply != null) await WriteMessage(network, reply, wait.Token);
+            using (client)
+            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                wait.CancelAfter(5000);
+                var network = client.GetStream();
+                var reply = await Answer(await ReadMessage(network, wait.Token), true,
+                    ((IPEndPoint)client.Client.RemoteEndPoint!).Address, wait.Token);
+                if (reply != null) await WriteMessage(network, reply, wait.Token);
+            }
         }
         catch { Interlocked.Increment(ref _failed); }
         finally { _slots.Release(); }
     }
 
-    public void Dispose()
+    public void Dispose() => _ = StopAsync();
+
+    internal Task StopAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _stop.Cancel();
-        _udp.Dispose();
-        _tcp?.Stop();
-        Stopped = DrainAsync();
+        lock (_shutdown) return _stopped ??= StopCoreAsync();
     }
 
-    private async Task DrainAsync()
+    private async Task StopCoreAsync()
     {
-        // Stop accepting first. Handlers own a slot through their last socket operation.
-        await _listeners.ConfigureAwait(false);
-        for (int i = 0; i < MaxRequests; i++) await _slots.WaitAsync().ConfigureAwait(false);
-        _slots.Dispose();
-        _stop.Dispose();
+        var cancelled = _stop.CancelAsync();
+        _udp.Dispose();
+        _tcp?.Stop();
+
+        try
+        {
+            await Task.WhenAll(cancelled, _listeners).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Each handler keeps its slot through socket and token disposal.
+            for (int i = 0; i < MaxRequests; i++) await _slots.WaitAsync().ConfigureAwait(false);
+            _slots.Dispose();
+            _stop.Dispose();
+        }
     }
 }

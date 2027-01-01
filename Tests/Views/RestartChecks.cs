@@ -22,8 +22,15 @@ internal static class RestartChecks
         for (int start=0;start<2;start++)
         {
             var options = JsonSerializer.Deserialize<SessionOptions>(persisted);
-            await using var host = new LanDashboard(loopback,port,credential,
-                (_,validate)=>{ validate(); return Task.FromResult<object>(new {}); }, sessionOptions:options);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var host = new LanDashboard(loopback, port, credential, async (_, validate) =>
+            {
+                validate();
+                entered.SetResult();
+                await release.Task;
+                return new { };
+            }, sessionOptions: options);
             await host.StartAsync();
             // Exercise failed startup and disposal without disturbing the live listener.
             await using (var duplicate = new LanDashboard(loopback,port,credential,
@@ -66,7 +73,21 @@ internal static class RestartChecks
             settings.EnsureSuccessStatusCode();
             if (await settings.Content.ReadFromJsonAsync<SessionOptions>() != new SessionOptions(4,2))
                 throw new Exception("Session policy reload");
+            var request = reopened.PostAsJsonAsync("/api", new { action = "state" });
+            var deadline = TimeSpan.FromSeconds(8);
+            await entered.Task.WaitAsync(deadline);
+            var stop = host.DisposeAsync().AsTask();
+            try
+            {
+                if (stop.IsCompleted || !ReferenceEquals(stop, host.DisposeAsync().AsTask()))
+                    throw new Exception("Concurrent dashboard shutdown did not wait on the same in-flight request");
+            }
+            finally { release.TrySetResult(); }
+            using var retired = await request.WaitAsync(deadline);
+            if (retired.StatusCode != HttpStatusCode.Unauthorized)
+                throw new Exception("The retired dashboard returned an authorized in-flight response");
+            await stop.WaitAsync(deadline);
         }
-        Console.WriteLine("HTTPS tab reopen, policy reload and invalidation on listener restart passed");
+        Console.WriteLine("HTTPS restart, duplicate bind, in-flight shutdown and shared disposal passed");
     }
 }

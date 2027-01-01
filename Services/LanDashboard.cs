@@ -61,6 +61,8 @@ internal sealed class LanDashboard : IAsyncDisposable
     private readonly Dictionary<string,Session> _sessions = new();
     private readonly Queue<long> _attempts = new();
     private volatile bool _closed;
+    private readonly object _shutdown = new();
+    private Task? _stopped;
     public Uri Url { get; }
     public System.Net.IPNetwork Subnet { get; }
     public string Info { get; }
@@ -628,15 +630,32 @@ internal sealed class LanDashboard : IAsyncDisposable
         if (!(await client.GetStringAsync(Url)).Contains("RoutePilot"))
             throw new InvalidOperationException("The local HTTPS check did not return the RoutePilot sign-in page.");
     }
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
+    {
+        lock (_shutdown) return new(_stopped ??= StopAsync());
+    }
+
+    private async Task StopAsync()
     {
         _closed = true;
         lock (_sessions) _sessions.Clear();
-        try { await _server.DisposeAsync(); }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            await _server.StopAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            System.Diagnostics.Trace.TraceWarning("Dashboard requests did not drain before shutdown.");
+        }
         finally
         {
-            _certificate.Dispose();
-            lock (_sessions) _sessions.Clear();
+            try { await _server.DisposeAsync().ConfigureAwait(false); }
+            finally
+            {
+                _certificate.Dispose();
+                lock (_sessions) _sessions.Clear();
+            }
         }
     }
 }

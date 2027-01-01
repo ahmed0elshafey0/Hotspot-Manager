@@ -140,8 +140,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         _dnsError = null;
         if (!settings.LocalDnsEnabled)
         {
-            _localDns?.Dispose();
-            _localDns = null;
+            RetireLocalDns()?.Dispose();
             return;
         }
         try
@@ -161,7 +160,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
                 _localDns.SetRules(rules, enabled && settings.ReduceQuicDiscovery, enabled && settings.LimitEncryptedDns, family: family);
             else
             {
-                _localDns?.Dispose();
+                RetireLocalDns()?.Dispose();
                 _localDns = new LocalDnsFilter(address, new IPEndPoint(upstream, 53), AllowedDnsClient, rules,
                     reduceQuic: enabled && settings.ReduceQuicDiscovery, limitEncrypted: enabled && settings.LimitEncryptedDns, family: family);
                 _localDns.ClientDenied = Sites.DenyAddress;
@@ -170,10 +169,16 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         }
         catch (Exception ex)
         {
-            _localDns?.Dispose();
-            _localDns = null;
+            RetireLocalDns()?.Dispose();
             _dnsError = "Local DNS unavailable. " + ex.Message;
         }
+    }
+
+    private LocalDnsFilter? RetireLocalDns()
+    {
+        var dns = Interlocked.Exchange(ref _localDns, null);
+        if (dns != null) dns.Refused -= OnDnsRefused;
+        return dns;
     }
 
     private void OnDnsRefused(IPAddress ip, string host, string method)
@@ -1230,14 +1235,24 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
         {
             ++_generation;
             CloseCapture();
-            var dns = Interlocked.Exchange(ref _localDns, null);
-            if (dns != null) Cleanup(dns.Dispose);
+            var dns = RetireLocalDns();
             var classifier = Interlocked.Exchange(ref _classifier, null);
-            if (classifier != null) Cleanup(classifier.Dispose);
+            if (dns != null || classifier != null)
+                Cleanup(() => DrainHelpers(dns, classifier).WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult());
             _hello.Clear();
             var blocker = Interlocked.Exchange(ref _blocker, null);
             if (blocker != null) Cleanup(blocker.Dispose);
         }
+    }
+
+    private static async Task DrainHelpers(LocalDnsFilter? dns, NativeClassifier? classifier)
+    {
+        try
+        {
+            await Task.WhenAll(dns?.StopAsync() ?? Task.CompletedTask,
+                classifier?.StopAsync() ?? Task.CompletedTask).ConfigureAwait(false);
+        }
+        catch (Exception error) { System.Diagnostics.Trace.TraceError(error.ToString()); }
     }
 
     private void Cleanup(Action release)

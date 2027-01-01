@@ -1161,6 +1161,8 @@ internal static class ViewChecks
         if(notice.Visibility!=Visibility.Collapsed) throw new Exception("Pending notice did not clear");
         Console.WriteLine("Pending notice and update card navigation passed");
         MeterChecks.Run(window);
+        var tray = typeof(MainWindow).GetField("_trayIcon", hidden)?.GetValue(window) as System.Windows.Forms.NotifyIcon;
+        var trayMenu = tray?.ContextMenuStrip;
         bool closed = false;
         bool exited = false;
         window.Closed += (_, _) => closed = true;
@@ -1180,6 +1182,8 @@ internal static class ViewChecks
         }
         if (!closed || !exited || window.IsVisible)
             throw new InvalidOperationException($"Exit should close the window completely: Closed={closed}, Exited={exited}, Visible={window.IsVisible}");
+        if (trayMenu != null && !trayMenu.IsDisposed)
+            throw new InvalidOperationException("Closing RoutePilot must dispose the tray menu and its handles");
         RunInstanceProbe(SingleInstanceCoordinator.ApplicationKey, "--owner-probe");
     }
 }

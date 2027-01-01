@@ -22,6 +22,7 @@ public partial class MonitorWindow : Window
     private readonly System.Windows.Threading.DispatcherTimer _timer=new() { Interval=TimeSpan.FromSeconds(2) };
     private readonly List<long?> _ping=[];
     private readonly CancellationTokenSource _stop=new();
+    private readonly CancellationToken _stopped;
     private readonly Process _process=Process.GetCurrentProcess();
     private TimeSpan _cpu;
     private long _lastTick, _nextInventory, _nextProbe, _activeSince, _onlineSince;
@@ -44,6 +45,7 @@ public partial class MonitorWindow : Window
     internal MonitorWindow(Func<MeterReading> read,Func<List<EventReportRow>> history,Action<string,string> record,Func<LogicalNetwork>? network=null)
     {
         _read=read;_history=history;_record=record;
+        _stopped=_stop.Token;
         InitializeComponent();
         FlowDirection=UiLanguage.Current.Direction;
         Title=TitleText.Text=L("Network monitor","مراقبة الشبكة");
@@ -64,7 +66,12 @@ public partial class MonitorWindow : Window
         SourceInitialized+=(_,_)=>WindowTitleBarTheme.Apply(this);
         _timer.Tick+=Refresh;
         Loaded+=(_,_)=>{_lastTick=Environment.TickCount64;_cpu=_process.TotalProcessorTime;_timer.Start();Refresh(null,new());};
-        Closed+=(_,_)=>{_timer.Stop();_stop.Cancel();_process.Dispose();};
+        Closed+=(_,_)=>{
+            _timer.Stop();
+            _timer.Tick-=Refresh;
+            try { _stop.Cancel(); }
+            finally { _stop.Dispose();_process.Dispose(); }
+        };
     }
     private static void Add(Controls.Sparkline chart,double n)
     {
@@ -80,12 +87,12 @@ public partial class MonitorWindow : Window
         ProbeStats.Text="";Latency.Values!.Clear();Loss.Values!.Clear();
     }
 
-    private static async Task<long?> Echo(IPAddress address)
+    private static async Task<long?> Echo(IPAddress address,CancellationToken token)
     {
         try
         {
             using var ping=new Ping();
-            var reply=await ping.SendPingAsync(address,1500);
+            var reply=await ping.SendPingAsync(address,TimeSpan.FromMilliseconds(1500),cancellationToken:token);
             return reply.Status==IPStatus.Success?reply.RoundtripTime:null;
         }
         catch (Exception ex) when (ex is PingException or System.Net.Sockets.SocketException or InvalidOperationException) {return null;}
@@ -97,17 +104,17 @@ public partial class MonitorWindow : Window
         var generation=_generation;
         try
         {
-            var result=await Echo(IPAddress.Parse("1.1.1.1"));
-            if (_stop.IsCancellationRequested||generation!=_generation)return;
-            bool? reachable=IPAddress.TryParse(gateway,out var ip)?await Echo(ip)!=null:null;
-            if (_stop.IsCancellationRequested||generation!=_generation)return;
-            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            var result=await Echo(IPAddress.Parse("1.1.1.1"),_stopped);
+            if (_stopped.IsCancellationRequested||generation!=_generation)return;
+            bool? reachable=IPAddress.TryParse(gateway,out var ip)?await Echo(ip,_stopped)!=null:null;
+            if (_stopped.IsCancellationRequested||generation!=_generation)return;
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(_stopped);
             timeout.CancelAfter(3000);
             var elapsed=Stopwatch.StartNew();
             double? dns=null;
             try { await Dns.GetHostAddressesAsync("example.com",timeout.Token);dns=elapsed.Elapsed.TotalMilliseconds; }
             catch(Exception ex) when(ex is OperationCanceledException or System.Net.Sockets.SocketException) { }
-            if (_stop.IsCancellationRequested||generation!=_generation)return;
+            if (_stopped.IsCancellationRequested||generation!=_generation)return;
             _dns=dns;_gateway=reachable;
             _ping.Add(result);if(_ping.Count>30)_ping.RemoveAt(0);
             var stats=NetworkHealth.Statistics(_ping);
@@ -116,7 +123,7 @@ public partial class MonitorWindow : Window
             string Ms(double? value)=>value.HasValue?$"{value:F1} ms":"—";
             ProbeStats.Text=$"ICMP {Ms(stats.Average)}  ·  {L("Jitter","التذبذب")} {Ms(stats.Jitter)}  ·  {L("Loss","الفقد")} {stats.Loss:F1}%  ·  DNS {Ms(dns)}  ·  n={_ping.Count}";
         }
-        catch(Exception ex) { if(!_stop.IsCancellationRequested)ProbeStats.Text=ex.Message; }
+        catch(Exception ex) { if(!_stopped.IsCancellationRequested)ProbeStats.Text=ex.Message; }
         finally { _probing=false; }
     }
 
@@ -128,7 +135,7 @@ public partial class MonitorWindow : Window
 
     private async void Refresh(object? sender,EventArgs e)
     {
-        if (_busy || _stop.IsCancellationRequested)return;
+        if (_busy || _stopped.IsCancellationRequested)return;
         _busy=true;
         try
         {
@@ -142,7 +149,7 @@ public partial class MonitorWindow : Window
                     catch(NetworkInformationException) { }
                     return (Interfaces:InterfaceInventory.Read(),Events:_history(),Tcp:tcp);
                 });
-                if(_stop.IsCancellationRequested)return;
+                if(_stopped.IsCancellationRequested)return;
                 _tcp=data.Tcp;
                 _adapters=data.Interfaces;
                 var id=(Interfaces.SelectedItem as InterfaceInventory)?.Id??_read().Source;
@@ -208,7 +215,7 @@ public partial class MonitorWindow : Window
             }
             _safeReport=$"RoutePilot {DateTime.UtcNow:O}\n{condition}\n{Vitals.Text}\nDNS response measured: {_dns.HasValue}\nAdapters: {_adapters.Count}\nIP conflicts: {s.Conflicts.Length}\nClients: {s.Clients}";
         }
-        catch(Exception ex){ if(!_stop.IsCancellationRequested) HealthHint.Text=ex.Message; }
+        catch(Exception ex){ if(!_stopped.IsCancellationRequested) HealthHint.Text=ex.Message; }
         finally { _busy=false; }
     }
 
