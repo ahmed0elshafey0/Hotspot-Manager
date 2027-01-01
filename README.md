@@ -3,11 +3,13 @@
 ### العربية
 - إصلاح DHCP للهوتسبوت بيتحقق من حالة مشاركة ويندوز وبيحاول يرجّع الخدمة لو إعادة التشغيل فشلت. تشغيل الخدمة لوحده ما يضمنش إن الجهاز استلم عنوان.
 - من إعدادات الويب على الكمبيوتر، تقدر تسمح للمسؤول بإصلاح DHCP مرة واحدة بعد إيقاف المشاركة. لازم تأكيد كلمة المرور. ممكن تنقطع الشبكات الافتراضية مؤقتًا.
+- مؤشر DHCP بيتجاهل الردود التالفة أو الناقصة بدل ما يعرض تأكيد استلام عنوان بالخطأ.
 - طلبات DNS المعلّقة للمواقع المرصودة بتتلغي عند تغيير القواعد أو إعادة ضبط الساعة أو الخروج.
 
 ### English
 - Hotspot DHCP repair checks Windows sharing and attempts recovery after a failed restart. Service status does not confirm a client lease.
 - Desktop web settings can authorize one administrator DHCP repair with password confirmation while sharing is off. Virtual networks may disconnect briefly.
+- The DHCP indicator ignores malformed or incomplete options instead of reporting a false ACK.
 - Pending DNS lookups for observed sites stop on rule refresh, clock reconciliation or exit.
 
 ## 1.0.76
@@ -571,6 +573,8 @@ To test, disable mobile data and VPN, confirm that temporarily denying Internet 
 Stop Ethernet sharing before starting Wi-Fi. A matching pre-existing ICS pair can be managed and stopped from the Ethernet panel. Wi-Fi output only meters a Wi-Fi Direct or hosted virtual adapter, even when Ethernet retains 192.168.137.1. Windows assigns the hotspot gateway. RoutePilot waits for the protected adapter’s IPv4 and Npcap binding.
 
 If a phone sees the SSID but cannot join, forget the saved network and try Compatibility mode (2.4 GHz on supported systems). Leave the phone’s IP setting on DHCP. The latest observed DHCP message is for the entire virtual adapter. Discover/Request alone suggests a missing reply. ACK indicates a lease acknowledgement was observed, not that Internet access is approved. Check the phone’s current Wi-Fi MAC, approval and quota in Devices.
+
+For a one-time remote repair, use the PC's **Web dashboard → Connection and certificate** permission while the dashboard is running. Select Wi-Fi and stop sharing and monitoring first. In the dashboard, open **Network tools on the PC**, enter the administrator password and confirm **Repair Wi-Fi DHCP**. Without permission, the dashboard only opens the desktop control. A route change, dashboard restart, password change or repair attempt revokes permission. If the dashboard disconnects, verify SharedAccess locally before retrying.
 
 If the phone stalls at Obtaining IP, stop the hotspot and any existing Windows sharing first. **Repair hotspot DHCP** checks for active ICS shares and requests confirmation before cycling the Windows SharedAccess service. This may briefly interrupt virtual networking. It does not reset physical interfaces, start a second DHCP server or clear usage. Start Wi-Fi again and reconnect.
 

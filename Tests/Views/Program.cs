@@ -429,10 +429,15 @@ internal static class ViewChecks
         CallRoute("ClearResume");
         if(!(bool)Setting("ResumeSharing")) throw new Exception("A transient startup failure erased resume intent");
         restoring.SetValue(window,false);
+        using (var script = typeof(MainWindow).Assembly.GetManifestResourceStream("RoutePilot.Dhcp"))
+            if (script == null || script.Length == 0) throw new Exception("DHCP resource missing");
+        var dhcpPermission = (CheckBox)window.FindName("PermitDhcp");
+        dhcpPermission.IsChecked = true;
         var routeToken = (Guid)CallRoute("CurrentRouteToken");
         var originalId = wan.Id;
         wan.Id = Guid.NewGuid().ToString();
         if (routeToken == (Guid)CallRoute("CurrentRouteToken")) throw new Exception("Same-name adapter accepted stale confirmation");
+        if (dhcpPermission.IsChecked == true) throw new Exception("DHCP permission survived adapter replacement");
         wan.Id = originalId;
         var beforeDisconnect=(Guid)CallRoute("CurrentRouteToken");
         wan.Status="Down";

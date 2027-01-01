@@ -1191,19 +1191,29 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             ReadU16(data, boot + 236) != 0x6382 || ReadU16(data, boot + 238) != 0x5363) return null;
 
         string? hostname = null;
+        byte? kind = null;
         for (var i = boot + 240; i < end;)
         {
             var code = data[i++];
             if (code == 0) continue;
-            if (code == 255 || i >= end) break;
-            var length = data[i++];
-            if (i + length > end) return null;
-            if (code == 53 && length == 1)
-                message = (reply, data[i]) switch
+            // Publish only after validating the entire options list through END.
+            if (code == 255)
+            {
+                message = (reply, kind) switch
                 {
                     (false, 1) => "Discover", (false, 3) => "Request", (true, 2) => "Offer",
                     (true, 5) => "ACK", (true, 6) => "NAK", _ => null
                 };
+                return hostname;
+            }
+            if (i >= end) return null;
+            var length = data[i++];
+            if (i + length > end) return null;
+            if (code == 53)
+            {
+                if (length != 1 || kind.HasValue) return null;
+                kind = data[i];
+            }
             if (!reply && code == 12 && length is > 0 and <= 253)
             {
                 var name = System.Text.Encoding.ASCII.GetString(data, i, length).TrimEnd('.');
@@ -1212,7 +1222,7 @@ public sealed class L2HotspotTrafficMonitor : IDisposable
             }
             i += length;
         }
-        return hostname;
+        return null;
     }
 
     private static ushort ReadU16(byte[] data, int offset) => (ushort)((data[offset] << 8) | data[offset + 1]);

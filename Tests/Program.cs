@@ -1011,6 +1011,19 @@ handshake[42] = 2;
 handshake[284] = 5;
 Check(L2HotspotTrafficMonitor.ReadDhcp(handshake, 14, out var ack) == null && ack == "ACK",
     "DHCP replies report progress without naming the server");
+foreach (var malformed in new byte[][] { [12, 9, 0, 0, 0], [53, 1, 5, 255, 0], [0, 0, 0, 0, 12], [0, 0, 0, 0, 0] })
+{
+    malformed.CopyTo(handshake, 285);
+    L2HotspotTrafficMonitor.ReadDhcp(handshake, 14, out var invalidAck);
+    Check(invalidAck == null, "Malformed DHCP must not report a successful ACK");
+}
+foreach (var (kind, expected) in new[]{(2, "Offer"), (5, "ACK"), (6, "NAK")})
+{
+    handshake[284] = (byte)kind;
+    handshake[289] = 255;
+    L2HotspotTrafficMonitor.ReadDhcp(handshake, 14, out var observed);
+    Check(observed == expected, "DHCP reply with padding");
+}
 frame[70] = 2;
 Check(L2HotspotTrafficMonitor.TryReadDhcpName(frame, 14) == null, "Mismatched sender");
 
