@@ -1,3 +1,11 @@
+# Verified 1.0.76 · docs/verified-76
+
+[RoutePilot v1.0.76](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.76) matches main at `27fdc8af1a06b4fb96f445e61cd0c61ff22623c9`. [Windows branch checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53123162210), [main checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53158806601) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53158806610) succeeded. The downloaded installer measured 64,092,134 bytes. SHA-256 `e0f0b105707e6a5d3565f3f8b58d09b49b5e77a19f3bd57535d2f214c0a6c584` matched the checksum file and GitHub asset digest.
+
+This release cancels obsolete dashboard queries and exports and stops XLSX row generation when a browser disconnects. Chromium covered delayed reports, obsolete 401 responses, filters, paging and replacement exports. The local .NET workbook test and hosted WPF storage fixture covered cancellation between rows.
+
+The remaining acceptance work is physical mobile import and export, native WPF accessibility, capture and driver performance, routing recovery, upgrade and rollback. Remote DHCP repair and routing reset remain disabled pending hardware recovery evidence. Keep the existing schedule. Source and dependency reviews can continue when there is a reproducible software finding.
+
 # Report cancellation after 1.0.75
 
 Local Chromium passed at six viewport widths and at 390 px in simulated forced colors. Delayed fixtures covered replacement, an obsolete 401, date changes, retained export across paging, and a cancelled workbook arriving before its replacement. The portable workbook test confirmed cancellation between rows while preserving the prior Unicode and XML-control cases.
