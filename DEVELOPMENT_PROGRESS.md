@@ -1,3 +1,13 @@
+# Verified 1.0.75 · docs/verified-75
+
+[RoutePilot v1.0.75](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.75) matches main at `858f0e8fc2b68e246ee982fca06058c1568f87ac`. [Branch Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53120989425), [main Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53121829420) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53121829391) succeeded. Public installer size 64,097,839 bytes. SHA-256 `f99900021e3dcaa1f2b8c367f127251d451515328a9c22ccfcad65e5ec33708c` matched the published checksum and GitHub asset digest.
+
+This release addresses DNS socket ownership, bounded helper and dashboard shutdown, monitor cancellation, and tray menu ownership. Local TrafficChecks also ran 200 simulated capture cycles, concurrent DNS disposal, and 24 DNS listener start/stop cycles with TCP and UDP port reuse.
+
+The hosted Windows fixture passed 96 WPF checks and sampled a synthetic WPF workload for two minutes. Process handles moved from 1,157 to 1,088, GDI stayed at 79 and USER moved from 41 to 39. The installer fixture preserved eight user files and excluded driver checks and application launch.
+
+Physical Windows and mobile tests remain pending. Remote DHCP repair and routing reset remain local operations. Real host crash diagnosis still needs logs or a dump from the affected computer.
+
 # Resource shutdown review after 1.0.74
 
 Reviewed capture helpers, DNS socket ownership, dashboard lifetime, the monitor window and the notification-area menu. DNS shares a shutdown task, TCP handlers retain capacity through disposal, and capture gives both helpers a bounded drain. Dashboard shutdown invalidates sessions before giving in-flight requests a short drain window. Monitor close cancels probes and exit releases the tray menu.

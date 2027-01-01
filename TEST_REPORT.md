@@ -1,3 +1,28 @@
+# Verified 1.0.75 · docs/verified-75
+
+[RoutePilot v1.0.75](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.75) matches main at `858f0e8fc2b68e246ee982fca06058c1568f87ac`. [Branch Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53120989425), [main Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53121829420) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53121829391) succeeded. Public installer size 64,097,839 bytes. SHA-256 `f99900021e3dcaa1f2b8c367f127251d451515328a9c22ccfcad65e5ec33708c` matched the published checksum and GitHub asset digest.
+
+This release addresses DNS socket ownership, bounded helper and dashboard shutdown, monitor cancellation, and tray menu ownership. Local TrafficChecks also ran 200 simulated capture cycles, concurrent DNS disposal, and 24 DNS listener start/stop cycles with TCP and UDP port reuse.
+
+The hosted Windows fixture passed 96 WPF checks and sampled a synthetic WPF workload for two minutes. Process handles moved from 1,157 to 1,088, GDI stayed at 79 and USER moved from 41 to 39. The installer fixture preserved eight user files and excluded driver checks and application launch.
+
+Physical Windows and mobile tests remain pending. Remote DHCP repair and routing reset remain local operations. Real host crash diagnosis still needs logs or a dump from the affected computer.
+
+# Linux loopback dashboard measurements
+
+Ran the production HTTPS listener and restart fixture in a standalone .NET 8 process, with WPF-only profile and transfer types stubbed and those routes unused. Each iteration reused a port twice, attempted duplicate binds, and closed with an authenticated request in progress. Samples are process-wide and after forced garbage collection.
+
+| Restarts | Process handles | Socket descriptors | Managed MiB | Resident MiB |
+|---:|---:|---:|---:|---:|
+| 12 | 197 | 1 | 3.89 | 111.04 |
+| 24 | 209 | 1 | 4.38 | 123.01 |
+| 36 | 209 | 1 | 4.38 | 129.35 |
+| 48 | 209 | 1 | 4.36 | 129.59 |
+| 60 | 209 | 1 | 4.36 | 130.46 |
+| 72 | 209 | 1 | 4.36 | 131.55 |
+
+The handle count and socket descriptors stayed flat from restart 24 through restart 72. Managed memory stayed near 4.4 MiB. Resident memory increased during warm-up and grew more slowly in the latter samples. This short loopback workload does not cover a full WPF process or Windows drivers.
+
 # Resource shutdown review after 1.0.74
 
 Local TrafficChecks covers eight concurrent DNS stop callers with pending TCP and UDP and 24 further start/stop cycles with port reuse. Added hosted assertions for dashboard shutdown with an in-flight authenticated request, identical close tasks, restart, and tray menu disposal.
