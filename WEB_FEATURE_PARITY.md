@@ -1,3 +1,7 @@
+# DHCP and DNS review · 1.0.77
+
+Wi-Fi DHCP repair is partially implemented with a one-use desktop grant, administrator authentication, route validation and explicit confirmation. The desktop-only review path remains the default. Routing reset still requires local confirmation. Physical DHCP recovery is pending.
+
 # Report cancellation after 1.0.75
 
 Report exports now stop when the browser cancels them. Changing pages alone does not change the export scope. No operation counts or parity statuses changed.

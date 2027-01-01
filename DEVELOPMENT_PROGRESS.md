@@ -1,3 +1,11 @@
+# Verified 1.0.77 · docs/verified-77
+
+[RoutePilot v1.0.77](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.77) matches main at `716d1b784c3194d8228dbab7397870d16d55aaf5`. [Windows branch checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53161135646), [main checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53162202447) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53162202448) succeeded. The downloaded installer measured 64,106,276 bytes. SHA-256 `e0c01b9378e491cdfdde86aab9cc0c5fb5b36414af7c74a0bd534291ad94a7ec` matched the checksum file and GitHub asset digest.
+
+Windows and local PowerShell fixtures simulated 13 SharedAccess paths without contacting SCM or ICS. A malformed DHCP response reproduced a false ACK on the previous parser. Regression checks now reject duplicate, truncated and unterminated options while accepting padded Offer, ACK and NAK. The browser fixture covered review, cancellation, confirmation, busy state and Ethernet exclusion at six widths plus forced colors. Hosted checks cover session permissions, route changes and queued DNS cancellation. Local traffic tests include 200 simulated capture cycles and 24 DNS listener restarts.
+
+Pending acceptance includes physical lease acquisition, Windows service recovery and reconnect, mobile import/export, native WPF accessibility, capture and driver performance, routing recovery, upgrade and rollback. Remote routing reset remains unavailable. Do not infer lease or WAN access from service state.
+
 # Verified 1.0.76 · docs/verified-76
 
 [RoutePilot v1.0.76](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.76) matches main at `27fdc8af1a06b4fb96f445e61cd0c61ff22623c9`. [Windows branch checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53123162210), [main checks](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53158806601) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53158806610) succeeded. The downloaded installer measured 64,092,134 bytes. SHA-256 `e0f0b105707e6a5d3565f3f8b58d09b49b5e77a19f3bd57535d2f214c0a6c584` matched the checksum file and GitHub asset digest.

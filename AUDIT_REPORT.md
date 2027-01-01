@@ -1,3 +1,7 @@
+# DHCP and DNS review · 1.0.77
+
+SharedAccess repair now rejects unverifiable sharing, avoids recursive stops and attempts to restore a previously running service after restart errors. The process timeout or OS failures can still prevent recovery. DNS observer tasks retire when rules change, the clock jumps or the window exits. DHCP messages are published only after a complete options list.
+
 # Report cancellation after 1.0.75
 
 Previously a discarded report or workbook retained its fetch and workbook computation. It now carries an abort signal and checks request identity before updating or downloading. The server checks for disconnection before each row of validation and generation; already-started report queries retain the existing before/after session validation.

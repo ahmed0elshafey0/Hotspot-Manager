@@ -1,3 +1,7 @@
+# DHCP and DNS review · 1.0.77
+
+Verify physical DHCP recovery, lease acquisition, mobile import/export, native capture and driver performance, accessibility, route recovery and upgrade/rollback. Keep remote routing reset disabled until independently validated.
+
 # Report cancellation after 1.0.75
 
 1.0.76 covers obsolete report and export cancellation. The plan still tracks ongoing source review, physical phone import and export, native Windows accessibility and capture/driver resource checks, routing recovery, and the final upgrade and rollback review. Remote DHCP repair and routing reset depend on verified recovery.
