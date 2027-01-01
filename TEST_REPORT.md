@@ -1,3 +1,7 @@
+# Software follow-up after 1.0.72
+
+TrafficChecks passed locally. Chromium covered six viewport widths and simulated forced colors at 390 px, including report focus, quick search and detached icon queue cleanup. NuGet reported no known vulnerabilities for the app and core project, including transitive packages, against nuget.org.
+
 # Phone import lab preparation
 
 [Windows run 53111441315](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53111441315) passed on 44a1e15, including TrafficChecks, WPF/browser checks and the hosted installer fixture. Local forced-colors simulation also passed at 390 px.

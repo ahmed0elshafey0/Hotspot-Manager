@@ -1,4 +1,34 @@
-# RoutePilot 1.0.72
+# RoutePilot 1.0.73
+
+### العربية
+- التنقل بين صفحات التقارير يحتفظ بتركيز الكيبورد عند حدود الصفحات. أزرار التنقل لها أسماء واضحة لقارئ الشاشة.
+- البحث السريع ينقل تركيز الكيبورد لقسم الإعدادات اللي اخترته.
+- لوحة الويب تنظّف طلبات الأيقونات الخاصة بالصفوف اللي اختفت بعد تغيير الصفحة أو الفلتر.
+
+### English
+- Report pagination keeps keyboard focus at page boundaries. Navigation buttons have readable labels.
+- Quick search moves keyboard focus to the selected settings section.
+- The web dashboard removes queued icon work for rows removed by pagination or filtering.
+
+## 1.0.72
+
+### العربية
+- فلاتر جديدة لحالة الأجهزة وبحث Ctrl+K عن المجموعات وباقات السرعة وقواعد المواقع والطلبات الأخيرة. يقدر المسؤول يغيّر لغة ومظهر تطبيق ويندوز بتأكيد منفصل عن إعدادات المتصفح.
+- لو GitHub حدّ طلبات التحديث، بيحاول البرنامج قراءة الإصدار المستقر من صفحة GitHub الرسمية. لو تعذّر التحقق، هيظهر وقت إعادة المحاولة. التحقق من بصمة المثبّت وملف البصمات ما زال إلزاميًا.
+- استيراد الأجهزة أو الإعدادات من المتصفح بيحافظ على تعديلات الجروبات وباقات السرعة غير المحفوظة.
+- فلتر المحظور على الكمبيوتر بيعرض آخر ١٠ آلاف محاولة محظورة حتى لو بعدها طلبات عادية كتير.
+- تحسين التنقل بالكيبورد ومسميات حقول التقارير والمجموعات، وإلغاء تحميل الأيقونات عند إيقافها.
+- إعادة التحقق من حالة المحوّل قبل تأكيد إجراءات التوجيه المحلية والحفاظ على إعداد الاستئناف عند فشل الإيقاف.
+
+### English
+- Filter by device status and use Ctrl+K to find groups, speed profiles, site rules and recent requests. Administrators can change Windows app language and theme separately from browser preferences.
+- When the GitHub API rate limit is reached, check the official stable release page or display the local retry time. Installer digest and manifest checks remain mandatory.
+- Protect unsaved browser group and speed edits during device and profile imports.
+- Show up to 10,000 blocked attempts even when newer unrelated requests fill the desktop window.
+- Improve keyboard navigation and accessibility labels. Cancel queued site icon work on opt-out.
+- Recheck routing state for local confirmations and preserve resume settings after a failed stop.
+
+## 1.0.70
 
 ### العربية
 - يحتفظ برنامج الكمبيوتر بتعديلات المجموعة وباقة السرعة أثناء التنقل بين الصفحات في الجلسة نفسها. إذا تغيّرت الإعدادات في الويب، يمكنك مراجعة المسودة قبل إعادة التحميل.

@@ -1,3 +1,7 @@
+# Software follow-up after 1.0.72
+
+Continue software validation from audit/report-accessibility-73. This candidate improves keyboard access and icon cleanup in the dashboard. Physical phone and native Windows cases remain pending by request. Keep DHCP repair and Reset Routing local until recovery is demonstrated on isolated hardware.
+
 # Physical validation handoff · audit/physical-lab-72
 
 [Windows run 53111441315](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53111441315) passed on 44a1e15, including TrafficChecks, WPF/browser checks and the hosted installer fixture. Local forced-colors simulation also passed at 390 px.

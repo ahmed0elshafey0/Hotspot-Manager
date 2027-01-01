@@ -1,3 +1,7 @@
+# Software follow-up after 1.0.72
+
+From docs/verified-72 and the physical test preparation branch, fixed report pagination focus and labels, settings search focus, and detached icon queue entries. Prepared 1.0.73 for hosted Windows validation.
+
 # Phone import physical validation
 
 [Windows run 53111441315](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53111441315) passed on 44a1e15, including TrafficChecks, WPF/browser checks and the hosted installer fixture. Local forced-colors simulation also passed at 390 px.
