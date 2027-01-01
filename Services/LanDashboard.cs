@@ -373,6 +373,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                         var table=new List<string[]>(sheet.GetArrayLength());
                         foreach(var row in sheet.EnumerateArray())
                         {
+                            context.RequestAborted.ThrowIfCancellationRequested();
                             if(row.GetArrayLength()!=columns) {res.StatusCode=400;return;}
                             var values=row.EnumerateArray().Select(v=>v.GetString()??"").ToArray();
                             if(values.Any(v=>v.Length>32767)) {res.StatusCode=400;return;}
@@ -380,7 +381,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                         }
                         RequireLiveSession();
                         using var buffer=new MemoryStream();
-                        ReportWorkbook.Write(buffer,table,rtl);
+                        ReportWorkbook.Write(buffer,table,rtl,context.RequestAborted);
                         RequireLiveSession();
                         buffer.Position=0;
                         res.ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -610,6 +611,7 @@ internal sealed class LanDashboard : IAsyncDisposable
                     await res.WriteAsJsonAsync(response,ReportNumbers.Options,context.RequestAborted);
                 else await res.WriteAsJsonAsync(response);
             }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
             catch (Microsoft.AspNetCore.Http.BadHttpRequestException ex) when (!res.HasStarted && ex.StatusCode==413) { res.StatusCode=413; }
             catch (SharingBusyException) when (!res.HasStarted) { res.StatusCode=423; }
             catch (DashboardConflictException) when (!res.HasStarted) { res.StatusCode=409; }

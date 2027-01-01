@@ -506,7 +506,7 @@ function filterChoices(){
 }
 $('deviceSearch').oninput=filterChoices;
 function loginView(on){
- if(!on){renderHotspot(null,true);networkReview(null);closePolicyEditor()}
+ if(!on){cancelReportQuery();cancelReportExport();renderHotspot(null,true);networkReview(null);closePolicyEditor()}
  $('devicePopup')?.remove();
  if(!on&&signedIn&&location.protocol==='https:'){
   signedIn=false;sessionSerial++;state=null;actor={};rows=[];filtered=[];drafts.clear();
@@ -518,9 +518,10 @@ function loginView(on){
  $('change').reset();$('sessions').replaceChildren();$('results').replaceChildren();$('xlsx').disabled=$('csv').disabled=true;
 $('login').hidden=on;$('app').hidden=!on;if(!on){stopUpdatePoll();for(const id of ['counterTools','historyTools']){$(id).replaceChildren();$(id).open=false}$('deviceTransfer').replaceChildren();$('deviceTransfer').open=false;$('show').checked=false;$('pass').type='password';drafts.clear();activeKind='global';updateKind();$('add').reset();finishEdit();$('query').reset();
  $('from').value=localDate(29);$('to').value=localDate(0);$('reportActions').replaceChildren();$('comparison').textContent='';filtered=[];closeDetail();$('detail').replaceChildren();rows=[];signedIn=false;sessionSerial++;state=null;actor={};$('pass').value=''}}
-async function post(path,data){
+async function post(path,data,signal){
  const serial=sessionSerial;
- const response=await fetch('/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-RoutePilot-Session':actor.sessionId||''},body:data instanceof File?data:JSON.stringify(data)});
+ const response=await fetch('/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-RoutePilot-Session':actor.sessionId||''},body:data instanceof File?data:JSON.stringify(data),signal});
+ signal?.throwIfAborted();
  if(serial!==sessionSerial)throw Error(tr('Session changed.','تغيّرت الجلسة.'));
  if(response.status===413&&path==='workbook')throw Error(tr('Over 4 MB. Narrow the results or use CSV.','تجاوز الحجم 4 ميجابايت. قلّل النتائج أو استخدم CSV.'));
  if(response.status===413)throw Error(tr('Backup exceeds the 16 MB limit.','حجم النسخة يتجاوز 16 ميجابايت.'));
@@ -1398,6 +1399,7 @@ function updateLanguage(){
  document.querySelectorAll('#days bdi').forEach((n,i)=>n.textContent=dayNames[i]);
  updateKind();
  $('title').textContent=document.querySelector('nav [aria-current=page]').textContent;
+ cancelReportExport();
  if(rows.length)showRecords(pageIndex);
  $('saveRule').textContent=editing?tr('Save changes','حفظ التعديلات'):tr('Add rule','إضافة قاعدة');
 }
@@ -1740,7 +1742,15 @@ function applyRange(){
 $('reportRange').onchange=applyRange;
 $('from').onchange=$('to').onchange=()=>{$('reportRange').value=''};
 $('from').value=localDate(29);$('to').value=localDate(0);
-let rows=[],filtered=[],pageIndex=0,reportSerial=0;
+let rows=[],filtered=[],pageIndex=0,reportQuery=null,reportExport=null;
+function cancelReportQuery(){
+ reportQuery?.abort();reportQuery=null;
+}
+function cancelReportExport(){
+ if(!reportExport)return;
+ reportExport.abort();reportExport=null;
+ $('xlsx').disabled=!filtered.length;
+}
 const headings={
  downloadBytes:['Download bytes','بايتات التنزيل'],uploadBytes:['Upload bytes','بايتات الرفع'],
  lastSeen:['Last seen','آخر ظهور'],requests:['Requests','الطلبات'],devices:['Devices','الأجهزة'],
@@ -1856,7 +1866,7 @@ function refreshSelectors(){
   if(values.has(old))select.value=old;
  }
 }
-$('resultSignal').onchange=$('resultStatus').onchange=()=>showRecords();
+$('resultSignal').onchange=$('resultStatus').onchange=()=>{cancelReportExport();showRecords()};
 function showRecords(index=0){
  refreshSelectors();
  const query=$('findRecord').value.toLowerCase().trim();
@@ -1865,7 +1875,8 @@ function showRecords(index=0){
   (!query||Object.entries(row).some(([key,value])=>!reportMetadata.has(key)&&
    [value,displayValue(key,value)].some(text=>String(text??'').toLowerCase().includes(query)))));
  pageIndex=index=Math.max(0,Math.min(index,Math.ceil(filtered.length/25)-1));
- $('xlsx').disabled=$('csv').disabled=!filtered.length;
+ $('csv').disabled=!filtered.length;
+ $('xlsx').disabled=!!reportExport||!filtered.length;
  const out=$('results'),actions=$('reportActions');
  out.replaceChildren();actions.replaceChildren();out.scrollTop=0;
  if(!filtered.length){node(out,'p',tr('No records','لا توجد سجلات')).setAttribute('role','status');return}
@@ -1896,30 +1907,30 @@ function showRecords(index=0){
  pageButton(1,'›',tr('Next page','الصفحة التالية'),index+1>=pages);
  button(actions,tr('Print page / PDF','طباعة الصفحة / PDF'),()=>window.print(),'soft');
 }
-$('findRecord').oninput=()=>showRecords();
+$('findRecord').oninput=()=>{cancelReportExport();showRecords()};
 $('query').onsubmit=async e=>{
  e.preventDefault();
  if($('reportRange').value)applyRange();
  if($('device').selectedIndex<0||$('device').selectedOptions[0].disabled){
   clearReport();$('results').textContent=tr('Select an available device.','اختر جهازًا متاحًا.');return;
  }
- const cat=$('category').value,serial=++reportSerial;
- $('xlsx').disabled=$('csv').disabled=true;
- rows=[];filtered=[];refreshSelectors();$('reportActions').replaceChildren();
+ clearReport();
+ const cat=$('category').value,request=new AbortController();
+ reportQuery=request;
  $('results').textContent=tr('Loading…','جارٍ التحميل…');
- $('comparison').textContent='';
  try{
-  const data=await post('api',{action:'reports',period:cat,mac:$('device').value||null,from:$('from').value,to:$('to').value});
-  if(serial!==reportSerial)return;
+  const data=await post('api',{action:'reports',period:cat,mac:$('device').value||null,from:$('from').value,to:$('to').value},request.signal);
+  if(reportQuery!==request)return;
   rows=data.ranks||data[cat];
   $('results').replaceChildren();
   if(cat==='sessions')$('comparison').textContent=tr('Total device connection time · ','إجمالي وقت اتصال الأجهزة · ')+Math.floor(data.connectedSeconds/3600)+'h '+Math.floor(data.connectedSeconds%3600/60)+'m'+tr(' in range · Rows show whole sessions',' ضمن الفترة · الصفوف تعرض الجلسات كاملة');
   if(cat==='usage')$('comparison').textContent=mb(data.usage.reduce((a,v)=>a+BigInt(v.totalBytes),0n))+tr(' · Previous period ',' · الفترة السابقة ')+mb(data.previous);
   $('findRecord').value='';showRecords();
- }catch(err){if(serial===reportSerial){$('results').textContent='';failure(err)}}
+ }catch(err){if(reportQuery===request){$('results').textContent='';failure(err)}}
+ finally{if(reportQuery===request)reportQuery=null}
 };
 function clearReport(){
- reportSerial++;rows=[];filtered=[];refreshSelectors();$('results').replaceChildren();$('reportActions').replaceChildren();
+ cancelReportQuery();cancelReportExport();rows=[];filtered=[];refreshSelectors();$('results').replaceChildren();$('reportActions').replaceChildren();
  $('comparison').textContent='';$('xlsx').disabled=$('csv').disabled=true;
 }
 for(const id of ['from','to','device','category'])$(id).addEventListener('change',clearReport);
@@ -1928,14 +1939,15 @@ function reportCells(){
  return [keys.map(k=>headings[k]?tr(...headings[k]):k),...filtered.map(row=>keys.map(k=>String(row[k]??'')))];
 }
 $('xlsx').onclick=async()=>{
- if(!filtered.length)return;
- const serial=reportSerial,batch=filtered;
- $('xlsx').disabled=true;
+ if(!filtered.length||reportExport)return;
+ const request=new AbortController();
+ reportExport=request;$('xlsx').disabled=true;
  try{
-  const file=await post('workbook',{rows:reportCells(),rtl:root.dir==='rtl'});
-  if(serial!==reportSerial||batch!==filtered)return;
+  const file=await post('workbook',{rows:reportCells(),rtl:root.dir==='rtl'},request.signal);
+  if(reportExport!==request)return;
   const a=document.createElement('a');a.download='RoutePilot.xlsx';a.href=URL.createObjectURL(file);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
- }catch(err){if(serial===reportSerial&&batch===filtered)failure(err)}finally{if(batch===filtered)$('xlsx').disabled=!filtered.length}
+ }catch(err){if(reportExport===request)failure(err)}
+ finally{if(reportExport===request){reportExport=null;$('xlsx').disabled=!filtered.length}}
 };
 $('csv').onclick=()=>{
  if(!filtered.length)return;

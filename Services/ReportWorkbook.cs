@@ -51,8 +51,9 @@ internal static class ReportWorkbook
         Write(file,rows,rtl);
     }
 
-    internal static void Write(Stream output, IReadOnlyList<string[]> rows, bool rtl)
+    internal static void Write(Stream output, IReadOnlyList<string[]> rows, bool rtl, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var zip = new ZipArchive(output,ZipArchiveMode.Create,leaveOpen:true);
         void Part(string path,string content)
         {
@@ -84,6 +85,7 @@ internal static class ReportWorkbook
         xml.WriteStartElement("sheetData",Sheet);
         foreach (var row in rows)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             xml.WriteStartElement("row",Sheet);
             foreach (var value in row)
             {

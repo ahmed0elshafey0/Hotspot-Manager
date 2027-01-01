@@ -59,6 +59,14 @@ internal static class StorageChecks
                 if (!xml.Root.Value.Contains("=literalجهاز & < >9007199254740993  أحمد\r\nجهاز  note_x000B_📡 _x005F_x000B_") || xml.Descendants().Any(e=>e.Name.LocalName=="f"))
                     throw new Exception("Workbook escaping");
             }
+            using (var cancelWorkbook = new CancellationTokenSource())
+            using (var partialWorkbook = new MemoryStream())
+            {
+                var cancelled = false;
+                try { ReportWorkbook.Write(partialWorkbook, new CancelledReportRows(cancelWorkbook), true, cancelWorkbook.Token); }
+                catch (OperationCanceledException ex) when (ex.CancellationToken == cancelWorkbook.Token) { cancelled = true; }
+                if (!cancelled) throw new Exception("Workbook writer ignored cancellation between rows");
+            }
             using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))
             {
                 old.Open();
@@ -237,5 +245,19 @@ internal static class StorageChecks
             throw new Exception("An unrelated journal changed access");
         Directory.Delete(pending, true);
         Console.WriteLine("Interrupted and committed device import recovery passed");
+    }
+
+    private sealed class CancelledReportRows(CancellationTokenSource source) : IReadOnlyList<string[]>
+    {
+        public int Count => 2;
+        public string[] this[int index] => index == 0 ? ["Header"] : ["Next row"];
+        public IEnumerator<string[]> GetEnumerator()
+        {
+            yield return this[0];
+            source.Cancel();
+            yield return this[1];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

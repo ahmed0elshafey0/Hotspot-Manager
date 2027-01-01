@@ -496,6 +496,52 @@ internal static class BrowserChecks
                   rows=[{domain:'first.example'}];showRecords();
                   $('category').dispatchEvent(new Event('change'));
                   if(!$('xlsx').disabled||!$('csv').disabled||rows.length)throw Error('Stale report export');
+                  // Delay responses so cancellation and late replies are observable without a network.
+                  const reportFetch=window.fetch,downloadClick=HTMLAnchorElement.prototype.click;
+                  const pendingReports=[];
+                  let downloads=0;
+                  window.fetch=(url,options)=>new Promise(resolve=>pendingReports.push({url,options,resolve}));
+                  HTMLAnchorElement.prototype.click=()=>downloads++;
+                  try{
+                    $('category').value='requests';
+                    $('reportRange').value='';
+                    const submit=()=> $('query').onsubmit({preventDefault(){}});
+                    const staleReport=submit(),newReport=submit();
+                    if(!pendingReports[0].options.signal.aborted||pendingReports[1].options.signal.aborted)
+                      throw Error('Replaced report request was not cancelled');
+                    pendingReports[0].resolve({ok:false,status:401});
+                    await staleReport;
+                    pendingReports[1].resolve({ok:true,json:async()=>({requests:[{domain:'fresh.example'}]})});
+                    await newReport;
+                    if(rows[0]?.domain!=='fresh.example'||$('xlsx').disabled)
+                      throw Error('A stale report response replaced the current report');
+                    const replacedReport=submit();
+                    $('from').dispatchEvent(new Event('change'));
+                    if(!pendingReports[2].options.signal.aborted)throw Error('Date change did not cancel the report');
+                    pendingReports[2].resolve({ok:true,json:async()=>({requests:[{domain:'old.example'}]})});
+                    await replacedReport;
+                    if(rows.length||!$('xlsx').disabled)throw Error('Cancelled report recreated results');
+                    rows=Array.from({length:26},(_,i)=>({domain:'fresh'+i+'.example'}));
+                    showRecords();
+                    const firstExport=$('xlsx').onclick();
+                    showRecords(1);
+                    if(pendingReports[3].options.signal.aborted||!$('xlsx').disabled)
+                      throw Error('Changing page interrupted or duplicated a filtered export');
+                    $('findRecord').value='fresh2';
+                    $('findRecord').oninput();
+                    if(!pendingReports[3].options.signal.aborted||$('xlsx').disabled)
+                      throw Error('Changing filter did not cancel the workbook');
+                    const newExport=$('xlsx').onclick();
+                    pendingReports[3].resolve({ok:true,blob:async()=>new Blob()});
+                    await firstExport;
+                    if(downloads||!$('xlsx').disabled)throw Error('Cancelled workbook interfered with its replacement');
+                    pendingReports[4].resolve({ok:true,blob:async()=>new Blob()});
+                    await newExport;
+                    if(downloads!==1||$('xlsx').disabled)throw Error('Replacement workbook did not download');
+                    $('findRecord').value='';
+                    clearReport();
+                  }finally{window.fetch=reportFetch;HTMLAnchorElement.prototype.click=downloadClick}
+
                   renderUpdate({token:'limited',current:'1.0',failed:true,retry:'2026-12-31T11:00:00Z',canCheck:false});
                   if(!$('webUpdates').textContent.includes('GitHub')||$('webUpdates').querySelector('button'))throw Error('GitHub cooldown');
                   renderUpdate({token:'check',current:'1.0',active:true,percent:40,speed:'100 KB',remaining:'00:01:05'});
