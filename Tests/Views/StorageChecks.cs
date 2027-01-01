@@ -51,12 +51,12 @@ internal static class StorageChecks
             Console.WriteLine("SQLite usage receipt and restart replay passed");
 
             var book = Path.Combine(folder.FullName,"report.xlsx");
-            ReportWorkbook.Write(book,[["Device","MAC"],["=literal","جهاز & < >"],["9007199254740993","  أحمد\r\nجهاز  "]],true);
+            ReportWorkbook.Write(book,[["Device","MAC"],["=literal","جهاز & < >"],["9007199254740993","  أحمد\r\nجهاز  "],["note\u000B","📡 _x000B_"]],true);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(book))
             {
                 using var stream=zip.GetEntry("xl/worksheets/report.xml").Open();
                 var xml=System.Xml.Linq.XDocument.Load(stream);
-                if (!xml.Root.Value.Contains("=literalجهاز & < >9007199254740993  أحمد\r\nجهاز  ") || xml.Descendants().Any(e=>e.Name.LocalName=="f"))
+                if (!xml.Root.Value.Contains("=literalجهاز & < >9007199254740993  أحمد\r\nجهاز  note_x000B_📡 _x005F_x000B_") || xml.Descendants().Any(e=>e.Name.LocalName=="f"))
                     throw new Exception("Workbook escaping");
             }
             using (var old = new SqliteConnection($"Data Source={path};Pooling=False"))

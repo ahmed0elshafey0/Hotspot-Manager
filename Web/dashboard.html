@@ -1402,7 +1402,7 @@ function updateLanguage(){
  $('saveRule').textContent=editing?tr('Save changes','حفظ التعديلات'):tr('Add rule','إضافة قاعدة');
 }
 language.onchange=()=>{localStorage.setItem('language',language.value);updateLanguage();if(state)render()};
-let detailMac='',deviceScroll=0;
+let detailMac='',deviceScroll=0,detailTrigger=null;
 function patchDetail(c,g){
  const d=$('detail'),card=d.querySelector('article');
  patchHead(card.firstChild,c,g);
@@ -1410,20 +1410,24 @@ function patchDetail(c,g){
   tr('Device limit','حد الجهاز')+' ↓ '+(c.down||'∞')+' ↑ '+(c.up||'∞')+' Mbps'].join(' · ');
  d.querySelectorAll('[data-copy]').forEach(el=>el.textContent=c[el.dataset.copy]);
 }
-function closeDetail(){
- const restore=!!detailMac;
+function closeDetail(restoreFocus=false){
+ const restore=!!detailMac,trigger=detailTrigger;
+ detailTrigger=null;
  detailMac='';$('detail').replaceChildren();
  $('detail').hidden=true;$('clientStatus').hidden=$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=false;
  if(restore)window.scrollTo(0,deviceScroll);
+ if(restore&&restoreFocus){
+  (trigger?.isConnected&&trigger.getClientRects().length?trigger:$('clientSearch')).focus({preventScroll:true});
+ }
 }
-async function showDetail(c){
- deviceScroll=window.scrollY;
+async function showDetail(c,trigger){
+ deviceScroll=window.scrollY;detailTrigger=trigger;
  const d=$('detail');
  d.hidden=false;$('clientStatus').hidden=$('reviewLabel').hidden=$('clientSearch').hidden=$('devices').hidden=true;
  d.replaceChildren();
- const back=button(d,'←',closeDetail,'backArrow');
+ const back=button(d,'←',()=>closeDetail(true),'backArrow');
  back.title=tr('Back to devices','العودة إلى الأجهزة');
- back.setAttribute('aria-label',back.title);
+ back.setAttribute('aria-label',back.title);back.focus({preventScroll:true});
  const card=node(d,'article','','stack');
  detailMac=c.mac;
  node(card,'div','','device-head');
@@ -2060,7 +2064,7 @@ function createCard(c,viewer,canEdit){
  card.dataset.mac=c.mac;
  node(card,'div','','device-head');
  const controls=node(card,'div','','row');
- button(controls,tr('Details','التفاصيل'),()=>showDetail(card.client),'soft');
+ const details=button(controls,tr('Details','التفاصيل'),()=>showDetail(card.client,details),'soft');
  if(viewer)return card;
  const submit=(action,data={})=>{
   const current=card.client,edit=drafts.get(current.mac)?.[action];
@@ -2324,7 +2328,7 @@ function refreshDeviceCards(next){
   if(detailMac===c.mac)patchDetail(c,g);
  }
  if(detailMac&&!live.has(detailMac)){
-  closeDetail();toast(tr('Device removed.','تم حذف الجهاز.'));
+  closeDetail($('detail').contains(document.activeElement));toast(tr('Device removed.','تم حذف الجهاز.'));
  }
  $('clientSearch').oninput();
 }

@@ -230,14 +230,21 @@ internal static class BrowserChecks
                   state.clients.pop();refreshDeviceCards(state);refreshOnline(state);
                   const originalPost=post;
                   post=async()=>({sessions:[],requests:[]});
-                  showDetail(device);
+                  navigate('clients');
+                  const details=accessCard.children[1].querySelector('button');
+                  details.focus();details.click();
+                  if(document.activeElement!==$('detail').querySelector('.backArrow'))throw Error('Detail entry lost focus');
+                  $('detail').querySelector('.backArrow').click();
+                  if(document.activeElement!==details)throw Error('Device list did not restore focus');
+                  details.click();
                   post=originalPost;
                   Object.assign(device,{down:27,ip:'192.168.1.55',monthly:'15 GB',speed:'8 Mbps'});
                   refreshDeviceCards(state);
                   if(!['27','192.168.1.55','15 GB','8 Mbps'].every(v=>$('detail').textContent.includes(v)))throw Error('Detail sync');
                   state.clients.shift();
                   refreshDeviceCards(state);
-                  if(!$('detail').hidden||accessCard.isConnected||drafts.has(device.mac))throw Error('Removed device');
+                  if(!$('detail').hidden||accessCard.isConnected||drafts.has(device.mac)||document.activeElement!==$('clientSearch'))
+                    throw Error('Removed device or missing focus fallback');
                   editPolicy(true);
                   const policyEditor=$('policyForm');
                   policyEditor.querySelector('input').value='Local draft';

@@ -339,7 +339,7 @@ internal static class WebChecks
                 .Single(u=>u.GetProperty("username").GetString()==username).GetProperty("revision").GetGuid();
             var userToken=await SignIn(username,"test-pass");
             client.DefaultRequestHeaders.Authorization=new("Bearer",userToken);
-            var workbook=await client.PostAsJsonAsync("/workbook",new {rtl=true, rows=new[]{new[]{"Name"},new[]{"=literal & جهاز"}}});
+            var workbook=await client.PostAsJsonAsync("/workbook",new {rtl=true, rows=new[]{new[]{"Name"},new[]{"=literal & جهاز 📡\u0001 _x0001_"}}});
             if(role=="Client")
             {
                 if(workbook.StatusCode!=HttpStatusCode.Forbidden) throw new Exception("Client workbook access");
@@ -350,7 +350,7 @@ internal static class WebChecks
                 using var archive=new System.IO.Compression.ZipArchive(new System.IO.MemoryStream(await workbook.Content.ReadAsByteArrayAsync()));
                 using var sheet=new System.IO.StreamReader(archive.GetEntry("xl/worksheets/report.xml").Open());
                 var xml=sheet.ReadToEnd();
-                if(!xml.Contains("=literal &amp; جهاز")||!xml.Contains("rightToLeft=\"1\"")||xml.Contains("<f>"))
+                if(!xml.Contains("=literal &amp; جهاز 📡_x0001_ _x005F_x0001_")||!xml.Contains("rightToLeft=\"1\"")||xml.Contains("<f>"))
                     throw new Exception("Invalid or unsafe web workbook");
             }
             foreach (var endpoint in new[]{"certificate","devices/profile-preview","devices/profile-export","maintenance/preview","maintenance/apply","devices/export","devices/preview","devices/apply","users","password","revoke-others","sessions","session-options","save-session-options"})
