@@ -1,3 +1,7 @@
+# Report cancellation after 1.0.75
+
+Reviewed report request lifetime and Excel export. Added cancellation on replacement, filter changes and logout. Late results do not overwrite the active request or download an obsolete workbook. Paging through unchanged results keeps the workbook request. Added cancellation checks to server-side workbook validation and generation.
+
 # Verified 1.0.75 · docs/verified-75
 
 [RoutePilot v1.0.75](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.75) matches main at `858f0e8fc2b68e246ee982fca06058c1568f87ac`. [Branch Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53120989425), [main Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53121829420) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53121829391) succeeded. Public installer size 64,097,839 bytes. SHA-256 `f99900021e3dcaa1f2b8c367f127251d451515328a9c22ccfcad65e5ec33708c` matched the published checksum and GitHub asset digest.

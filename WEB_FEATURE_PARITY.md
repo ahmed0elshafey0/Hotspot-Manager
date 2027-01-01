@@ -1,3 +1,7 @@
+# Report cancellation after 1.0.75
+
+Report exports now stop when the browser cancels them. Changing pages alone does not change the export scope. No operation counts or parity statuses changed.
+
 # Resource shutdown review after 1.0.74
 
 Dashboard shutdown now expires sessions before draining active requests. No web operation counts or parity statuses changed.

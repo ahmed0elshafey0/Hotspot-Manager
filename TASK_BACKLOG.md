@@ -1,3 +1,7 @@
+# Report cancellation after 1.0.75
+
+1.0.76 covers obsolete report and export cancellation. The plan still tracks ongoing source review, physical phone import and export, native Windows accessibility and capture/driver resource checks, routing recovery, and the final upgrade and rollback review. Remote DHCP repair and routing reset depend on verified recovery.
+
 # Resource shutdown review after 1.0.74
 
 The 1.0.75 source review covers DNS, classifier shutdown order, dashboard disposal and monitor resources. Native driver shutdown, physical Windows recovery and physical mobile tests remain open. Remote DHCP repair and routing reset remain local operations.

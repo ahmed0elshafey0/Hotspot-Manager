@@ -1,4 +1,16 @@
-# RoutePilot 1.0.75
+# RoutePilot 1.0.76
+
+### العربية
+- لوحة الويب بتلغي طلب التقرير القديم لما تغيّر نطاقه أو تطلب تقرير تاني.
+- تغيير فلاتر النتائج بيلغي تصدير Excel الجاري. التنقل بين الصفحات بيحتفظ بالتصدير لنفس النتائج.
+- خادم RoutePilot بيوقف تجهيز ملف Excel لما طلب التحميل يتلغي.
+
+### English
+- The dashboard cancels an obsolete report when its scope changes or another report begins.
+- Changing result filters cancels the current Excel export. Paging through the same results keeps the export running.
+- RoutePilot stops building the Excel workbook when its request is cancelled.
+
+## 1.0.75
 
 ### العربية
 - إيقاف التقاط الشبكة بينتظر تنظيف خدمة DNS ومساعد تصنيف المواقع لفترة محددة. طلبات إغلاق DNS المتزامنة بتنتظر نفس عملية التنظيف.

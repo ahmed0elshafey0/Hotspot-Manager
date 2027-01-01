@@ -1,3 +1,7 @@
+# Report cancellation after 1.0.75
+
+Previously a discarded report or workbook retained its fetch and workbook computation. It now carries an abort signal and checks request identity before updating or downloading. The server checks for disconnection before each row of validation and generation; already-started report queries retain the existing before/after session validation.
+
 # Resource shutdown review after 1.0.74
 
 Concurrent DNS stop callers could see an initially completed task while a first caller was disposing resources. The DNS stop task now has one owner; the TCP handler disposes its socket and linked token before releasing a slot. Capture stops accepting packets before draining helpers. Dashboard disposal is shared between callers and tries a bounded host stop before service and certificate disposal. Real Windows crash attribution still requires host evidence.

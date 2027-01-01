@@ -1,3 +1,7 @@
+# Report cancellation after 1.0.75
+
+Local Chromium passed at six viewport widths and at 390 px in simulated forced colors. Delayed fixtures covered replacement, an obsolete 401, date changes, retained export across paging, and a cancelled workbook arriving before its replacement. The portable workbook test confirmed cancellation between rows while preserving the prior Unicode and XML-control cases.
+
 # Verified 1.0.75 · docs/verified-75
 
 [RoutePilot v1.0.75](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.75) matches main at `858f0e8fc2b68e246ee982fca06058c1568f87ac`. [Branch Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53120989425), [main Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53121829420) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53121829391) succeeded. Public installer size 64,097,839 bytes. SHA-256 `f99900021e3dcaa1f2b8c367f127251d451515328a9c22ccfcad65e5ec33708c` matched the published checksum and GitHub asset digest.
