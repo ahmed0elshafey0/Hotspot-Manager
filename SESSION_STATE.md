@@ -1,3 +1,11 @@
+# Verified 1.0.74 · docs/verified-74
+
+[RoutePilot v1.0.74](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.74) matches main at `6e01eee629f5ddc1d6ad24a8436db392e3a4bc8b`. [Branch Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53117637450), [main Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53118762162) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53118762182) succeeded. Public installer size 64,119,760 bytes. SHA-256 `eb5bd2880683e14dd4a20b466a6012982cb93e5648ad70eff45d801268141707` matched the manifest and GitHub asset digest.
+
+This release addresses XLSX text encoding and device-details keyboard focus. LibreOffice Calc reopened and saved a fixture with Arabic, emoji, text beginning with an equals sign, and a long numeric identifier. Workbook XML checks and hosted endpoint tests covered control characters and literal escape text.
+
+Physical phone import and exports, Windows drivers and routing recovery, and native accessibility, upgrade and rollback remain pending. Remote DHCP repair and routing reset await safe recovery evidence. Keep the existing schedule.
+
 # Software follow-up after 1.0.73
 
 1.0.74 candidate on audit/export-device-focus-74. Local workbook and Chromium checks passed. Follow hosted validation and verify the tag and asset after publication. The first deferred work is physical phone import and Windows recovery, driver shutdown and upgrade. Keep DHCP repair and Reset Routing local until safe rollback has been shown on hardware.
