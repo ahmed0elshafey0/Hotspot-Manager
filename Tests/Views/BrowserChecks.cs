@@ -273,6 +273,19 @@ internal static class BrowserChecks
                   rows=Array.from({length:1000},(_,i)=>({domain:'host'+i+'.example',outcome:'Observed'}));
                   showRecords();
                   if(document.querySelectorAll('#resultRows article').length!==25)throw Error('Page size');
+                  navigate('reports');
+                  const controls=$('reportActions');
+                  function pager(step){return controls.querySelector('[data-page-step="'+step+'"]')}
+                  if(!pager(-1).disabled||pager(1).getAttribute('aria-label')!==tr('Next page','الصفحة التالية'))
+                    throw Error('Report pagination labels');
+                  pager(1).focus();pager(1).click();
+                  if(pageIndex!==1||document.activeElement!==pager(1)||!$('reportPage').textContent.includes('2 / 40'))
+                    throw Error('Next page lost keyboard focus');
+                  showRecords(38);pager(1).focus();pager(1).click();
+                  if(pageIndex!==39||document.activeElement!==pager(-1)||!pager(1).disabled)
+                    throw Error('Last report page focus fallback');
+                  showRecords(1);pager(-1).focus();pager(-1).click();
+                  if(pageIndex!==0||document.activeElement!==pager(1))throw Error('First report page focus fallback');
                   $('findRecord').value='host999';showRecords();
                   if(filtered.length!==1)throw Error('Report search');
                   $('findRecord').value='';
@@ -525,8 +538,26 @@ internal static class BrowserChecks
                   speedLookup.value='Profile fixture';speedLookup.oninput();
                   speedLookup.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
                   if(document.activeElement.dataset.profileId!=='p1')throw Error('Speed profile search');
+                  $('devicePopup')?.remove();
+                  openSearch();
+                  state.preferences=host.preferences;renderPreferences(state);
+                  const settingsLookup=$('devicePopup').querySelector('input');
+                  settingsLookup.value='hostPreferences';settingsLookup.oninput();
+                  settingsLookup.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
+                  if(document.activeElement!==$('hostPreferences'))throw Error('Settings shortcut lost keyboard focus');
+                  stopUpdatePoll();
                   $('devicePopup')?.remove();actor={role:'Client'};openSearch();
                   if($('devicePopup'))throw Error('Client search permission');
+                  actor={role:'Administrator'};signedIn=true;
+                  const iconHolder=node($('app'),'div','');
+                  siteName(iconHolder,'removed.example');
+                  const removedMark=iconHolder.querySelector('.siteMark');
+                  queueIcon(removedMark);queueIcon(removedMark);
+                  if(iconQueue.get('removed.example')?.size!==1)throw Error('Duplicate icon request');
+                  iconHolder.remove();
+                  await Promise.resolve();
+                  if(iconQueue.has('removed.example'))throw Error('Detached result retained in the icon queue');
+                  clearTimeout(iconTimer);iconTimer=0;
                   signedIn=false;clearTimeout(pollTimer);clearTimeout(toastTimer);
                   document.body.textContent='BROWSER_OK';
                 } catch (err) { document.body.textContent='BROWSER_ERROR '+err.message; }
