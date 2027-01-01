@@ -1,4 +1,14 @@
-# RoutePilot 1.0.73
+# RoutePilot 1.0.74
+
+### العربية
+- تصدير Excel من البرنامج والويب بيتعامل مع محارف التحكم داخل الأسماء والنصوص، مع الحفاظ على العربي والرموز.
+- فتح تفاصيل جهاز من الويب بينقل تركيز الكيبورد لزر الرجوع. الرجوع بيرجّع التركيز لنفس الجهاز، أو للبحث لو الجهاز اتشال.
+
+### English
+- Desktop and web Excel exports encode control characters in text without losing Arabic text or emoji.
+- Opening device details in the dashboard focuses the Back button. Returning restores focus to the device or to device search if the device was removed.
+
+## 1.0.73
 
 ### العربية
 - التنقل بين صفحات التقارير يحتفظ بتركيز الكيبورد عند حدود الصفحات. أزرار التنقل لها أسماء واضحة لقارئ الشاشة.

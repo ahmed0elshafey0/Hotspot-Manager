@@ -1,3 +1,7 @@
+# Software follow-up after 1.0.73
+
+1.0.74 covers shared Excel text handling and browser keyboard focus for device details. Keep physical mobile, native capture and recovery, native assistive tech and final regression open. Remote repair and reset depend on verified recovery. Continue code review when a concrete software issue appears.
+
 # Software follow-up after 1.0.72
 
 1.0.73 adds report pagination focus and accessible names, settings search focus, detached icon cleanup and a NuGet advisory scan. Keep the physical mobile, native capture, assistive technology and final regression items open.

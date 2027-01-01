@@ -1,3 +1,7 @@
+# Software follow-up after 1.0.73
+
+1.0.74 improves shared export handling and device-detail keyboard access. No operation status changed. Physical device checks remain pending.
+
 # Software follow-up after 1.0.72
 
 1.0.73 strengthens report and settings keyboard access. Scope and operation counts are unchanged. Hardware and native accessibility validation remain pending.

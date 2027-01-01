@@ -1,3 +1,7 @@
+# Software follow-up after 1.0.73
+
+1.0.74 candidate on audit/export-device-focus-74. Local workbook and Chromium checks passed. Follow hosted validation and verify the tag and asset after publication. The first deferred work is physical phone import and Windows recovery, driver shutdown and upgrade. Keep DHCP repair and Reset Routing local until safe rollback has been shown on hardware.
+
 # Verified 1.0.73 · docs/verified-73
 
 [RoutePilot v1.0.73](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.73) matches `main` at `17caaba0a9b1935ae095569f625b066831a6e7e7`. [Branch validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53115511545), [main validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53116515031) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53116515019) succeeded. The public installer size was 64,094,797 bytes. SHA-256 `da5739516ecfc52d137ed88edc2dd0e8d82897a079c26f18c2afba19ef820954` matched both the published checksum file and GitHub's asset digest.

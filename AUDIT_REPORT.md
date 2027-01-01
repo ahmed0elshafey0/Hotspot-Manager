@@ -1,3 +1,7 @@
+# Software follow-up after 1.0.73
+
+The workbook writer now encodes XML-forbidden control characters as SpreadsheetML escapes and escapes the underscore in literal escape-like text. It preserves valid surrogate pairs and substitutes a replacement character for malformed UTF-16. Device details now focus the Back button and restore focus to the original trigger, with search as the fallback when the device is removed.
+
 # Software follow-up after 1.0.72
 
 A report page change replaced the focused arrow button. The new page restores focus to the same action when available and falls back to the other arrow at either end. Site icons now share an observer and disconnect removed rows, dropping queued references when the last matching row leaves.

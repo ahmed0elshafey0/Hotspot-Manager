@@ -1,3 +1,7 @@
+# Software follow-up after 1.0.73
+
+Local .NET workbook package checks passed for XML control characters, literal escape-like text, Arabic, emoji, line endings, long numeric IDs and inline text. Chromium passed at six widths and in forced colors at 390 px. Added the control-text case to both hosted desktop storage and web endpoint checks.
+
 # Verified 1.0.73 · docs/verified-73
 
 [RoutePilot v1.0.73](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.73) matches `main` at `17caaba0a9b1935ae095569f625b066831a6e7e7`. [Branch validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53115511545), [main validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53116515031) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53116515019) succeeded. The public installer size was 64,094,797 bytes. SHA-256 `da5739516ecfc52d137ed88edc2dd0e8d82897a079c26f18c2afba19ef820954` matched both the published checksum file and GitHub's asset digest.
