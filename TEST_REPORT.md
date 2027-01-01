@@ -1,3 +1,7 @@
+# Resource shutdown review after 1.0.74
+
+Local TrafficChecks covers eight concurrent DNS stop callers with pending TCP and UDP and 24 further start/stop cycles with port reuse. Added hosted assertions for dashboard shutdown with an in-flight authenticated request, identical close tasks, restart, and tray menu disposal.
+
 # Verified 1.0.74 · docs/verified-74
 
 [RoutePilot v1.0.74](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.74) matches main at `6e01eee629f5ddc1d6ad24a8436db392e3a4bc8b`. [Branch Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53117637450), [main Windows validation](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53118762162) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53118762182) succeeded. Public installer size 64,119,760 bytes. SHA-256 `eb5bd2880683e14dd4a20b466a6012982cb93e5648ad70eff45d801268141707` matched the manifest and GitHub asset digest.

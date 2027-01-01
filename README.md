@@ -1,4 +1,16 @@
-# RoutePilot 1.0.74
+# RoutePilot 1.0.75
+
+### العربية
+- إيقاف التقاط الشبكة بينتظر تنظيف خدمة DNS ومساعد تصنيف المواقع لفترة محددة. طلبات إغلاق DNS المتزامنة بتنتظر نفس عملية التنظيف.
+- لوحة الويب بتدي الطلبات الجارية وقت محدود تنتهي، وبتلغي الجلسات أثناء الإغلاق.
+- إغلاق نافذة مراقبة الشبكة بيلغي الفحوصات الجارية ويحرر موارد النافذة. الخروج من RoutePilot بيحرر قائمة أيقونة النظام.
+
+### English
+- Capture shutdown waits for local DNS and classifier cleanup within a time limit. Concurrent DNS shutdown requests share one cleanup task.
+- The web dashboard gives in-flight requests a short drain window and revokes sessions at shutdown.
+- Closing the network monitor cancels its probes and releases window resources. RoutePilot exit disposes the notification-area menu.
+
+## 1.0.74
 
 ### العربية
 - تصدير Excel من البرنامج والويب بيتعامل مع محارف التحكم داخل الأسماء والنصوص، مع الحفاظ على العربي والرموز.

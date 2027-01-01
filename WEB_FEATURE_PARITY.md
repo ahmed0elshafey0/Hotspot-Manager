@@ -1,3 +1,7 @@
+# Resource shutdown review after 1.0.74
+
+Dashboard shutdown now expires sessions before draining active requests. No web operation counts or parity statuses changed.
+
 # Software follow-up after 1.0.73
 
 1.0.74 improves shared export handling and device-detail keyboard access. No operation status changed. Physical device checks remain pending.

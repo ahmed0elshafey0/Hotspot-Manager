@@ -1,3 +1,7 @@
+# Resource shutdown review after 1.0.74
+
+Concurrent DNS stop callers could see an initially completed task while a first caller was disposing resources. The DNS stop task now has one owner; the TCP handler disposes its socket and linked token before releasing a slot. Capture stops accepting packets before draining helpers. Dashboard disposal is shared between callers and tries a bounded host stop before service and certificate disposal. Real Windows crash attribution still requires host evidence.
+
 # Software follow-up after 1.0.73
 
 The workbook writer now encodes XML-forbidden control characters as SpreadsheetML escapes and escapes the underscore in literal escape-like text. It preserves valid surrogate pairs and substitutes a replacement character for malformed UTF-16. Device details now focus the Back button and restore focus to the original trigger, with search as the fallback when the device is removed.

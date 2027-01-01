@@ -1,3 +1,7 @@
+# Resource shutdown review after 1.0.74
+
+The 1.0.75 source review covers DNS, classifier shutdown order, dashboard disposal and monitor resources. Native driver shutdown, physical Windows recovery and physical mobile tests remain open. Remote DHCP repair and routing reset remain local operations.
+
 # Software follow-up after 1.0.73
 
 1.0.74 covers shared Excel text handling and browser keyboard focus for device details. Keep physical mobile, native capture and recovery, native assistive tech and final regression open. Remote repair and reset depend on verified recovery. Continue code review when a concrete software issue appears.
