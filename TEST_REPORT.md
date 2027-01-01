@@ -1,5 +1,7 @@
 # Phone import lab preparation
 
+[Windows run 53111441315](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53111441315) passed on 44a1e15, including TrafficChecks, WPF/browser checks and the hosted installer fixture. Local forced-colors simulation also passed at 390 px.
+
 The physical phone and Windows case is pending. [The lab checklist](Tests/Manual/MOBILE_IMPORT.md) covers both import types, both detached draft types, an older preview after a saved edit, fresh consent and permission preservation. Local Chromium passed at widths 320, 360, 390, 768, 1366 and 1920 without uncaught page errors after disabling scheduled polling in the fixture. Previously an in-flight poll tried to write to the DOM after the fixture had replaced the body with its result marker.
 
 # Verified 1.0.72 · docs/verified-72

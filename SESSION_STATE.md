@@ -1,5 +1,7 @@
 # Physical validation handoff · audit/physical-lab-72
 
+[Windows run 53111441315](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/53111441315) passed on 44a1e15, including TrafficChecks, WPF/browser checks and the hosted installer fixture. Local forced-colors simulation also passed at 390 px.
+
 Resume with [the phone import checklist](Tests/Manual/MOBILE_IMPORT.md) on a physical phone and disposable Windows host. The local Cloud session is Linux. No physical import has been verified. Remote DHCP repair and routing reset remain local handoffs. Keep the existing schedule.
 
 Re-downloaded v1.0.72 and verified tag, manifest and installer digest. This branch adds a lab checklist and removes background polling from the browser fixture, whose scenarios drive state explicitly. Application version and production code are unchanged.
