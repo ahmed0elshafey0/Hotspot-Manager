@@ -1,3 +1,9 @@
+# Physical validation handoff · audit/physical-lab-72
+
+Resume with [the phone import checklist](Tests/Manual/MOBILE_IMPORT.md) on a physical phone and disposable Windows host. The local Cloud session is Linux. No physical import has been verified. Remote DHCP repair and routing reset remain local handoffs. Keep the existing schedule.
+
+Re-downloaded v1.0.72 and verified tag, manifest and installer digest. This branch adds a lab checklist and removes background polling from the browser fixture, whose scenarios drive state explicitly. Application version and production code are unchanged.
+
 # Verified 1.0.72 · docs/verified-72
 
 [Release v1.0.72](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.72), main and audit/regression-72 matched [de693dbd8ce2acb532ef32bc2e2756a5ef64e0bf](https://github.com/ahmed0elshafey0/Hotspot-Manager/commit/de693dbd8ce2acb532ef32bc2e2756a5ef64e0bf). [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951335911), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951838047) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951837936) passed, including the Windows checks for duplicate HTTPS binding, network review authentication and synthetic overview commands.

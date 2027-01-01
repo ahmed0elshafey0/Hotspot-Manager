@@ -28,6 +28,10 @@ internal static class BrowserChecks
                 try {
                   const forced=matchMedia('(forced-colors: active)').matches;
                   if(location.hash==='#contrast'&&!forced)throw Error('Forced colors inactive');
+                  // The fixture drives state explicitly. An in-flight poll could update the
+                  // page after the result marker replaces the body.
+                  clearTimeout(pollTimer);
+                  schedulePoll=async()=>{};
                   loginView(true);
                   for (const lang of ['en','ar']) for (const theme of ['mint','blue','dark','redwood']) {
                     language.value=lang;language.onchange();

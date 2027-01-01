@@ -1,3 +1,7 @@
+# Phone import lab preparation
+
+The physical phone and Windows case is pending. [The lab checklist](Tests/Manual/MOBILE_IMPORT.md) covers both import types, both detached draft types, an older preview after a saved edit, fresh consent and permission preservation. Local Chromium passed at widths 320, 360, 390, 768, 1366 and 1920 without uncaught page errors after disabling scheduled polling in the fixture. Previously an in-flight poll tried to write to the DOM after the fixture had replaced the body with its result marker.
+
 # Verified 1.0.72 · docs/verified-72
 
 [Release v1.0.72](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.72), main and audit/regression-72 matched [de693dbd8ce2acb532ef32bc2e2756a5ef64e0bf](https://github.com/ahmed0elshafey0/Hotspot-Manager/commit/de693dbd8ce2acb532ef32bc2e2756a5ef64e0bf). [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951335911), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951838047) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951837936) passed, including the Windows checks for duplicate HTTPS binding, network review authentication and synthetic overview commands.

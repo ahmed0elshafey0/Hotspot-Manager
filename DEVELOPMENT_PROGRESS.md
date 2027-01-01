@@ -1,3 +1,7 @@
+# Phone import physical validation
+
+Prepared [the phone import lab checklist](Tests/Manual/MOBILE_IMPORT.md) from docs/verified-72 on audit/physical-lab-72. Re-verified Setup_1.0.72.exe (62,159,554 bytes) against the manifest and GitHub asset digest. SHA-256 db5477a041a06bb8dfc59e1e75745d7df44f00fb36a5debd1c42cd80e41eef40. First open test still requires a physical phone and isolated Windows host. No version bump or release for these docs and fixture edits.
+
 # Verified 1.0.72 · docs/verified-72
 
 [Release v1.0.72](https://github.com/ahmed0elshafey0/Hotspot-Manager/releases/tag/v1.0.72), main and audit/regression-72 matched [de693dbd8ce2acb532ef32bc2e2756a5ef64e0bf](https://github.com/ahmed0elshafey0/Hotspot-Manager/commit/de693dbd8ce2acb532ef32bc2e2756a5ef64e0bf). [Branch Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951335911), [main Windows](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951838047) and [publication](https://github.com/ahmed0elshafey0/Hotspot-Manager/actions/runs/52951837936) passed, including the Windows checks for duplicate HTTPS binding, network review authentication and synthetic overview commands.
